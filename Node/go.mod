@@ -1,6 +1,6 @@
 module github.com/TeaOSLab/EdgeNode
 
-go 1.22
+go 1.25
 
 replace github.com/TeaOSLab/EdgeCommon => ../Common
 
@@ -17,7 +17,7 @@ require (
 	github.com/iwind/gofcgi v0.0.0-20210528023741-a92711d45f11
 	github.com/iwind/gosock v0.0.0-20220505115348-f88412125a62
 	github.com/iwind/gowebp v0.0.0-20240109104518-489f3429f5c5
-	github.com/klauspost/compress v1.17.8
+	github.com/klauspost/compress v1.20.2
 	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/mdlayher/netlink v1.7.2
 	github.com/miekg/dns v1.1.61
