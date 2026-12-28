@@ -722,12 +722,6 @@ func (this *AdminService) ComposeAdminDashboard(ctx context.Context, req *pb.Com
 		result.ApiNodeUpgradeInfo = upgradeInfo
 	}
 
-	// 额外的检查节点版本
-	err = this.composeAdminDashboardExt(tx, ctx, result)
-	if err != nil {
-		return nil, err
-	}
-
 	// 域名排行
 	this.BeginTag(ctx, "SharedServerDomainHourlyStatDAO.FindTopDomainStats")
 	var topDomainStats []*stats.ServerDomainHourlyStat

@@ -77,10 +77,6 @@ func (this *TestRequest) WAFOnAction(action any) bool {
 	return true
 }
 
-func (this *TestRequest) WAFFingerprint() []byte {
-	return nil
-}
-
 func (this *TestRequest) DisableAccessLog() {
 
 }

@@ -137,7 +137,6 @@ func (this *DBNodeInitializer) loop() error {
 			closingDbs = append(closingDbs, db)
 			delete(accessLogDBMapping, nodeId)
 			delete(httpAccessLogDAOMapping, nodeId)
-			delete(nsAccessLogDAOMapping, nodeId)
 			remotelogs.Error("DB_NODE", "close db node '"+strconv.FormatInt(nodeId, 10)+"'")
 		}
 	}
@@ -223,9 +222,6 @@ func (this *DBNodeInitializer) loop() error {
 				}
 				accessLogLocker.Unlock()
 			}
-
-			// 扩展
-			initAccessLogDAO(db, node)
 		}
 	}
 

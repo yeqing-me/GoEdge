@@ -102,23 +102,11 @@ func (this *IndexAction) RunGet(params struct {
 		}
 	}
 
-	// 当前集群是否支持HTTP/3
-	if server.NodeCluster == nil {
-		this.ErrorPage(errors.New("no node cluster for the server"))
-		return
-	}
-	supportsHTTP3, err := this.checkSupportsHTTP3(server.NodeCluster.Id)
-	if err != nil {
-		this.ErrorPage(err)
-		return
-	}
-
 	this.Data["serverType"] = server.Type
 	this.Data["httpsConfig"] = maps.Map{
-		"isOn":          httpsConfig.IsOn,
-		"addresses":     httpsConfig.Listen,
-		"sslPolicy":     sslPolicy,
-		"supportsHTTP3": supportsHTTP3,
+		"isOn":      httpsConfig.IsOn,
+		"addresses": httpsConfig.Listen,
+		"sslPolicy": sslPolicy,
 	}
 
 	// 检查域名是否都已经上传了证书

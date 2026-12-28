@@ -51,7 +51,6 @@ type RPCClient struct {
 	MetricStatRPC          pb.MetricStatServiceClient
 	FirewallRPC            pb.FirewallServiceClient
 	SSLCertRPC             pb.SSLCertServiceClient
-	ScriptRPC              pb.ScriptServiceClient
 	UserRPC                pb.UserServiceClient
 	ClientAgentIPRPC       pb.ClientAgentIPServiceClient
 	AuthorityKeyRPC        pb.AuthorityKeyServiceClient
@@ -88,7 +87,6 @@ func NewRPCClient(apiConfig *configs.APIConfig) (*RPCClient, error) {
 	client.MetricStatRPC = pb.NewMetricStatServiceClient(client)
 	client.FirewallRPC = pb.NewFirewallServiceClient(client)
 	client.SSLCertRPC = pb.NewSSLCertServiceClient(client)
-	client.ScriptRPC = pb.NewScriptServiceClient(client)
 	client.UserRPC = pb.NewUserServiceClient(client)
 	client.ClientAgentIPRPC = pb.NewClientAgentIPServiceClient(client)
 	client.AuthorityKeyRPC = pb.NewAuthorityKeyServiceClient(client)

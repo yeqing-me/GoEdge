@@ -197,21 +197,6 @@ func (this *HealthCheckExecutor) runNode(healthCheckConfig *serverconfigs.Health
 					return
 				}
 
-				// 触发节点动作
-				if !result.IsOk {
-					err := this.fireNodeActions(int64(result.Node.Id))
-					if err != nil {
-						this.logErr("HealthCheckExecutor", err.Error())
-					}
-					return
-				}
-			}
-
-			// 触发阈值
-			err = models.SharedNodeIPAddressDAO.FireThresholds(nil, nodeconfigs.NodeRoleNode, int64(result.Node.Id))
-			if err != nil {
-				this.logErr("HealthCheckExecutor", err.Error())
-				return
 			}
 		}
 

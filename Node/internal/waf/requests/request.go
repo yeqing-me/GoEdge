@@ -32,9 +32,6 @@ type Request interface {
 	// WAFOnAction 动作回调
 	WAFOnAction(action any) (goNext bool)
 
-	// WAFFingerprint 读取连接指纹
-	WAFFingerprint() []byte
-
 	// WAFMaxRequestSize 可以检查的最大内容尺寸
 	WAFMaxRequestSize() int64
 

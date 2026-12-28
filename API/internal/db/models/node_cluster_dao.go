@@ -656,55 +656,6 @@ func (this *NodeClusterDAO) FindClusterAdminId(tx *dbs.Tx, clusterId int64) (int
 		FindInt64Col(0)
 }
 
-// FindClusterTOAConfig 查找集群的TOA设置
-func (this *NodeClusterDAO) FindClusterTOAConfig(tx *dbs.Tx, clusterId int64, cacheMap *utils.CacheMap) (*nodeconfigs.TOAConfig, error) {
-	var cacheKey = this.Table + ":FindClusterTOAConfig:" + types.String(clusterId)
-	if cacheMap != nil {
-		cache, ok := cacheMap.Get(cacheKey)
-		if ok {
-			return cache.(*nodeconfigs.TOAConfig), nil
-		}
-	}
-
-	toa, err := this.Query(tx).
-		Pk(clusterId).
-		Result("toa").
-		FindStringCol("")
-	if err != nil {
-		return nil, err
-	}
-	if !IsNotNull([]byte(toa)) {
-		return nodeconfigs.NewTOAConfig(), nil
-	}
-
-	var config = nodeconfigs.NewTOAConfig()
-	err = json.Unmarshal([]byte(toa), config)
-	if err != nil {
-		return nil, err
-	}
-
-	if cacheMap != nil {
-		cacheMap.Put(cacheKey, config)
-	}
-
-	return config, nil
-}
-
-// UpdateClusterTOA 修改集群的TOA设置
-func (this *NodeClusterDAO) UpdateClusterTOA(tx *dbs.Tx, clusterId int64, toaJSON []byte) error {
-	if clusterId <= 0 {
-		return errors.New("invalid clusterId")
-	}
-	var op = NewNodeClusterOperator()
-	op.Id = clusterId
-	op.Toa = toaJSON
-	err := this.Save(tx, op)
-	if err != nil {
-		return err
-	}
-	return this.NotifyTOAUpdate(tx, clusterId)
-}
-
 // CountAllEnabledNodeClustersWithHTTPCachePolicyId 计算使用某个缓存策略的集群数量
 func (this *NodeClusterDAO) CountAllEnabledNodeClustersWithHTTPCachePolicyId(tx *dbs.Tx, httpCachePolicyId int64) (int64, error) {
 	return this.Query(tx).
@@ -1116,125 +1067,6 @@ func (this *NodeClusterDAO) FindClusterWebPPolicy(tx *dbs.Tx, clusterId int64, c
 	return policy, nil
 }
 
-// UpdateClusterUAMPolicy 修改UAM设置
-func (this *NodeClusterDAO) UpdateClusterUAMPolicy(tx *dbs.Tx, clusterId int64, uamPolicy *nodeconfigs.UAMPolicy) error {
-	if uamPolicy == nil {
-		err := this.Query(tx).
-			Pk(clusterId).
-			Set("uam", dbs.SQL("null")).
-			UpdateQuickly()
-		if err != nil {
-			return err
-		}
-
-		return this.NotifyUAMUpdate(tx, clusterId)
-	}
-
-	uamPolicyJSON, err := json.Marshal(uamPolicy)
-	if err != nil {
-		return err
-	}
-	err = this.Query(tx).
-		Pk(clusterId).
-		Set("uam", uamPolicyJSON).
-		UpdateQuickly()
-	if err != nil {
-		return err
-	}
-
-	return this.NotifyUAMUpdate(tx, clusterId)
-}
-
-// FindClusterUAMPolicy 查询UAM设置
-func (this *NodeClusterDAO) FindClusterUAMPolicy(tx *dbs.Tx, clusterId int64, cacheMap *utils.CacheMap) (*nodeconfigs.UAMPolicy, error) {
-	var cacheKey = this.Table + ":FindClusterUAMPolicy:" + types.String(clusterId)
-	if cacheMap != nil {
-		cache, ok := cacheMap.Get(cacheKey)
-		if ok {
-			return cache.(*nodeconfigs.UAMPolicy), nil
-		}
-	}
-
-	uamJSON, err := this.Query(tx).
-		Pk(clusterId).
-		Result("uam").
-		FindJSONCol()
-	if err != nil {
-		return nil, err
-	}
-
-	var policy = nodeconfigs.NewUAMPolicy()
-
-	if IsNull(uamJSON) {
-		return policy, nil
-	}
-
-	err = json.Unmarshal(uamJSON, policy)
-	if err != nil {
-		return nil, err
-	}
-	return policy, nil
-}
-
-// UpdateClusterHTTPCCPolicy 修改CC策略设置
-func (this *NodeClusterDAO) UpdateClusterHTTPCCPolicy(tx *dbs.Tx, clusterId int64, httpCCPolicy *nodeconfigs.HTTPCCPolicy) error {
-	if httpCCPolicy == nil {
-		err := this.Query(tx).
-			Pk(clusterId).
-			Set("cc", dbs.SQL("null")).
-			UpdateQuickly()
-		if err != nil {
-			return err
-		}
-
-		return this.NotifyHTTPCCUpdate(tx, clusterId)
-	}
-
-	httpCCPolicyJSON, err := json.Marshal(httpCCPolicy)
-	if err != nil {
-		return err
-	}
-	err = this.Query(tx).
-		Pk(clusterId).
-		Set("cc", httpCCPolicyJSON).
-		UpdateQuickly()
-	if err != nil {
-		return err
-	}
-
-	return this.NotifyHTTPCCUpdate(tx, clusterId)
-}
-
-// FindClusterHTTPCCPolicy 查询CC策略设置
-func (this *NodeClusterDAO) FindClusterHTTPCCPolicy(tx *dbs.Tx, clusterId int64, cacheMap *utils.CacheMap) (*nodeconfigs.HTTPCCPolicy, error) {
-	var cacheKey = this.Table + ":FindClusterHTTPCCPolicy:" + types.String(clusterId)
-	if cacheMap != nil {
-		cache, ok := cacheMap.Get(cacheKey)
-		if ok {
-			return cache.(*nodeconfigs.HTTPCCPolicy), nil
-		}
-	}
-
-	httpCCJSON, err := this.Query(tx).
-		Pk(clusterId).
-		Result("cc").
-		FindJSONCol()
-	if err != nil {
-		return nil, err
-	}
-
-	if IsNull(httpCCJSON) {
-		return nodeconfigs.NewHTTPCCPolicy(), nil
-	}
-
-	var policy = nodeconfigs.NewHTTPCCPolicy()
-	err = json.Unmarshal(httpCCJSON, policy)
-	if err != nil {
-		return nil, err
-	}
-	return policy, nil
-}
-
 // UpdateClusterHTTP3Policy 修改HTTP3策略设置
 func (this *NodeClusterDAO) UpdateClusterHTTP3Policy(tx *dbs.Tx, clusterId int64, http3Policy *nodeconfigs.HTTP3Policy) error {
 	if http3Policy == nil {
@@ -1511,16 +1343,6 @@ func (this *NodeClusterDAO) UpdateClusterGlobalServerConfig(tx *dbs.Tx, clusterI
 // NotifyUpdate 通知更新
 func (this *NodeClusterDAO) NotifyUpdate(tx *dbs.Tx, clusterId int64) error {
 	return SharedNodeTaskDAO.CreateClusterTask(tx, nodeconfigs.NodeRoleNode, clusterId, 0, 0, NodeTaskTypeConfigChanged)
-}
-
-// NotifyUAMUpdate 通知UAM更新
-func (this *NodeClusterDAO) NotifyUAMUpdate(tx *dbs.Tx, clusterId int64) error {
-	return SharedNodeTaskDAO.CreateClusterTask(tx, nodeconfigs.NodeRoleNode, clusterId, 0, 0, NodeTaskTypeUAMPolicyChanged)
-}
-
-// NotifyHTTPCCUpdate 通知HTTP CC更新
-func (this *NodeClusterDAO) NotifyHTTPCCUpdate(tx *dbs.Tx, clusterId int64) error {
-	return SharedNodeTaskDAO.CreateClusterTask(tx, nodeconfigs.NodeRoleNode, clusterId, 0, 0, NodeTaskTypeHTTPCCPolicyChanged)
 }
 
 // NotifyHTTP3Update 通知HTTP3更新

@@ -1044,9 +1044,6 @@ func (this *Node) onReload(config *nodeconfigs.NodeConfig, reloadAll bool) {
 		// API Node地址，这里不限制是否为空，因为在为空时仍然要有对应的处理
 		this.changeAPINodeAddrs(config.APINodeAddrs)
 	}
-
-	// 刷新IP库
-	this.reloadIPLibrary()
 }
 
 // reload server config

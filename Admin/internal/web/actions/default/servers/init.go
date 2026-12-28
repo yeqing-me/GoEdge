@@ -30,7 +30,6 @@ func init() {
 
 			// user
 			Post("/users/options", new(users.OptionsAction)).
-			Post("/users/plans", new(users.PlansAction)).
 
 			// header
 			Post("/headers/options", new(headers.OptionsAction)).

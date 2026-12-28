@@ -27,6 +27,7 @@ import (
 )
 
 type ServerService struct {
+	pb.UnimplementedServerServiceServer
 	BaseService
 }
 
@@ -407,7 +408,7 @@ func (this *ServerService) CreateBasicHTTPServer(ctx context.Context, req *pb.Cr
 			return nil, err
 		}
 
-		originId, err := models.SharedOriginDAO.CreateOrigin(tx, adminId, req.UserId, "", addrJSON, nil, "", 10, true, nil, nil, nil, 0, 0, nil, nil, u.Host, false, false)
+		originId, err := models.SharedOriginDAO.CreateOrigin(tx, adminId, req.UserId, "", addrJSON, "", 10, true, nil, nil, nil, 0, 0, nil, nil, u.Host, false, false)
 		if err != nil {
 			return nil, err
 		}
@@ -669,7 +670,7 @@ func (this *ServerService) CreateBasicTCPServer(ctx context.Context, req *pb.Cre
 			return nil, err
 		}
 
-		originId, err := models.SharedOriginDAO.CreateOrigin(tx, adminId, req.UserId, "", addrJSON, nil, "", 10, true, nil, nil, nil, 0, 0, nil, nil, "", false, false)
+		originId, err := models.SharedOriginDAO.CreateOrigin(tx, adminId, req.UserId, "", addrJSON, "", 10, true, nil, nil, nil, 0, 0, nil, nil, "", false, false)
 		if err != nil {
 			return nil, err
 		}
@@ -3229,98 +3230,6 @@ func (this *ServerService) UpdateServerName(ctx context.Context, req *pb.UpdateS
 	err = models.SharedServerDAO.UpdateServerName(tx, req.ServerId, req.Name)
 	if err != nil {
 		return nil, err
-	}
-
-	return this.Success()
-}
-
-// CopyServerConfig 在服务之间复制配置
-func (this *ServerService) CopyServerConfig(ctx context.Context, req *pb.CopyServerConfigRequest) (*pb.RPCSuccess, error) {
-	adminId, userId, err := this.ValidateAdminAndUser(ctx, true)
-	if err != nil {
-		return nil, err
-	}
-
-	var tx = this.NullTx()
-
-	if req.ServerId <= 0 {
-		return nil, errors.New("invalid 'serverId'")
-	}
-
-	// 检查权限
-	if userId > 0 {
-		err = models.SharedServerDAO.CheckUserServer(tx, userId, req.ServerId)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	switch req.TargetType {
-	case "servers":
-		// 检查权限
-		if len(req.TargetServerIds) == 0 {
-			return this.Success()
-		}
-		if userId > 0 {
-			for _, targetServerId := range req.TargetServerIds {
-				err = models.SharedServerDAO.CheckUserServer(tx, userId, targetServerId)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
-		err = models.SharedServerDAO.CopyServerConfigToServers(tx, req.ServerId, req.TargetServerIds, req.ConfigCode, req.WafCopyRegions)
-		if err != nil {
-			return nil, err
-		}
-	case "groups":
-		// 检查权限
-		if len(req.TargetServerGroupIds) == 0 {
-			return this.Success()
-		}
-		if userId > 0 {
-			for _, targetGroupId := range req.TargetServerGroupIds {
-				err = models.SharedServerGroupDAO.CheckUserGroup(tx, userId, targetGroupId)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
-		err = models.SharedServerDAO.CopyServerConfigToGroups(tx, req.ServerId, req.TargetServerGroupIds, req.ConfigCode, req.WafCopyRegions)
-		if err != nil {
-			return nil, err
-		}
-	case "cluster":
-		// 检查权限
-		if adminId <= 0 {
-			return nil, this.PermissionError()
-		}
-		if req.TargetClusterId <= 0 {
-			return this.Success()
-		}
-		err = models.SharedServerDAO.CopyServerConfigToCluster(tx, req.ServerId, req.TargetClusterId, req.ConfigCode, req.WafCopyRegions)
-		if err != nil {
-			return nil, err
-		}
-	case "user":
-		if userId == 0 {
-			userId, err = models.SharedServerDAO.FindServerUserId(tx, req.ServerId)
-			if err != nil {
-				return nil, err
-			}
-			if req.TargetUserId <= 0 {
-				req.TargetUserId = userId
-			}
-
-			// 此时如果用户为0，则同步到未分配用户的网站
-		} else {
-			// 只能同步到自己的网站
-			req.TargetUserId = userId
-		}
-		err = models.SharedServerDAO.CopyServerConfigToUser(tx, req.ServerId, req.TargetUserId, req.ConfigCode, req.WafCopyRegions)
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	return this.Success()

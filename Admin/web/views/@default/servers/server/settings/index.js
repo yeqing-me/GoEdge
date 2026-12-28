@@ -24,17 +24,7 @@ Tea.context(function () {
 
 		if (this.userId == 0) {
 			this.plans = []
-			return
 		}
-
-		this.$post("/servers/users/plans")
-			.params({
-				userId: this.userId,
-				serverId: this.serverId
-			})
-			.success(function (resp) {
-				this.plans = resp.data.plans
-			})
 	}
 
 	if (this.user != null) {

@@ -204,12 +204,6 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 		return true
 	}
 
-	// 调用回调
-	this.onRequest()
-	if this.writer.isFinished {
-		return
-	}
-
 	var reader caches.Reader
 	var err error
 
@@ -439,7 +433,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 	}
 
 	// 支持 If-None-Match
-	if !this.isLnRequest && !isPartialCache && len(eTag) > 0 && this.requestHeader("If-None-Match") == eTag {
+	if !isPartialCache && len(eTag) > 0 && this.requestHeader("If-None-Match") == eTag {
 		// 自定义Header
 		this.ProcessResponseHeaders(this.writer.Header(), http.StatusNotModified)
 		this.addExpiresHeader(reader.ExpiresAt())
@@ -451,7 +445,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 	}
 
 	// 支持 If-Modified-Since
-	if !this.isLnRequest && !isPartialCache && len(modifiedTime) > 0 && this.requestHeader("If-Modified-Since") == modifiedTime {
+	if !isPartialCache && len(modifiedTime) > 0 && this.requestHeader("If-Modified-Since") == modifiedTime {
 		// 自定义Header
 		this.ProcessResponseHeaders(this.writer.Header(), http.StatusNotModified)
 		this.addExpiresHeader(reader.ExpiresAt())
@@ -464,11 +458,6 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 
 	this.ProcessResponseHeaders(this.writer.Header(), reader.Status())
 	this.addExpiresHeader(reader.ExpiresAt())
-
-	// 返回上级节点过期时间
-	if this.isLnRequest {
-		respHeader.Set(LNExpiresHeader, types.String(reader.ExpiresAt()))
-	}
 
 	// 输出Body
 	if this.RawReq.Method == http.MethodHead {
@@ -620,26 +609,10 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 			this.writer.Prepare(resp, fileSize, reader.Status(), false)
 			this.writer.WriteHeader(reader.Status())
 
-			if storage.CanSendfile() {
-				var pool = this.bytePool(fileSize)
-				var bodyBuf = pool.Get()
-				if fp, canSendFile := this.writer.canSendfile(); canSendFile {
-					this.writer.sentBodyBytes, err = io.CopyBuffer(this.writer.rawWriter, fp, bodyBuf.Bytes)
-				} else {
-					_, err = io.CopyBuffer(this.writer, resp.Body, bodyBuf.Bytes)
-				}
-				pool.Put(bodyBuf)
-			} else {
-				mmapReader, isMMAPReader := reader.(*caches.MMAPFileReader)
-				if isMMAPReader {
-					_, err = mmapReader.CopyBodyTo(this.writer)
-				} else {
-					var pool = this.bytePool(fileSize)
-					var bodyBuf = pool.Get()
-					_, err = io.CopyBuffer(this.writer, resp.Body, bodyBuf.Bytes)
-					pool.Put(bodyBuf)
-				}
-			}
+			var pool = this.bytePool(fileSize)
+			var bodyBuf = pool.Get()
+			_, err = io.CopyBuffer(this.writer, resp.Body, bodyBuf.Bytes)
+			pool.Put(bodyBuf)
 
 			if err == io.EOF {
 				err = nil

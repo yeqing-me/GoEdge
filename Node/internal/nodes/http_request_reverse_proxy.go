@@ -15,8 +15,6 @@ import (
 	"github.com/TeaOSLab/EdgeNode/internal/remotelogs"
 	"github.com/TeaOSLab/EdgeNode/internal/utils"
 	"github.com/TeaOSLab/EdgeNode/internal/utils/bytepool"
-	"github.com/TeaOSLab/EdgeNode/internal/utils/fnv"
-	"github.com/TeaOSLab/EdgeNode/internal/utils/minifiers"
 	"github.com/iwind/TeaGo/lists"
 	"github.com/iwind/TeaGo/types"
 )
@@ -31,11 +29,10 @@ func (this *HTTPRequest) doReverseProxy(writeToClient bool) (resultResp *http.Re
 	var retries = 3
 
 	var failedOriginIds []int64
-	var failedLnNodeIds []int64
 	var failStatusCode int
 
 	for i := 0; i < retries; i++ {
-		originId, lnNodeId, shouldRetry, resp := this.doOriginRequest(failedOriginIds, failedLnNodeIds, i == 0, i == retries-1, &failStatusCode, writeToClient)
+		originId, shouldRetry, resp := this.doOriginRequest(failedOriginIds, i == 0, i == retries-1, &failStatusCode, writeToClient)
 		if !shouldRetry {
 			resultResp = resp
 			break
@@ -43,16 +40,13 @@ func (this *HTTPRequest) doReverseProxy(writeToClient bool) (resultResp *http.Re
 		if originId > 0 {
 			failedOriginIds = append(failedOriginIds, originId)
 		}
-		if lnNodeId > 0 {
-			failedLnNodeIds = append(failedLnNodeIds, lnNodeId)
-		}
 	}
 
 	return
 }
 
 // 请求源站
-func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeIds []int64, isFirstTry bool, isLastRetry bool, failStatusCode *int, writeToClient bool) (originId int64, lnNodeId int64, shouldRetry bool, resultResp *http.Response) {
+func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry bool, isLastRetry bool, failStatusCode *int, writeToClient bool) (originId int64, shouldRetry bool, resultResp *http.Response) {
 	// 对URL的处理
 	var stripPrefix = this.reverseProxy.StripPrefix
 	var requestURI = this.reverseProxy.RequestURI
@@ -72,48 +66,26 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 	requestCall.Domain = this.ReqHost
 
 	var origin *serverconfigs.OriginConfig
-
-	// 二级节点
-	var hasMultipleLnNodes = false
-	if this.cacheRef != nil || (this.nodeConfig != nil && this.nodeConfig.GlobalServerConfig != nil && this.nodeConfig.GlobalServerConfig.HTTPAll.ForceLnRequest) {
-		origin, lnNodeId, hasMultipleLnNodes = this.getLnOrigin(failedLnNodeIds, fnv.HashString(this.URL()))
-		if origin != nil {
-			// 强制变更原来访问的域名
-			requestHost = this.ReqHost
-		}
-
-		if this.cacheRef != nil {
-			// 回源Header中去除If-None-Match和If-Modified-Since
-			if !this.cacheRef.EnableIfNoneMatch {
-				this.DeleteHeader("If-None-Match")
-			}
-			if !this.cacheRef.EnableIfModifiedSince {
-				this.DeleteHeader("If-Modified-Since")
-			}
+	if !isFirstTry {
+		origin = this.reverseProxy.AnyOrigin(requestCall, failedOriginIds)
+	}
+	if origin == nil {
+		origin = this.reverseProxy.NextOrigin(requestCall)
+		if origin != nil && origin.Id > 0 && (*failStatusCode >= 403 && *failStatusCode <= 404) && lists.ContainsInt64(failedOriginIds, origin.Id) {
+			shouldRetry = false
+			isLastRetry = true
 		}
 	}
-
-	// 自定义源站
+	requestCall.CallResponseCallbacks(this.writer)
 	if origin == nil {
-		if !isFirstTry {
-			origin = this.reverseProxy.AnyOrigin(requestCall, failedOriginIds)
-		}
-		if origin == nil {
-			origin = this.reverseProxy.NextOrigin(requestCall)
-			if origin != nil && origin.Id > 0 && (*failStatusCode >= 403 && *failStatusCode <= 404) && lists.ContainsInt64(failedOriginIds, origin.Id) {
-				shouldRetry = false
-				isLastRetry = true
-			}
-		}
-		requestCall.CallResponseCallbacks(this.writer)
-		if origin == nil {
-			err := errors.New(this.URL() + ": no available origin sites for reverse proxy")
-			remotelogs.ServerError(this.ReqServer.Id, "HTTP_REQUEST_REVERSE_PROXY", err.Error(), "", nil)
-			this.write50x(err, http.StatusBadGateway, "No origin site yet", "尚未配置源站", true)
-			return
-		}
-		originId = origin.Id
+		err := errors.New(this.URL() + ": no available origin sites for reverse proxy")
+		remotelogs.ServerError(this.ReqServer.Id, "HTTP_REQUEST_REVERSE_PROXY", err.Error(), "", nil)
+		this.write50x(err, http.StatusBadGateway, "No origin site yet", "尚未配置源站", true)
+		return
+	}
+	originId = origin.Id
 
+	{
 		if len(origin.StripPrefix) > 0 {
 			stripPrefix = origin.StripPrefix
 		}
@@ -130,8 +102,8 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 		requestHostHasVariables = origin.RequestHostHasVariables()
 	}
 
-	// 处理OSS
-	var isHTTPOrigin = origin.OSS == nil
+	// 处理Scheme
+	var isHTTPOrigin = true
 
 	// 处理Scheme
 	if isHTTPOrigin && origin.Addr == nil {
@@ -258,12 +230,6 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 	this.setForwardHeaders(this.RawReq.Header)
 	this.processRequestHeaders(this.RawReq.Header)
 
-	// 调用回调
-	this.onRequest()
-	if this.writer.isFinished {
-		return
-	}
-
 	// 判断是否为Websocket请求
 	if isHTTPOrigin && this.RawReq.Header.Get("Upgrade") == "websocket" {
 		shouldRetry = this.doWebsocket(requestHost, isLastRetry)
@@ -334,14 +300,6 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 				resp.Header.Del("Content-Encoding")
 			}
 		}
-	} else if origin.OSS != nil { // OSS源站
-		var goNext bool
-		resp, goNext, requestErrCode, _, requestErr = this.doOSSOrigin(origin)
-		if requestErr == nil {
-			if resp == nil || !goNext {
-				return
-			}
-		}
 	} else {
 		this.writeCode(http.StatusBadGateway, "The type of origin site has not been supported", "设置的源站类型尚未支持")
 		return
@@ -382,7 +340,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 			}
 
 			// 是否需要重试
-			if (originId > 0 || (lnNodeId > 0 && hasMultipleLnNodes)) && !isLastRetry {
+			if originId > 0 && !isLastRetry {
 				shouldRetry = true
 				this.uri = oldURI // 恢复备份
 
@@ -444,7 +402,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 	*failStatusCode = resp.StatusCode
 	if ((resp.StatusCode >= 500 && resp.StatusCode < 510 && this.reverseProxy.Retry50X) ||
 		(resp.StatusCode >= 403 && resp.StatusCode <= 404 && this.reverseProxy.Retry40X)) &&
-		(originId > 0 || (lnNodeId > 0 && hasMultipleLnNodes)) &&
+		originId > 0 &&
 		!isLastRetry {
 		if resp.Body != nil {
 			_ = resp.Body.Close()
@@ -487,27 +445,6 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, failedLnNodeId
 	// 特殊页面
 	if this.doPage(resp.StatusCode) {
 		return
-	}
-
-	// Page optimization
-	if this.web.Optimization != nil && resp.Body != nil && this.cacheRef != nil /** must under cache **/ {
-		err := minifiers.MinifyResponse(this.web.Optimization, this.URL(), resp)
-		if err != nil {
-			this.write50x(err, http.StatusBadGateway, "Page Optimization: fail to read content from origin", "内容优化：从源站读取内容失败", false)
-			return
-		}
-	}
-
-	// HLS
-	if this.web.HLS != nil &&
-		this.web.HLS.Encrypting != nil &&
-		this.web.HLS.Encrypting.IsOn &&
-		resp.StatusCode == http.StatusOK {
-		m3u8Err := this.processM3u8Response(resp)
-		if m3u8Err != nil {
-			this.write50x(m3u8Err, http.StatusBadGateway, "m3u8 encrypt: fail to read content from origin", "m3u8加密：从源站读取内容失败", false)
-			return
-		}
 	}
 
 	// 设置Charset

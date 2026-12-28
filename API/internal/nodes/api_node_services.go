@@ -489,18 +489,6 @@ func (this *APINode) registerServices(server *grpc.Server) {
 	}
 
 	{
-		var instance = this.serviceInstance(&services.PlanService{}).(*services.PlanService)
-		pb.RegisterPlanServiceServer(server, instance)
-		this.rest(instance)
-	}
-
-	{
-		var instance = this.serviceInstance(&services.UserPlanService{}).(*services.UserPlanService)
-		pb.RegisterUserPlanServiceServer(server, instance)
-		this.rest(instance)
-	}
-
-	{
 		var instance = this.serviceInstance(&services.ServerDomainHourlyStatService{}).(*services.ServerDomainHourlyStatService)
 		pb.RegisterServerDomainHourlyStatServiceServer(server, instance)
 		this.rest(instance)
@@ -535,8 +523,6 @@ func (this *APINode) registerServices(server *grpc.Server) {
 		pb.RegisterUpdatingServerListServiceServer(server, instance)
 		this.rest(instance)
 	}
-
-	APINodeServicesRegister(this, server)
 
 	// TODO check service names
 	for serviceName := range server.GetServiceInfo() {

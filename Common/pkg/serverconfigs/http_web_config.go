@@ -55,9 +55,8 @@ type HTTPWebConfig struct {
 	RequestLimit   *HTTPRequestLimitConfig   `yaml:"requestLimit" json:"requestLimit"`     // 并发请求限制
 	RequestScripts *HTTPRequestScriptsConfig `yaml:"requestScripts" json:"requestScripts"` // HTTP请求相关脚本
 
-	// UAM, CC ...
-	UAM *UAMConfig    `yaml:"uam" json:"uam"`
-	CC  *HTTPCCConfig `yaml:"cc" json:"cc"`
+	// UAM
+	UAM *UAMConfig `yaml:"uam" json:"uam"`
 }
 
 func (this *HTTPWebConfig) Init(ctx context.Context) error {
@@ -294,14 +293,6 @@ func (this *HTTPWebConfig) Init(ctx context.Context) error {
 	// uam
 	if this.UAM != nil {
 		err := this.UAM.Init()
-		if err != nil {
-			return err
-		}
-	}
-
-	// cc
-	if this.CC != nil {
-		err := this.CC.Init()
 		if err != nil {
 			return err
 		}

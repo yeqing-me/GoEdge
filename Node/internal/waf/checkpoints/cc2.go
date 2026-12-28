@@ -3,7 +3,6 @@
 package checkpoints
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -23,11 +22,7 @@ type CC2Checkpoint struct {
 func (this *CC2Checkpoint) RequestValue(req requests.Request, param string, options maps.Map, ruleId int64) (value any, hasRequestBody bool, sysErr error, userErr error) {
 	var keys = options.GetSlice("keys")
 	var keyValues = []string{}
-	var hasRemoteAddr = false
 	for _, key := range keys {
-		if key == "${remoteAddr}" || key == "${rawRemoteAddr}" {
-			hasRemoteAddr = true
-		}
 		keyValues = append(keyValues, req.Format(types.String(key)))
 	}
 	if len(keyValues) == 0 {
@@ -59,30 +54,6 @@ func (this *CC2Checkpoint) RequestValue(req requests.Request, param string, opti
 	var ccKey = "WAF-CC-" + types.String(ruleId) + "-" + strings.Join(keyValues, "@")
 	var ccValue = counters.SharedCounter.IncreaseKey(ccKey, period)
 	value = ccValue
-
-	// 基于指纹统计
-	var enableFingerprint = true
-	if options.Has("enableFingerprint") && !options.GetBool("enableFingerprint") {
-		enableFingerprint = false
-	}
-	if hasRemoteAddr && enableFingerprint {
-		var fingerprint = req.WAFFingerprint()
-		if len(fingerprint) > 0 {
-			var fpKeyValues = []string{}
-			for _, key := range keys {
-				if key == "${remoteAddr}" || key == "${rawRemoteAddr}" {
-					fpKeyValues = append(fpKeyValues, fmt.Sprintf("%x", fingerprint))
-					continue
-				}
-				fpKeyValues = append(fpKeyValues, req.Format(types.String(key)))
-			}
-			var fpCCKey = "WAF-CC-" + types.String(ruleId) + "-" + strings.Join(fpKeyValues, "@")
-			var fpValue = counters.SharedCounter.IncreaseKey(fpCCKey, period)
-			if fpValue > ccValue {
-				value = fpValue
-			}
-		}
-	}
 
 	return
 }

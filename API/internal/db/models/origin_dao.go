@@ -6,7 +6,6 @@ import (
 
 	"github.com/TeaOSLab/EdgeAPI/internal/utils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
-	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/ossconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/shared"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/sslconfigs"
 	_ "github.com/go-sql-driver/mysql"
@@ -94,7 +93,6 @@ func (this *OriginDAO) CreateOrigin(tx *dbs.Tx,
 	userId int64,
 	name string,
 	addrJSON []byte,
-	ossConfig *ossconfigs.OSSConfig,
 	description string,
 	weight int32, isOn bool,
 	connTimeout *shared.TimeDuration,
@@ -149,14 +147,6 @@ func (this *OriginDAO) CreateOrigin(tx *dbs.Tx,
 		op.Addr = addrJSON
 	}
 
-	if ossConfig != nil {
-		ossConfigJSON, err := json.Marshal(ossConfig)
-		if err != nil {
-			return 0, err
-		}
-		op.Oss = ossConfigJSON
-	}
-
 	op.Description = description
 	if weight < 0 {
 		weight = 0
@@ -199,7 +189,6 @@ func (this *OriginDAO) UpdateOrigin(tx *dbs.Tx,
 	originId int64,
 	name string,
 	addrJSON []byte,
-	ossConfig *ossconfigs.OSSConfig,
 	description string,
 	weight int32,
 	isOn bool,
@@ -221,16 +210,6 @@ func (this *OriginDAO) UpdateOrigin(tx *dbs.Tx,
 	op.Name = name
 
 	op.Addr = addrJSON
-
-	if ossConfig != nil {
-		ossConfigJSON, err := json.Marshal(ossConfig)
-		if err != nil {
-			return err
-		}
-		op.Oss = ossConfigJSON
-	} else {
-		op.Oss = dbs.SQL("NULL")
-	}
 
 	op.Description = description
 	if weight < 0 {
@@ -416,7 +395,6 @@ func (this *OriginDAO) ComposeOriginConfig(tx *dbs.Tx, originId int64, dataMap *
 	}
 
 	// addr
-	var isOSS = false
 	if IsNotNull(origin.Addr) {
 		var addr = &serverconfigs.NetworkAddressConfig{}
 		err = json.Unmarshal(origin.Addr, addr)
@@ -424,17 +402,6 @@ func (this *OriginDAO) ComposeOriginConfig(tx *dbs.Tx, originId int64, dataMap *
 			return nil, err
 		}
 		config.Addr = addr
-		isOSS = ossconfigs.IsOSSProtocol(string(addr.Protocol))
-	}
-
-	// oss
-	if isOSS && IsNotNull(origin.Oss) {
-		var ossConfig = ossconfigs.NewOSSConfig()
-		err = json.Unmarshal(origin.Oss, ossConfig)
-		if err != nil {
-			return nil, err
-		}
-		config.OSS = ossConfig
 	}
 
 	if IsNotNull(origin.ConnTimeout) {

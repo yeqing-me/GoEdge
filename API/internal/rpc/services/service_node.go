@@ -44,6 +44,7 @@ var nodeVersionCacheLocker = &sync.Mutex{}
 
 // NodeService 边缘节点相关服务
 type NodeService struct {
+	pb.UnimplementedNodeServiceServer
 	BaseService
 }
 
@@ -2151,9 +2152,6 @@ func (this *NodeService) FindEnabledNodeConfigInfo(ctx context.Context, req *pb.
 
 	// ddos protection
 	result.HasDDoSProtection = node.HasDDoSProtection()
-
-	// schedule
-	result.HasScheduleSettings = node.HasScheduleSettings()
 
 	// pages
 

@@ -5,14 +5,12 @@ package services
 import (
 	"context"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models/regions"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models/stats"
 	"github.com/TeaOSLab/EdgeAPI/internal/utils"
-	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/iwind/TeaGo/types"
 	timeutil "github.com/iwind/TeaGo/utils/time"
@@ -270,51 +268,7 @@ func (this *FirewallService) ComposeFirewallGlobalBoard(ctx context.Context, req
 
 // NotifyHTTPFirewallEvent 发送告警(notify)消息
 func (this *FirewallService) NotifyHTTPFirewallEvent(ctx context.Context, req *pb.NotifyHTTPFirewallEventRequest) (*pb.RPCSuccess, error) {
-	nodeId, err := this.ValidateNode(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var tx = this.NullTx()
-	clusterId, err := models.SharedNodeDAO.FindNodeClusterId(tx, nodeId)
-	if err != nil {
-		return nil, err
-	}
-	if clusterId <= 0 {
-		return this.Success()
-	}
-	clusterName, err := models.SharedNodeClusterDAO.FindNodeClusterName(tx, clusterId)
-	if err != nil {
-		return nil, err
-	}
-
-	nodeName, err := models.SharedNodeDAO.FindNodeName(tx, nodeId)
-	if err != nil {
-		return nil, err
-	}
-
-	serverName, err := models.SharedServerDAO.FindEnabledServerName(tx, req.ServerId)
-	if err != nil {
-		return nil, err
-	}
-
-	ruleGroupName, err := models.SharedHTTPFirewallRuleGroupDAO.FindHTTPFirewallRuleGroupName(tx, req.HttpFirewallRuleGroupId)
-	if err != nil {
-		return nil, err
-	}
-
-	ruleSetName, err := models.SharedHTTPFirewallRuleSetDAO.FindHTTPFirewallRuleSetName(tx, req.HttpFirewallRuleSetId)
-	if err != nil {
-		return nil, err
-	}
-
-	msg := "集群：" + clusterName + "（ID：" + strconv.FormatInt(clusterId, 10) + "）" +
-		"\n节点：" + nodeName + "（ID：" + strconv.FormatInt(nodeId, 10) + "）" +
-		"\n服务：" + serverName + "（ID：" + strconv.FormatInt(req.ServerId, 10) + "）" +
-		"\n规则分组：" + ruleGroupName +
-		"\n规则集：" + ruleSetName +
-		"\n时间：" + timeutil.FormatTime("Y-m-d H:i:s", req.CreatedAt)
-	err = models.SharedMessageTaskDAO.CreateMessageTasks(tx, nodeconfigs.NodeRoleNode, clusterId, nodeId, req.ServerId, models.MessageTypeFirewallEvent, "触发防火墙事件", msg)
+	_, err := this.ValidateNode(ctx)
 	if err != nil {
 		return nil, err
 	}

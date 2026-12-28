@@ -30,12 +30,6 @@ type ClientConnInterface interface {
 	// SetIsPersistent 设置是否为持久化
 	SetIsPersistent(isPersistent bool)
 
-	// SetFingerprint 设置指纹信息
-	SetFingerprint(fingerprint []byte)
-
-	// Fingerprint 读取指纹信息
-	Fingerprint() []byte
-
 	// LastRequestBytes 读取上一次请求发送的字节数
 	LastRequestBytes() int64
 }

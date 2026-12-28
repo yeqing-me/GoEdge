@@ -24,6 +24,7 @@ import (
 )
 
 type NodeClusterService struct {
+	pb.UnimplementedNodeClusterServiceServer
 	BaseService
 }
 
@@ -755,47 +756,6 @@ func (this *NodeClusterService) CheckNodeClusterDNSChanges(ctx context.Context, 
 	return &pb.CheckNodeClusterDNSChangesResponse{IsChanged: len(changes) > 0}, nil
 }
 
-// FindEnabledNodeClusterTOA 查找集群的TOA配置
-func (this *NodeClusterService) FindEnabledNodeClusterTOA(ctx context.Context, req *pb.FindEnabledNodeClusterTOARequest) (*pb.FindEnabledNodeClusterTOAResponse, error) {
-	_, err := this.ValidateAdmin(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	// TODO 检查权限
-
-	var tx = this.NullTx()
-
-	config, err := models.SharedNodeClusterDAO.FindClusterTOAConfig(tx, req.NodeClusterId, nil)
-	if err != nil {
-		return nil, err
-	}
-	configJSON, err := json.Marshal(config)
-	if err != nil {
-		return nil, err
-	}
-	return &pb.FindEnabledNodeClusterTOAResponse{ToaJSON: configJSON}, nil
-}
-
-// UpdateNodeClusterTOA 修改集群的TOA设置
-func (this *NodeClusterService) UpdateNodeClusterTOA(ctx context.Context, req *pb.UpdateNodeClusterTOARequest) (*pb.RPCSuccess, error) {
-	_, err := this.ValidateAdmin(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	// TODO 检查权限
-
-	var tx = this.NullTx()
-
-	err = models.SharedNodeClusterDAO.UpdateClusterTOA(tx, req.NodeClusterId, req.ToaJSON)
-	if err != nil {
-		return nil, err
-	}
-
-	return this.Success()
-}
-
 // CountAllEnabledNodeClustersWithHTTPCachePolicyId 计算使用某个缓存策略的集群数量
 func (this *NodeClusterService) CountAllEnabledNodeClustersWithHTTPCachePolicyId(ctx context.Context, req *pb.CountAllEnabledNodeClustersWithHTTPCachePolicyIdRequest) (*pb.RPCCountResponse, error) {
 	_, err := this.ValidateAdmin(ctx)
@@ -1111,16 +1071,6 @@ func (this *NodeClusterService) FindEnabledNodeClusterConfigInfo(ctx context.Con
 	}
 	result.HasMessageReceivers = countReceivers > 0
 
-	// toa
-	if models.IsNotNull(cluster.Toa) {
-		var toaConfig = nodeconfigs.NewTOAConfig()
-		err = json.Unmarshal(cluster.Toa, toaConfig)
-		if err != nil {
-			return nil, err
-		}
-		result.IsTOAEnabled = toaConfig.IsOn
-	}
-
 	// metric items
 	countMetricItems, err := models.SharedNodeClusterMetricItemDAO.CountAllClusterItems(tx, req.NodeClusterId)
 	if err != nil {
@@ -1138,30 +1088,6 @@ func (this *NodeClusterService) FindEnabledNodeClusterConfigInfo(ctx context.Con
 		result.WebPIsOn = webpPolicy.IsOn
 	} else {
 		result.WebPIsOn = nodeconfigs.DefaultWebPImagePolicy.IsOn
-	}
-
-	// UAM
-	var uamPolicy = nodeconfigs.NewUAMPolicy()
-	if models.IsNotNull(cluster.Uam) {
-		err = json.Unmarshal(cluster.Uam, uamPolicy)
-		if err != nil {
-			return nil, err
-		}
-		result.UamIsOn = uamPolicy.IsOn
-	} else {
-		result.UamIsOn = uamPolicy.IsOn
-	}
-
-	// HTTP CC
-	if models.IsNotNull(cluster.Cc) {
-		var httpCCPolicy = nodeconfigs.NewHTTPCCPolicy()
-		err = json.Unmarshal(cluster.Cc, httpCCPolicy)
-		if err != nil {
-			return nil, err
-		}
-		result.HttpCCIsOn = httpCCPolicy.IsOn
-	} else {
-		result.HttpCCIsOn = nodeconfigs.NewHTTPCCPolicy().IsOn
 	}
 
 	// system service
@@ -1264,116 +1190,6 @@ func (this *NodeClusterService) UpdateNodeClusterWebPPolicy(ctx context.Context,
 
 	var tx = this.NullTx()
 	err = models.SharedNodeClusterDAO.UpdateClusterWebPPolicy(tx, req.NodeClusterId, webpPolicy)
-	if err != nil {
-		return nil, err
-	}
-	return this.Success()
-}
-
-// FindEnabledNodeClusterUAMPolicy 读取集群UAM策略
-func (this *NodeClusterService) FindEnabledNodeClusterUAMPolicy(ctx context.Context, req *pb.FindEnabledNodeClusterUAMPolicyRequest) (*pb.FindEnabledNodeClusterUAMPolicyResponse, error) {
-	if !teaconst.IsPlus {
-		return nil, this.NotImplementedYet()
-	}
-
-	_, _, err := this.ValidateAdminAndUser(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-
-	var tx = this.NullTx()
-	uamPolicy, err := models.SharedNodeClusterDAO.FindClusterUAMPolicy(tx, req.NodeClusterId, nil)
-	if err != nil {
-		return nil, err
-	}
-	uamPolicyJSON, err := json.Marshal(uamPolicy)
-	if err != nil {
-		return nil, err
-	}
-	return &pb.FindEnabledNodeClusterUAMPolicyResponse{
-		UamPolicyJSON: uamPolicyJSON,
-	}, nil
-}
-
-// UpdateNodeClusterUAMPolicy 设置集群的UAM策略
-func (this *NodeClusterService) UpdateNodeClusterUAMPolicy(ctx context.Context, req *pb.UpdateNodeClusterUAMPolicyRequest) (*pb.RPCSuccess, error) {
-	if !teaconst.IsPlus {
-		return nil, this.NotImplementedYet()
-	}
-
-	_, err := this.ValidateAdmin(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var uamPolicy = nodeconfigs.NewUAMPolicy()
-	err = json.Unmarshal(req.UamPolicyJSON, uamPolicy)
-	if err != nil {
-		return nil, err
-	}
-
-	err = uamPolicy.Init()
-	if err != nil {
-		return nil, errors.New("validate uam policy failed: " + err.Error())
-	}
-
-	var tx = this.NullTx()
-	err = models.SharedNodeClusterDAO.UpdateClusterUAMPolicy(tx, req.NodeClusterId, uamPolicy)
-	if err != nil {
-		return nil, err
-	}
-	return this.Success()
-}
-
-// FindEnabledNodeClusterHTTPCCPolicy 读取集群HTTP CC策略
-func (this *NodeClusterService) FindEnabledNodeClusterHTTPCCPolicy(ctx context.Context, req *pb.FindEnabledNodeClusterHTTPCCPolicyRequest) (*pb.FindEnabledNodeClusterHTTPCCPolicyResponse, error) {
-	if !teaconst.IsPlus {
-		return nil, this.NotImplementedYet()
-	}
-
-	_, _, err := this.ValidateAdminAndUser(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-
-	var tx = this.NullTx()
-	httpCCPolicy, err := models.SharedNodeClusterDAO.FindClusterHTTPCCPolicy(tx, req.NodeClusterId, nil)
-	if err != nil {
-		return nil, err
-	}
-	httpCCPolicyJSON, err := json.Marshal(httpCCPolicy)
-	if err != nil {
-		return nil, err
-	}
-	return &pb.FindEnabledNodeClusterHTTPCCPolicyResponse{
-		HttpCCPolicyJSON: httpCCPolicyJSON,
-	}, nil
-}
-
-// UpdateNodeClusterHTTPCCPolicy 设置集群的HTTP CC策略
-func (this *NodeClusterService) UpdateNodeClusterHTTPCCPolicy(ctx context.Context, req *pb.UpdateNodeClusterHTTPCCPolicyRequest) (*pb.RPCSuccess, error) {
-	if !teaconst.IsPlus {
-		return nil, this.NotImplementedYet()
-	}
-
-	_, err := this.ValidateAdmin(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var httpCCPolicy = nodeconfigs.NewHTTPCCPolicy()
-	err = json.Unmarshal(req.HttpCCPolicyJSON, httpCCPolicy)
-	if err != nil {
-		return nil, err
-	}
-
-	err = httpCCPolicy.Init()
-	if err != nil {
-		return nil, errors.New("validate http cc policy failed: " + err.Error())
-	}
-
-	var tx = this.NullTx()
-	err = models.SharedNodeClusterDAO.UpdateClusterHTTPCCPolicy(tx, req.NodeClusterId, httpCCPolicy)
 	if err != nil {
 		return nil, err
 	}

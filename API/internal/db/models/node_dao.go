@@ -17,7 +17,6 @@ import (
 	"github.com/TeaOSLab/EdgeAPI/internal/utils/numberutils"
 	"github.com/TeaOSLab/EdgeAPI/internal/utils/sizes"
 	"github.com/TeaOSLab/EdgeAPI/internal/utils/ttlcache"
-	"github.com/TeaOSLab/EdgeAPI/internal/zero"
 	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
@@ -1055,19 +1054,6 @@ func (this *NodeDAO) ComposeNodeConfig(tx *dbs.Tx, nodeId int64, dataMap *shared
 		return nil, err
 	}
 
-	// 获取集群上的其他服务
-	var serverIdMap = map[int64]zero.Zero{}
-	for _, server := range servers {
-		serverIdMap[int64(server.Id)] = zero.Zero{}
-	}
-	for _, clusterId := range clusterIds {
-		clusterServers, err := this.loadServersFromCluster(tx, clusterId, serverIdMap)
-		if err != nil {
-			return nil, err
-		}
-		servers = append(servers, clusterServers...)
-	}
-
 	for _, server := range servers {
 		serverConfig, err := SharedServerDAO.ComposeServerConfig(tx, server, false, dataMap, cacheMap, true, false)
 		if err != nil {
@@ -1085,8 +1071,6 @@ func (this *NodeDAO) ComposeNodeConfig(tx *dbs.Tx, nodeId int64, dataMap *shared
 
 	var clusterIndex = 0
 	config.WebPImagePolicies = map[int64]*nodeconfigs.WebPImagePolicy{}
-	config.UAMPolicies = map[int64]*nodeconfigs.UAMPolicy{}
-	config.HTTPCCPolicies = map[int64]*nodeconfigs.HTTPCCPolicy{}
 	config.HTTP3Policies = map[int64]*nodeconfigs.HTTP3Policy{}
 	config.HTTPPagesPolicies = map[int64]*nodeconfigs.HTTPPagesPolicy{}
 
@@ -1183,34 +1167,6 @@ func (this *NodeDAO) ComposeNodeConfig(tx *dbs.Tx, nodeId int64, dataMap *shared
 			config.WebPImagePolicies[clusterId] = webpPolicy
 		}
 
-		// UAM
-		if IsNotNull(nodeCluster.Uam) {
-			var uamPolicy = nodeconfigs.NewUAMPolicy()
-			err = json.Unmarshal(nodeCluster.Uam, uamPolicy)
-			if err != nil {
-				return nil, err
-			}
-			config.UAMPolicies[clusterId] = uamPolicy
-		}
-
-		// HTTP CC Policy
-		if IsNotNull(nodeCluster.Cc) {
-			var ccPolicy = nodeconfigs.NewHTTPCCPolicy()
-			err = json.Unmarshal(nodeCluster.Cc, ccPolicy)
-			if err != nil {
-				return nil, err
-			}
-
-			// 集成默认设置
-			for i := 0; i < len(serverconfigs.DefaultHTTPCCThresholds); i++ {
-				if i < len(ccPolicy.Thresholds) {
-					ccPolicy.Thresholds[i].MergeIfEmpty(serverconfigs.DefaultHTTPCCThresholds[i])
-				}
-			}
-
-			config.HTTPCCPolicies[clusterId] = ccPolicy
-		}
-
 		// HTTP3 Policy
 		if IsNotNull(nodeCluster.Http3) {
 			var http3Policy = nodeconfigs.NewHTTP3Policy()
@@ -1288,13 +1244,6 @@ func (this *NodeDAO) ComposeNodeConfig(tx *dbs.Tx, nodeId int64, dataMap *shared
 
 	config.CacheDiskDir = node.CacheDiskDir
 	config.CacheDiskSubDirs = node.DecodeCacheDiskSubDirs()
-
-	// TOA
-	toaConfig, err := SharedNodeClusterDAO.FindClusterTOAConfig(tx, primaryClusterId, cacheMap)
-	if err != nil {
-		return nil, err
-	}
-	config.TOA = toaConfig
 
 	// 系统服务
 	services, err := SharedNodeClusterDAO.FindNodeClusterSystemServices(tx, primaryClusterId, cacheMap)
@@ -1387,12 +1336,6 @@ func (this *NodeDAO) ComposeNodeConfig(tx *dbs.Tx, nodeId int64, dataMap *shared
 		} else {
 			config.DDoSProtection.Merge(ddosProtection)
 		}
-	}
-
-	// 初始化扩展配置
-	err = this.composeExtConfig(tx, config, clusterIds, cacheMap)
-	if err != nil {
-		return nil, err
 	}
 
 	return config, nil

@@ -184,8 +184,6 @@ func (this *ClusterHelper) createSettingMenu(cluster *pb.NodeCluster, info *pb.F
 		"isOn":     info != nil && info.WebPIsOn,
 	})
 
-	items = this.filterMenuItems1(items, info, clusterId, selectedItem, actionPtr)
-
 	items = append(items, maps.Map{
 		"name":     this.Lang(actionPtr, codes.NodeClusterMenu_SettingMetrics),
 		"url":      "/clusters/cluster/settings/metrics?clusterId=" + clusterId,
@@ -205,8 +203,6 @@ func (this *ClusterHelper) createSettingMenu(cluster *pb.NodeCluster, info *pb.F
 		"isActive": selectedItem == "ddosProtection",
 		"isOn":     info != nil && info.HasDDoSProtection,
 	})
-
-	items = this.filterMenuItems2(items, info, clusterId, selectedItem, actionPtr)
 
 	return
 }

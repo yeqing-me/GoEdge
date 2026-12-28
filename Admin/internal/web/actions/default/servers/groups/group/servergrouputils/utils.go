@@ -58,8 +58,6 @@ func InitGroup(parent *actionutils.ParentAction, groupId int64, menuItem string)
 			},
 		}
 
-		leftMenuItems = filterMenuItems(leftMenuItems, groupId, urlPrefix, menuItem, configInfoResp, parent)
-
 		leftMenuItems = append(leftMenuItems, maps.Map{
 			"name": "-",
 			"url":  "",
@@ -70,8 +68,6 @@ func InitGroup(parent *actionutils.ParentAction, groupId int64, menuItem string)
 			"isActive": menuItem == "remoteAddr",
 			"isOn":     configInfoResp.HasRemoteAddrConfig,
 		})
-
-		leftMenuItems = filterMenuItems2(leftMenuItems, groupId, urlPrefix, menuItem, configInfoResp, parent)
 
 		parent.Data["leftMenuItems"] = leftMenuItems
 	}

@@ -12,21 +12,6 @@ import (
 	"github.com/iwind/TeaGo/dbs"
 )
 
-// FindUserPriceInfo 读取用户计费信息
-func (this *UserService) FindUserPriceInfo(ctx context.Context, req *pb.FindUserPriceInfoRequest) (*pb.FindUserPriceInfoResponse, error) {
-	return nil, this.NotImplementedYet()
-}
-
-// UpdateUserPriceType 修改用户计费方式
-func (this *UserService) UpdateUserPriceType(ctx context.Context, req *pb.UpdateUserPriceTypeRequest) (*pb.RPCSuccess, error) {
-	return nil, this.NotImplementedYet()
-}
-
-// UpdateUserPricePeriod 修改用户计费周期
-func (this *UserService) UpdateUserPricePeriod(ctx context.Context, req *pb.UpdateUserPricePeriodRequest) (*pb.RPCSuccess, error) {
-	return nil, this.NotImplementedYet()
-}
-
 // RegisterUser 注册用户
 func (this *UserService) RegisterUser(ctx context.Context, req *pb.RegisterUserRequest) (*pb.RegisterUserResponse, error) {
 	currentUserId, err := this.ValidateUserNode(ctx, true)

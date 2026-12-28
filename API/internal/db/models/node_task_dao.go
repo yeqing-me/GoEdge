@@ -212,11 +212,6 @@ func (this *NodeTaskDAO) ExtractAllClusterTasks(tx *dbs.Tx, role string) error {
 			if err != nil {
 				return err
 			}
-		case nodeconfigs.NodeRoleDNS:
-			err = this.ExtractNSClusterTask(tx, clusterId, one.(*NodeTask).Type)
-			if err != nil {
-				return err
-			}
 		}
 	}
 	return nil

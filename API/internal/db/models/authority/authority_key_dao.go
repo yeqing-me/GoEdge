@@ -24,8 +24,5 @@ var SharedAuthorityKeyDAO *AuthorityKeyDAO
 func init() {
 	dbs.OnReady(func() {
 		SharedAuthorityKeyDAO = NewAuthorityKeyDAO()
-
-		// 初始化IsPlus值
-		_, _ = SharedAuthorityKeyDAO.IsPlus(nil)
 	})
 }

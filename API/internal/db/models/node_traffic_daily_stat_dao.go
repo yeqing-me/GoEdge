@@ -86,8 +86,7 @@ func (this *NodeTrafficDailyStatDAO) IncreaseDailyStat(tx *dbs.Tx, clusterId int
 		return err
 	}
 
-	// 触发钩子
-	return this.increaseDailyStatHook(tx, role, nodeId)
+	return nil
 }
 
 // FindDailyStats 获取日期之间统计

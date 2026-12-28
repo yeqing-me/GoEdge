@@ -490,10 +490,9 @@ func (this *DNSDomainService) findClusterDNSChanges(cluster *models.NodeCluster,
 	var nodeKeys = []string{}
 	var addingNodeRecordKeysMap = map[string]bool{} // clusterDnsName_type_ip_route
 	for _, node := range nodes {
-		shouldSkip, shouldOverwrite, ipAddressesStrings, err := models.SharedNodeDAO.CheckNodeIPAddresses(tx, node)
-		if err != nil {
-			return nil, nil, nil, 0, 0, false, false, err
-		}
+		var shouldSkip bool
+		var shouldOverwrite bool
+		var ipAddressesStrings []string
 		if shouldSkip {
 			continue
 		}

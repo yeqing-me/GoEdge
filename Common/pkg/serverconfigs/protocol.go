@@ -1,7 +1,5 @@
 package serverconfigs
 
-import "github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/ossconfigs"
-
 type Protocol string
 
 const (
@@ -48,10 +46,6 @@ func (this Protocol) IsTLSFamily() bool {
 
 func (this Protocol) IsUDPFamily() bool {
 	return this == ProtocolUDP
-}
-
-func (this Protocol) IsOSS() bool {
-	return ossconfigs.IsOSSProtocol(this.String())
 }
 
 // Primary 主协议

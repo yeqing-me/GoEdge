@@ -381,29 +381,16 @@ func (this *FileStorage) openReader(key string, allowMemory bool, useStale bool,
 	hash, path, _ := this.keyPath(key)
 
 	// 检查文件记录是否已过期
-	var estimatedSize int64
 	var existInList bool
 	if !useStale {
-		exists, filesize, err := this.list.Exist(hash)
+		exists, _, err := this.list.Exist(hash)
 		if err != nil {
 			return nil, err
 		}
 		if !exists {
 			return nil, ErrNotFound
 		}
-		estimatedSize = filesize
 		existInList = true
-	}
-
-	// 尝试通过MMAP读取
-	if estimatedSize > 0 {
-		reader, err := this.tryMMAPReader(isPartial, estimatedSize, path)
-		if err != nil {
-			return nil, err
-		}
-		if reader != nil {
-			return reader, nil
-		}
 	}
 
 	var isOk = false
@@ -995,14 +982,6 @@ func (this *FileStorage) TotalMemorySize() int64 {
 // IgnoreKey 忽略某个Key，即不缓存某个Key
 func (this *FileStorage) IgnoreKey(key string, maxSize int64) {
 	this.ignoreKeys.Push(types.String(maxSize) + "$" + key)
-}
-
-// CanSendfile 是否支持Sendfile
-func (this *FileStorage) CanSendfile() bool {
-	if this.options == nil {
-		return false
-	}
-	return this.options.EnableSendfile
 }
 
 // Options 获取当前缓存存储的选项

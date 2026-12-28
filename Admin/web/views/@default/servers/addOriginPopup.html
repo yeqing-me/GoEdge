@@ -12,9 +12,6 @@
 					<option value="http">HTTP</option>
 					<option value="https">HTTPS</option>
 
-                    <!-- 对象存储 -->
-                    <optgroup label="对象存储" v-if="ossTypes.length > 0"></optgroup>
-                    <option v-for="ossType in ossTypes" :value="ossType.code">{{ossType.name}}</option>
 				</select>
 
 				<!-- TCP -->
@@ -31,7 +28,7 @@
 		</tr>
 
         <!-- 普通源站 -->
-		<tr v-show="!isOSS">
+		<tr>
 			<td class="title">源站地址 *</td>
 			<td>
 				<div class="ui input left labeled">
@@ -42,7 +39,7 @@
 				<p class="comment"><span class="red" v-if="addrError.length > 0">{{addrError}}</span>源站服务器地址，通常是一个IP（或域名）加端口，80和443端口可以省略<span v-if="serverType == 'httpProxy'">，不需要加 http:// 或 https://</span>。</p>
 			</td>
 		</tr>
-        <tr v-if="(isHTTP || protocol == 'tls') && !isOSS">
+        <tr v-if="(isHTTP || protocol == 'tls') ">
             <td>回源主机名</td>
             <td>
                 <input type="text" name="host" placeholder="比如example.com" maxlength="100"/>
@@ -50,8 +47,6 @@
             </td>
         </tr>
 
-        <!-- OSS -->
-        {$ .ossForm}
 
         <tr>
             <td colspan="2"><more-options-indicator></more-options-indicator></td>
@@ -70,14 +65,14 @@
                     <p class="comment">默认不需要填写，表示支持所有域名。如果填写了专属域名，表示这些源站只会在所列的专属域名被访问时才生效。</p>
                 </td>
             </tr>
-            <tr v-show="!isOSS">
+            <tr>
                 <td>端口跟随</td>
                 <td>
                     <checkbox name="followPort"></checkbox>
                     <p class="comment">选中后，表示源站的端口保持和用户访问的服务端口保持一致；此时的源站地址中的端口号可以任意填写。</p>
                 </td>
             </tr>
-            <tr v-show="!isOSS && protocol == 'https'">
+            <tr v-show="protocol == 'https'">
                 <td>支持HTTP/2</td>
                 <td>
                     <checkbox name="http2Enabled"></checkbox>

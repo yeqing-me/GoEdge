@@ -29,8 +29,6 @@ func (this *AddOriginPopupAction) RunGet(params struct {
 }) {
 	this.Data["serverType"] = params.ServerType
 
-	this.getOSSHook()
-
 	this.Show()
 }
 
@@ -45,15 +43,6 @@ func (this *AddOriginPopupAction) RunPost(params struct {
 
 	Must *actions.Must
 }) {
-	ossConfig, goNext, err := this.postOSSHook(params.Protocol)
-	if err != nil {
-		this.ErrorPage(err)
-		return
-	}
-	if !goNext {
-		return
-	}
-
 	// 初始化
 	var pbAddr = &pb.NetworkAddress{
 		Protocol: params.Protocol,
@@ -61,78 +50,64 @@ func (this *AddOriginPopupAction) RunPost(params struct {
 	var addrConfig = &serverconfigs.NetworkAddressConfig{
 		Protocol: serverconfigs.Protocol(params.Protocol),
 	}
-	var ossJSON []byte
 
-	if ossConfig != nil { // OSS
-		ossJSON, err = json.Marshal(ossConfig)
-		if err != nil {
-			this.ErrorPage(err)
-			return
+	params.Must.
+		Field("addr", params.Addr).
+		Require("请输入源站地址")
+
+	var addr = params.Addr
+
+	// 是否是完整的地址
+	if (params.Protocol == "http" || params.Protocol == "https") && regexp.MustCompile(`^(http|https)://`).MatchString(addr) {
+		u, err := url.Parse(addr)
+		if err == nil {
+			addr = u.Host
 		}
-		err = ossConfig.Init()
-		if err != nil {
-			this.Fail("校验OSS配置时出错：" + err.Error())
-			return
+	}
+
+	addr = regexp.MustCompile(`\s+`).ReplaceAllString(addr, "")
+	var portIndex = strings.LastIndex(addr, ":")
+	if portIndex < 0 {
+		if params.Protocol == "http" {
+			addr += ":80"
+		} else if params.Protocol == "https" {
+			addr += ":443"
+		} else {
+			this.Fail("地址中需要带有端口")
 		}
-	} else { // 普通源站
-		params.Must.
-			Field("addr", params.Addr).
-			Require("请输入源站地址")
+		portIndex = strings.LastIndex(addr, ":")
+	}
+	var host = addr[:portIndex]
+	var port = addr[portIndex+1:]
 
-		var addr = params.Addr
-
-		// 是否是完整的地址
-		if (params.Protocol == "http" || params.Protocol == "https") && regexp.MustCompile(`^(http|https)://`).MatchString(addr) {
-			u, err := url.Parse(addr)
-			if err == nil {
-				addr = u.Host
-			}
+	// 检查端口号
+	if port == "0" {
+		this.Fail("端口号不能为0")
+	}
+	if !configutils.HasVariables(port) {
+		// 必须是整数
+		if !regexp.MustCompile(`^\d+$`).MatchString(port) {
+			this.Fail("端口号只能为整数")
 		}
-
-		addr = regexp.MustCompile(`\s+`).ReplaceAllString(addr, "")
-		var portIndex = strings.LastIndex(addr, ":")
-		if portIndex < 0 {
-			if params.Protocol == "http" {
-				addr += ":80"
-			} else if params.Protocol == "https" {
-				addr += ":443"
-			} else {
-				this.Fail("地址中需要带有端口")
-			}
-			portIndex = strings.LastIndex(addr, ":")
-		}
-		var host = addr[:portIndex]
-		var port = addr[portIndex+1:]
-
-		// 检查端口号
-		if port == "0" {
+		var portInt = types.Int(port)
+		if portInt == 0 {
 			this.Fail("端口号不能为0")
 		}
-		if !configutils.HasVariables(port) {
-			// 必须是整数
-			if !regexp.MustCompile(`^\d+$`).MatchString(port) {
-				this.Fail("端口号只能为整数")
-			}
-			var portInt = types.Int(port)
-			if portInt == 0 {
-				this.Fail("端口号不能为0")
-			}
-			if portInt > 65535 {
-				this.Fail("端口号不能大于65535")
-			}
+		if portInt > 65535 {
+			this.Fail("端口号不能大于65535")
 		}
+	}
 
-		pbAddr = &pb.NetworkAddress{
-			Protocol:  params.Protocol,
-			Host:      host,
-			PortRange: port,
-		}
+	pbAddr = &pb.NetworkAddress{
+		Protocol:  params.Protocol,
+		Host:      host,
+		PortRange: port,
+	}
 
-		addrConfig = &serverconfigs.NetworkAddressConfig{
-			Protocol:  serverconfigs.Protocol(params.Protocol),
-			Host:      host,
-			PortRange: port,
-		}
+	addrConfig = &serverconfigs.NetworkAddressConfig{
+		Protocol:  serverconfigs.Protocol(params.Protocol),
+		Host:      host,
+		PortRange: port,
 	}
 
 	// 专属域名
@@ -153,7 +128,6 @@ func (this *AddOriginPopupAction) RunPost(params struct {
 	resp, err := this.RPC().OriginRPC().CreateOrigin(this.AdminContext(), &pb.CreateOriginRequest{
 		Name:         "",
 		Addr:         pbAddr,
-		OssJSON:      ossJSON,
 		Description:  "",
 		Weight:       10,
 		IsOn:         true,
@@ -171,7 +145,6 @@ func (this *AddOriginPopupAction) RunPost(params struct {
 		Id:   resp.OriginId,
 		IsOn: true,
 		Addr: addrConfig,
-		OSS:  ossConfig,
 	}
 
 	this.Data["origin"] = maps.Map{

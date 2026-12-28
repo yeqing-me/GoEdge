@@ -17,6 +17,7 @@ import (
 )
 
 type HTTPWebService struct {
+	pb.UnimplementedHTTPWebServiceServer
 	BaseService
 }
 

@@ -84,7 +84,6 @@ type NodeConfig struct {
 	// 集群统一配置
 	HTTPFirewallPolicies []*firewallconfigs.HTTPFirewallPolicy   `yaml:"httpFirewallPolicies" json:"httpFirewallPolicies"`
 	HTTPCachePolicies    []*serverconfigs.HTTPCachePolicy        `yaml:"httpCachePolicies" json:"httpCachePolicies"`
-	TOA                  *TOAConfig                              `yaml:"toa" json:"toa"`
 	SystemServices       map[string]maps.Map                     `yaml:"systemServices" json:"systemServices"`           // 系统服务配置 type => params
 	FirewallActions      []*firewallconfigs.FirewallActionConfig `yaml:"firewallActions" json:"firewallActions"`         // 防火墙动作
 	TimeZone             string                                  `yaml:"timeZone" json:"timeZone"`                       // 自动设置时区
@@ -106,8 +105,6 @@ type NodeConfig struct {
 	CommonScripts []*serverconfigs.CommonScript `yaml:"commonScripts" json:"commonScripts"`
 
 	WebPImagePolicies     map[int64]*WebPImagePolicy          `yaml:"webpImagePolicies" json:"webpImagePolicies"`         // WebP相关配置，clusterId => *WebPImagePolicy
-	UAMPolicies           map[int64]*UAMPolicy                `yaml:"uamPolicies" json:"uamPolicies"`                     // UAM相关配置，clusterId => *UAMPolicy
-	HTTPCCPolicies        map[int64]*HTTPCCPolicy             `yaml:"httpCCPolicies" json:"httpCCPolicies"`               // CC相关配置， clusterId => *HTTPCCPolicy
 	HTTP3Policies         map[int64]*HTTP3Policy              `yaml:"http3Policies" json:"http3Policies"`                 // HTTP3相关配置， clusterId => *HTTP3Policy
 	HTTPPagesPolicies     map[int64]*HTTPPagesPolicy          `yaml:"httpPagesPolicies" json:"httpPagesPolicies"`         // 自定义页面，clusterId => *HTTPPagesPolicy
 	NetworkSecurityPolicy *NetworkSecurityPolicy              `yaml:"networkSecurityPolicy" json:"networkSecurityPolicy"` // 网络安全策略
@@ -301,14 +298,6 @@ func (this *NodeConfig) Init(ctx context.Context) (err error, serverErrors []*Se
 		}
 	}
 
-	// TOA
-	if this.TOA != nil {
-		err = this.TOA.Init()
-		if err != nil {
-			return
-		}
-	}
-
 	// 源站
 	this.originMap = map[int64]*serverconfigs.OriginConfig{}
 
@@ -404,32 +393,6 @@ func (this *NodeConfig) Init(ctx context.Context) (err error, serverErrors []*Se
 		}
 	}
 	webPPolicyLocker.RUnlock()
-
-	// uam policy
-	uamPolicyLocker.RLock()
-	if len(this.UAMPolicies) > 0 {
-		for _, policy := range this.UAMPolicies {
-			err = policy.Init()
-			if err != nil {
-				uamPolicyLocker.RUnlock()
-				return
-			}
-		}
-	}
-	uamPolicyLocker.RUnlock()
-
-	// http cc policy
-	httpCCPolicyLocker.RLock()
-	if len(this.HTTPCCPolicies) > 0 {
-		for _, policy := range this.HTTPCCPolicies {
-			err = policy.Init()
-			if err != nil {
-				httpCCPolicyLocker.RUnlock()
-				return
-			}
-		}
-	}
-	httpCCPolicyLocker.RUnlock()
 
 	// http3 policy
 	http3PolicyLocker.RLock()
@@ -734,40 +697,6 @@ func (this *NodeConfig) UpdateWebPImagePolicies(policies map[int64]*WebPImagePol
 	webPPolicyLocker.Lock()
 	defer webPPolicyLocker.Unlock()
 	this.WebPImagePolicies = policies
-}
-
-// FindUAMPolicyWithClusterId 使用集群ID查找UAM策略
-func (this *NodeConfig) FindUAMPolicyWithClusterId(clusterId int64) *UAMPolicy {
-	uamPolicyLocker.RLock()
-	defer uamPolicyLocker.RUnlock()
-	if this.UAMPolicies == nil {
-		return nil
-	}
-	return this.UAMPolicies[clusterId]
-}
-
-// UpdateUAMPolicies 修改集群UAM策略
-func (this *NodeConfig) UpdateUAMPolicies(policies map[int64]*UAMPolicy) {
-	uamPolicyLocker.Lock()
-	defer uamPolicyLocker.Unlock()
-	this.UAMPolicies = policies
-}
-
-// FindHTTPCCPolicyWithClusterId 使用集群ID查找CC策略
-func (this *NodeConfig) FindHTTPCCPolicyWithClusterId(clusterId int64) *HTTPCCPolicy {
-	httpCCPolicyLocker.RLock()
-	defer httpCCPolicyLocker.RUnlock()
-	if this.HTTPCCPolicies == nil {
-		return nil
-	}
-	return this.HTTPCCPolicies[clusterId]
-}
-
-// UpdateHTTPCCPolicies 修改集群CC策略
-func (this *NodeConfig) UpdateHTTPCCPolicies(policies map[int64]*HTTPCCPolicy) {
-	httpCCPolicyLocker.Lock()
-	defer httpCCPolicyLocker.Unlock()
-	this.HTTPCCPolicies = policies
 }
 
 // FindHTTP3PolicyWithClusterId 使用集群ID查找HTTP/3策略

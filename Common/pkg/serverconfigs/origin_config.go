@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
-	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/ossconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/shared"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/sslconfigs"
 )
@@ -21,7 +20,6 @@ type OriginConfig struct {
 	Name         string                `yaml:"name" json:"name"`                 // 名称
 	Addr         *NetworkAddressConfig `yaml:"addr" json:"addr"`                 // 地址
 	HTTP2Enabled bool                  `yaml:"http2Enabled" json:"http2Enabled"` // 是否支持HTTP2
-	OSS          *ossconfigs.OSSConfig `yaml:"oss" json:"oss"`                   // 对象存储配置
 	Description  string                `yaml:"description" json:"description"`   // 描述
 	Code         string                `yaml:"code" json:"code"`                 // 代号
 
@@ -175,14 +173,6 @@ func (this *OriginConfig) Init(ctx context.Context) error {
 		}
 	}
 
-	// oss
-	if this.OSS != nil {
-		err := this.OSS.Init()
-		if err != nil {
-			return err
-		}
-	}
-
 	return nil
 }
 
@@ -230,20 +220,10 @@ func (this *OriginConfig) UniqueKey() string {
 	return this.uniqueKey
 }
 
-// IsOSS 判断当前源站是否为OSS
-func (this *OriginConfig) IsOSS() bool {
-	return this.Addr != nil && ossconfigs.IsOSSProtocol(this.Addr.Protocol.String())
-}
-
 // AddrSummary 地址描述
 func (this *OriginConfig) AddrSummary() string {
 	if this.Addr == nil {
 		return ""
-	}
-
-	// OSS
-	if ossconfigs.IsOSSProtocol(this.Addr.Protocol.String()) && this.OSS != nil {
-		return this.OSS.Summary()
 	}
 
 	return this.Addr.Protocol.String() + "://" + this.Addr.Host + ":" + this.Addr.PortRange

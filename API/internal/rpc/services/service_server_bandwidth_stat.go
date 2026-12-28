@@ -109,12 +109,6 @@ func init() {
 
 							// 套餐统计
 							if stat.UserPlanId > 0 {
-								// 总体统计
-								err = models.SharedUserPlanStatDAO.IncreaseUserPlanStat(tx, stat.UserPlanId, stat.TotalBytes, stat.CountRequests, stat.CountWebsocketConnections)
-								if err != nil {
-									remotelogs.Error("ServerBandwidthStatService", "IncreaseUserPlanStat: "+err.Error())
-								}
-
 								// 分时统计
 								err = models.SharedUserPlanBandwidthStatDAO.UpdateUserPlanBandwidth(tx, stat.UserId, stat.UserPlanId, stat.NodeRegionId, stat.Day, stat.TimeAt, stat.Bytes, stat.TotalBytes, stat.CachedBytes, stat.AttackBytes, stat.CountRequests, stat.CountCachedRequests, stat.CountAttackRequests, stat.CountWebsocketConnections)
 								if err != nil {

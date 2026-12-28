@@ -21,7 +21,6 @@ type RPCClient interface {
 	HTTPHeaderRPC() pb.HTTPHeaderServiceClient
 	HTTPHeaderPolicyRPC() pb.HTTPHeaderPolicyServiceClient
 	HTTPPageRPC() pb.HTTPPageServiceClient
-	HTTPAccessLogPolicyRPC() pb.HTTPAccessLogPolicyServiceClient
 	HTTPCachePolicyRPC() pb.HTTPCachePolicyServiceClient
 	HTTPFirewallPolicyRPC() pb.HTTPFirewallPolicyServiceClient
 	HTTPFirewallRuleGroupRPC() pb.HTTPFirewallRuleGroupServiceClient

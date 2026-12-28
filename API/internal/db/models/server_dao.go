@@ -2641,7 +2641,6 @@ func (this *ServerDAO) UpdateServerUserPlanId(tx *dbs.Tx, serverId int64, userPl
 	}
 	var oldServer = oldServerOne.(*Server)
 	var oldClusterId = int64(oldServer.ClusterId)
-	var oldUserPlanId = int64(oldServer.UserPlanId)
 
 	// 取消套餐
 	if userPlanId <= 0 {
@@ -2672,14 +2671,6 @@ func (this *ServerDAO) UpdateServerUserPlanId(tx *dbs.Tx, serverId int64, userPl
 			UpdateQuickly()
 		if err != nil {
 			return err
-		}
-
-		// 重置以往的用户套餐状态
-		if oldUserPlanId > 0 {
-			err = SharedUserPlanStatDAO.ResetUserPlanStatsWithUserPlanId(tx, oldUserPlanId)
-			if err != nil {
-				return err
-			}
 		}
 
 		err = this.NotifyUpdate(tx, serverId)
@@ -2726,20 +2717,6 @@ func (this *ServerDAO) UpdateServerUserPlanId(tx *dbs.Tx, serverId int64, userPl
 		Set("lastUserPlanId", userPlanId).
 		Set("clusterId", clusterId).
 		UpdateQuickly()
-	if err != nil {
-		return err
-	}
-
-	// 重置以往的用户套餐统计状态
-	if oldUserPlanId > 0 {
-		err = SharedUserPlanStatDAO.ResetUserPlanStatsWithUserPlanId(tx, oldUserPlanId)
-		if err != nil {
-			return err
-		}
-	}
-
-	// 重置当前用户套餐统计状态
-	err = SharedUserPlanStatDAO.ResetUserPlanStatsWithUserPlanId(tx, userPlanId)
 	if err != nil {
 		return err
 	}

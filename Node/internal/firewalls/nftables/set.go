@@ -50,9 +50,6 @@ func NewSet(conn *Conn, rawSet *nft.Set) *Set {
 		},
 	}
 
-	// retrieve set elements to improve "delete" speed
-	set.initElements()
-
 	return set
 }
 

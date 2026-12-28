@@ -55,10 +55,6 @@ type HTTPRequest struct {
 	// DO NOT change the variable after created
 	nodeConfig *nodeconfigs.NodeConfig
 
-	// ln request
-	isLnRequest  bool
-	lnRemoteAddr string
-
 	// 内部参数
 	isSubRequest         bool
 	writer               *HTTPWriter
@@ -167,16 +163,6 @@ func (this *HTTPRequest) Do() {
 		return
 	}
 
-	// 是否为低级别节点
-	this.isLnRequest = this.checkLnRequest()
-
-	// 回调事件
-	this.onInit()
-	if this.writer.isFinished {
-		this.doEnd()
-		return
-	}
-
 	// 处理健康检查
 	var healthCheckKey = this.RawReq.Header.Get(serverconfigs.HealthCheckHeaderName)
 	if len(healthCheckKey) > 0 {
@@ -186,7 +172,7 @@ func (this *HTTPRequest) Do() {
 		}
 	}
 
-	if !this.isLnRequest {
+	{
 		// 特殊URL处理
 		if len(this.rawURI) > 1 && this.rawURI[1] == '.' {
 			// ACME
@@ -199,14 +185,6 @@ func (this *HTTPRequest) Do() {
 			}
 		}
 
-		// 套餐
-		if this.ReqServer.UserPlan != nil {
-			if this.doPlanBefore() {
-				this.doEnd()
-				return
-			}
-		}
-
 		// 流量限制
 		if this.ReqServer.TrafficLimitStatus != nil && this.ReqServer.TrafficLimitStatus.IsValid() {
 			if this.doTrafficLimit(this.ReqServer.TrafficLimitStatus) {
@@ -215,49 +193,11 @@ func (this *HTTPRequest) Do() {
 			}
 		}
 
-		// UAM
-		var uamIsCalled = false
-		if !this.isHealthCheck {
-			if this.web.UAM == nil && this.ReqServer.UAM != nil && this.ReqServer.UAM.IsOn {
-				this.web.UAM = this.ReqServer.UAM
-			}
-
-			if this.web.UAM != nil && this.web.UAM.IsOn && this.isUAMRequest() {
-				uamIsCalled = true
-				if this.doUAM() {
-					this.doEnd()
-					return
-				}
-			}
-		}
-
 		// WAF
 		if this.web.FirewallRef != nil && this.web.FirewallRef.IsOn {
 			if this.doWAFRequest() {
 				this.doEnd()
 				return
-			}
-		}
-
-		// UAM
-		if !this.isHealthCheck && !uamIsCalled {
-			if this.web.UAM != nil && this.web.UAM.IsOn {
-				if this.doUAM() {
-					this.doEnd()
-					return
-				}
-			}
-		}
-
-		// CC
-		if !this.isHealthCheck {
-			if this.web.CC != nil {
-				if this.web.CC.IsOn {
-					if this.doCC() {
-						this.doEnd()
-						return
-					}
-				}
 			}
 		}
 
@@ -297,16 +237,6 @@ func (this *HTTPRequest) Do() {
 		if this.web.Compression != nil && this.web.Compression.IsOn && this.web.Compression.Level > 0 {
 			this.writer.SetCompression(this.web.Compression)
 		}
-
-		// HLS
-		if this.web.HLS != nil &&
-			this.web.HLS.Encrypting != nil &&
-			this.web.HLS.Encrypting.IsOn {
-			if this.processHLSBefore() {
-				this.doEnd()
-				return
-			}
-		}
 	}
 
 	// 开始调用
@@ -327,7 +257,7 @@ func (this *HTTPRequest) doBegin() {
 		return
 	}
 
-	if !this.isLnRequest {
+	{
 		// 处理request limit
 		if this.web.RequestLimit != nil &&
 			this.web.RequestLimit.IsOn {
@@ -371,7 +301,7 @@ func (this *HTTPRequest) doBegin() {
 		}
 	}
 
-	if !this.isLnRequest {
+	{
 		// 重写规则
 		if this.rewriteRule != nil {
 			if this.doRewrite() {
@@ -566,11 +496,6 @@ func (this *HTTPRequest) configureWeb(web *serverconfigs.HTTPWebConfig, isTop bo
 		this.web.Compression = web.Compression
 	}
 
-	// optimizer
-	if web.Optimization != nil && (web.Optimization.IsPrior || (isTop && web.Optimization.IsOn())) {
-		this.web.Optimization = web.Optimization
-	}
-
 	// webp
 	if web.WebP != nil && (web.WebP.IsPrior || isTop) {
 		this.web.WebP = web.WebP
@@ -628,44 +553,6 @@ func (this *HTTPRequest) configureWeb(web *serverconfigs.HTTPWebConfig, isTop bo
 	// request limit
 	if web.RequestLimit != nil && (web.RequestLimit.IsPrior || isTop) {
 		this.web.RequestLimit = web.RequestLimit
-	}
-
-	// request scripts
-	if web.RequestScripts != nil {
-		if this.web.RequestScripts == nil {
-			this.web.RequestScripts = &serverconfigs.HTTPRequestScriptsConfig{
-				InitGroup:    web.RequestScripts.InitGroup,
-				RequestGroup: web.RequestScripts.RequestGroup,
-			} // 不要直接赋值，需要复制，防止在运行时被修改
-		} else {
-			if web.RequestScripts.InitGroup != nil && (web.RequestScripts.InitGroup.IsPrior || isTop) {
-				if this.web.RequestScripts == nil {
-					this.web.RequestScripts = &serverconfigs.HTTPRequestScriptsConfig{}
-				}
-				this.web.RequestScripts.InitGroup = web.RequestScripts.InitGroup
-			}
-			if web.RequestScripts.RequestGroup != nil && (web.RequestScripts.RequestGroup.IsPrior || isTop) {
-				if this.web.RequestScripts == nil {
-					this.web.RequestScripts = &serverconfigs.HTTPRequestScriptsConfig{}
-				}
-				this.web.RequestScripts.RequestGroup = web.RequestScripts.RequestGroup
-			}
-		}
-	}
-
-	// UAM
-	if web.UAM != nil && (web.UAM.IsPrior || isTop) {
-		this.web.UAM = web.UAM
-	}
-
-	// CC
-	if web.CC != nil && (web.CC.IsPrior || isTop) {
-		this.web.CC = web.CC
-	}
-
-	// HLS
-	if web.HLS != nil && (web.HLS.IsPrior || isTop) {
-		this.web.HLS = web.HLS
 	}
 
 	// 重写规则
@@ -1206,10 +1093,6 @@ func (this *HTTPRequest) addVarMapping(varMapping map[string]string) {
 
 // 获取请求的客户端地址
 func (this *HTTPRequest) requestRemoteAddr(supportVar bool) string {
-	if len(this.lnRemoteAddr) > 0 {
-		return this.lnRemoteAddr
-	}
-
 	if supportVar && len(this.remoteAddr) > 0 {
 		return this.remoteAddr
 	}
@@ -1994,10 +1877,6 @@ func (this *HTTPRequest) ProcessResponseHeaders(responseHeader http.Header, stat
 		responseHeader.Set(this.ReqServer.HTTPS.SSLPolicy.HSTS.HeaderKey(), this.ReqServer.HTTPS.SSLPolicy.HSTS.HeaderValue())
 	}
 
-	// HTTP/3
-	if this.IsHTTPS && !this.IsHTTP3 && this.ReqServer.SupportsHTTP3() {
-		this.processHTTP3Headers(responseHeader)
-	}
 }
 
 // 添加错误信息

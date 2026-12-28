@@ -379,10 +379,9 @@ func (this *DNSTaskExecutor) doCluster(taskId int64, taskVersion int64, clusterI
 	var isChanged = false
 	var addingNodeRecordKeysMap = map[string]bool{} // clusterDnsName_type_ip_route
 	for _, node := range nodes {
-		shouldSkip, shouldOverwrite, ipAddressesStrings, err := models.SharedNodeDAO.CheckNodeIPAddresses(tx, node)
-		if err != nil {
-			return err
-		}
+		var shouldSkip bool
+		var shouldOverwrite bool
+		var ipAddressesStrings []string
 		if shouldSkip {
 			continue
 		}

@@ -549,25 +549,6 @@ func (this *HTTPRequest) WAFOnAction(action interface{}) (goNext bool) {
 	return true
 }
 
-func (this *HTTPRequest) WAFFingerprint() []byte {
-	// 目前只有HTTPS请求才有指纹
-	if !this.IsHTTPS {
-		return nil
-	}
-
-	var requestConn = this.RawReq.Context().Value(HTTPConnContextKey)
-	if requestConn == nil {
-		return nil
-	}
-
-	clientConn, ok := requestConn.(ClientConnInterface)
-	if ok {
-		return clientConn.Fingerprint()
-	}
-
-	return nil
-}
-
 func (this *HTTPRequest) WAFMaxRequestSize() int64 {
 	var maxRequestSize = firewallconfigs.DefaultMaxRequestBodySize
 	if this.ReqServer.HTTPFirewallPolicy != nil && this.ReqServer.HTTPFirewallPolicy.MaxRequestBodySize > 0 {

@@ -8,7 +8,6 @@ import (
 	"github.com/TeaOSLab/EdgeCommon/pkg/langs/codes"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
-	"github.com/TeaOSLab/EdgeCommon/pkg/userconfigs"
 	"github.com/iwind/TeaGo/actions"
 )
 
@@ -40,8 +39,6 @@ func (this *IndexAction) RunGet(params struct{}) {
 	}
 	this.Data["timeZoneLocation"] = nodeconfigs.FindTimeZoneLocation(config.TimeZone)
 
-	this.filterConfig(config)
-
 	this.Show()
 }
 
@@ -56,9 +53,6 @@ func (this *IndexAction) RunPost(params struct {
 	DefaultPageSize int
 	TimeZone        string
 	DnsResolverType string
-
-	SupportModuleCDN bool
-	SupportModuleNS  bool
 
 	Must *actions.Must
 	CSRF *actionutils.CSRF
@@ -91,14 +85,6 @@ func (this *IndexAction) RunPost(params struct {
 		config.DefaultPageSize = params.DefaultPageSize
 	} else {
 		config.DefaultPageSize = 10
-	}
-
-	config.Modules = []userconfigs.UserModule{}
-	if params.SupportModuleCDN {
-		config.Modules = append(config.Modules, userconfigs.UserModuleCDN)
-	}
-	if params.SupportModuleNS {
-		config.Modules = append(config.Modules, userconfigs.UserModuleNS)
 	}
 
 	// 上传Favicon文件

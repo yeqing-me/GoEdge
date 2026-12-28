@@ -126,12 +126,6 @@ func (this *SQLExecutor) checkData(db *dbs.DB) error {
 		return fmt.Errorf("check metric items failed: %w", err)
 	}
 
-	// 检查自建DNS全局设置
-	err = this.checkNS(db)
-	if err != nil {
-		return fmt.Errorf("check ns failed: %w", err)
-	}
-
 	// 更新Agents
 	err = this.checkClientAgents(db)
 	if err != nil {

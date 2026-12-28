@@ -75,8 +75,6 @@ func (this *Node) execTask(rpcClient *rpc.RPCClient, task *pb.NodeTask) error {
 		err = this.execConfigChangedTask(task)
 	case "nodeVersionChanged":
 		err = this.execNodeVersionChangedTask()
-	case "scriptsChanged":
-		err = this.execScriptsChangedTask()
 	case "nodeLevelChanged":
 		err = this.execNodeLevelChangedTask(rpcClient)
 	case "ddosProtectionChanged":
@@ -85,26 +83,10 @@ func (this *Node) execTask(rpcClient *rpc.RPCClient, task *pb.NodeTask) error {
 		err = this.execGlobalServerConfigChangedTask(rpcClient)
 	case "userServersStateChanged":
 		err = this.execUserServersStateChangedTask(rpcClient, task)
-	case "uamPolicyChanged":
-		err = this.execUAMPolicyChangedTask(rpcClient)
-	case "httpCCPolicyChanged":
-		err = this.execHTTPCCPolicyChangedTask(rpcClient)
-	case "http3PolicyChanged":
-		err = this.execHTTP3PolicyChangedTask(rpcClient)
-	case "httpPagesPolicyChanged":
-		err = this.execHTTPPagesPolicyChangedTask(rpcClient)
 	case "updatingServers":
 		err = this.execUpdatingServersTask(rpcClient)
-	case "plusChanged":
-		err = this.notifyPlusChange()
-	case "toaChanged":
-		err = this.execTOAChangedTask()
-	case "networkSecurityPolicyChanged":
-		err = this.execNetworkSecurityPolicyChangedTask(rpcClient)
 	case "webPPolicyChanged":
 		err = this.execWebPPolicyChangedTask(rpcClient)
-	case "planChanged":
-		err = this.execPlanChangedTask(rpcClient)
 	default:
 		// 特殊任务
 		if strings.HasPrefix(task.Type, "ipListDeleted") { // 删除IP名单

@@ -64,12 +64,6 @@ func (this *NodeValueDAO) CreateValue(tx *dbs.Tx, clusterId int64, role nodeconf
 		return err
 	}
 
-	// 触发钩子
-	err = this.nodeValueHook(tx, role, nodeId, item, valueJSON)
-	if err != nil {
-		return err
-	}
-
 	return nil
 }
 

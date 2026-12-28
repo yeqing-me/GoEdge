@@ -87,7 +87,6 @@ func InitNodeInfo(parentAction *actionutils.ParentAction, nodeId int64) (*pb.Nod
 			"url":  "",
 		},
 	}
-	menuItems = filterMenuItems(menuItems, menuItem, prefix, query, info, parentAction.LangCode())
 	menuItems = append(menuItems, []maps.Map{
 		{
 			"name":     parentAction.Lang(codes.NodeMenu_SettingSSH),

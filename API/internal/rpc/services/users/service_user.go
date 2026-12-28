@@ -23,6 +23,7 @@ import (
 
 // UserService 用户相关服务
 type UserService struct {
+	pb.UnimplementedUserServiceServer
 	services.BaseService
 }
 

@@ -32,14 +32,7 @@ func (this *HTTPAccessLogService) CreateHTTPAccessLogs(ctx context.Context, req 
 
 	var tx = this.NullTx()
 
-	if this.canWriteAccessLogsToDB() {
-		err = models.SharedHTTPAccessLogDAO.CreateHTTPAccessLogs(tx, req.HttpAccessLogs)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	err = this.writeAccessLogsToPolicy(req.HttpAccessLogs)
+	err = models.SharedHTTPAccessLogDAO.CreateHTTPAccessLogs(tx, req.HttpAccessLogs)
 	if err != nil {
 		return nil, err
 	}

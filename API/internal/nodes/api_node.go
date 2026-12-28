@@ -185,10 +185,6 @@ func (this *APINode) Start() {
 		NewNodeStatusExecutor().Listen()
 	})
 
-	// 访问日志存储管理器
-	this.setProgress("ACCESS_LOG_STORAGES", "正在启动访问日志存储器")
-	this.startAccessLogStorages()
-
 	// 监听RPC服务
 	this.setProgress("LISTEN_PORT", "正在启动监听端口")
 	remotelogs.Println("API_NODE", "starting RPC server ...")

@@ -121,12 +121,6 @@ func (this *MessageDAO) CreateClusterMessage(tx *dbs.Tx, role string, clusterId 
 		return err
 	}
 
-	// 发送给媒介接收人
-	err = SharedMessageTaskDAO.CreateMessageTasks(tx, role, clusterId, 0, 0, messageType, subject, body)
-	if err != nil {
-		return err
-	}
-
 	return nil
 }
 
@@ -148,12 +142,6 @@ func (this *MessageDAO) CreateNodeMessage(tx *dbs.Tx, role string, clusterId int
 	}
 
 	_, err := this.createMessage(tx, role, clusterId, nodeId, messageType, level, subject, body, paramsJSON)
-	if err != nil {
-		return err
-	}
-
-	// 发送给媒介接收人 - 集群
-	err = SharedMessageTaskDAO.CreateMessageTasks(tx, role, clusterId, nodeId, 0, messageType, subject, body)
 	if err != nil {
 		return err
 	}

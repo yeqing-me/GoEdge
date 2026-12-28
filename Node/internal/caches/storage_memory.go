@@ -418,11 +418,6 @@ func (this *MemoryStorage) IgnoreKey(key string, maxSize int64) {
 	this.ignoreKeys.Push(types.String(maxSize) + "$" + key)
 }
 
-// CanSendfile 是否支持Sendfile
-func (this *MemoryStorage) CanSendfile() bool {
-	return false
-}
-
 // HasFreeSpaceForHotItems 是否有足够的空间提供给热门内容
 func (this *MemoryStorage) HasFreeSpaceForHotItems() bool {
 	return atomic.LoadInt64(&this.usedSize) < this.memoryCapacityBytes()*3/4

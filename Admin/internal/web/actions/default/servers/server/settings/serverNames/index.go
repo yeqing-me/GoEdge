@@ -108,9 +108,6 @@ func (this *IndexAction) RunPost(params struct {
 	}
 	var clusterId = serverResp.Server.NodeCluster.Id
 
-	// 检查套餐
-	this.checkPlan(params.ServerId, serverNames)
-
 	// 检查域名是否已经存在
 	var allServerNames = serverconfigs.PlainServerNames(serverNames)
 	if len(allServerNames) > 0 {

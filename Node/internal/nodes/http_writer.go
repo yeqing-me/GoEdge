@@ -303,21 +303,6 @@ func (this *HTTPWriter) PrepareCache(resp *http.Response, size int64) {
 
 	var expiresAt = fasttime.Now().Unix() + life
 
-	if this.req.isLnRequest {
-		// 返回上级节点过期时间
-		this.SetHeader(LNExpiresHeader, []string{types.String(expiresAt)})
-	} else {
-		var expiresHeader = this.Header().Get(LNExpiresHeader)
-		if len(expiresHeader) > 0 {
-			this.Header().Del(LNExpiresHeader)
-
-			var expiresHeaderInt64 = types.Int64(expiresHeader)
-			if expiresHeaderInt64 > 0 {
-				expiresAt = expiresHeaderInt64
-			}
-		}
-	}
-
 	var cacheKey = this.req.cacheKey
 	if this.isPartial {
 		cacheKey += caches.SuffixPartial
@@ -830,8 +815,6 @@ func (this *HTTPWriter) Write(data []byte) (n int, err error) {
 		return
 	}
 	n, err = this.writer.Write(data)
-
-	this.checkPlanBandwidth(n)
 
 	return
 }

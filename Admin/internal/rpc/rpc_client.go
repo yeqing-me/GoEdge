@@ -209,10 +209,6 @@ func (this *RPCClient) HTTPPageRPC() pb.HTTPPageServiceClient {
 	return pb.NewHTTPPageServiceClient(this.pickConn())
 }
 
-func (this *RPCClient) HTTPAccessLogPolicyRPC() pb.HTTPAccessLogPolicyServiceClient {
-	return pb.NewHTTPAccessLogPolicyServiceClient(this.pickConn())
-}
-
 func (this *RPCClient) HTTPCachePolicyRPC() pb.HTTPCachePolicyServiceClient {
 	return pb.NewHTTPCachePolicyServiceClient(this.pickConn())
 }

@@ -1,6 +1,7 @@
 package certs
 
-import (	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/actionutils"
+import (
+	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/actionutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/langs/codes"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 )
@@ -33,12 +34,6 @@ func (this *DeleteAction) RunPost(params struct {
 	}
 	if countResp.Count > 0 {
 		this.Fail("此证书正在被某些API节点引用，请先修改API节点后再删除")
-	}
-
-	err = this.filterDelete(params.CertId)
-	if err != nil {
-		this.ErrorPage(err)
-		return
 	}
 
 	_, err = this.RPC().SSLCertRPC().DeleteSSLCert(this.AdminContext(), &pb.DeleteSSLCertRequest{SslCertId: params.CertId})

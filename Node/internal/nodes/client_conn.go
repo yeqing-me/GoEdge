@@ -67,10 +67,6 @@ func NewClientConn(rawConn net.Conn, isHTTP bool, isTLS bool, isInAllowList bool
 		createdAt:      fasttime.Now().Unix(),
 	}
 
-	if existsLnNodeIP(conn.RawIP()) {
-		conn.SetIsPersistent(true)
-	}
-
 	// 超时等设置
 	var globalServerConfig = sharedNodeConfig.GlobalServerConfig
 	if globalServerConfig != nil {
