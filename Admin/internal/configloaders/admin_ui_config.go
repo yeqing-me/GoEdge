@@ -111,13 +111,12 @@ func loadAdminUIConfig() (*systemconfigs.AdminUIConfig, error) {
 
 func defaultAdminUIConfig() *systemconfigs.AdminUIConfig {
 	var config = &systemconfigs.AdminUIConfig{
-		ProductName:        langs.DefaultMessage(codes.AdminUI_DefaultProductName),
-		AdminSystemName:    langs.DefaultMessage(codes.AdminUI_DefaultSystemName),
-		ShowOpenSourceInfo: true,
-		ShowVersion:        true,
-		ShowFinance:        true,
-		DefaultPageSize:    10,
-		TimeZone:           nodeconfigs.DefaultTimeZoneLocation,
+		ProductName:     langs.DefaultMessage(codes.AdminUI_DefaultProductName),
+		AdminSystemName: langs.DefaultMessage(codes.AdminUI_DefaultSystemName),
+		ShowVersion:     true,
+		ShowFinance:     true,
+		DefaultPageSize: 10,
+		TimeZone:        nodeconfigs.DefaultTimeZoneLocation,
 	}
 	config.DNSResolver.Type = nodeconfigs.DNSResolverTypeDefault
 	return config

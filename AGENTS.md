@@ -29,3 +29,7 @@
 - Admin 通过 GitHub Releases API `https://api.github.com/repos/yeqing-me/GoEdge/releases/latest` 检查最新版本.
 - 更新包按 `edge-admin-linux-amd64-v{version}.zip` 匹配 Release 资产, 使用资产的 `browser_download_url` 下载并覆盖 Admin 安装目录, 包内包含内置 `edge-api`.
 - Admin 和 API 只提供 Linux `amd64`, 只有 Node 同时提供 Linux `amd64` 和 `arm64`.
+
+## 文档约定
+
+- 被移除的功能、开关和实现不写入 `AGENTS.md`.
