@@ -22,4 +22,4 @@
 ## 发布工作流
 
 - `.github/workflows/release.yml` 在推送 `vX.Y.Z` 格式 tag 时触发.
-- 按 `node -> api -> admin` 顺序分别构建 Linux `amd64` 和 `arm64` 产物, 并创建 GitHub Release.
+- 按 `node -> api -> admin` 顺序构建: `Node` 构建 Linux `amd64` 和 `arm64`, `API` 和 `Admin` 只构建 Linux `amd64`, 并创建 GitHub Release.
