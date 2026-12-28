@@ -23,3 +23,9 @@
 
 - `.github/workflows/release.yml` 在推送 `vX.Y.Z` 格式 tag 时触发.
 - 按 `node -> api -> admin` 顺序构建: `Node` 构建 Linux `amd64` 和 `arm64`, `API` 和 `Admin` 只构建 Linux `amd64`, 并创建 GitHub Release.
+
+## 更新检查
+
+- Admin 通过 GitHub Releases API `https://api.github.com/repos/yeqing-me/GoEdge/releases/latest` 检查最新版本.
+- 更新包按 `edge-admin-linux-amd64-v{version}.zip` 匹配 Release 资产, 使用资产的 `browser_download_url` 下载并覆盖 Admin 安装目录, 包内包含内置 `edge-api`.
+- Admin 和 API 只提供 Linux `amd64`, 只有 Node 同时提供 Linux `amd64` 和 `arm64`.

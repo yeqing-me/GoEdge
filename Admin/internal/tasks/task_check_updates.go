@@ -4,22 +4,18 @@ package tasks
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"runtime"
-	"strings"
 	"time"
 
 	teaconst "github.com/TeaOSLab/EdgeAdmin/internal/const"
 	"github.com/TeaOSLab/EdgeAdmin/internal/events"
 	"github.com/TeaOSLab/EdgeAdmin/internal/goman"
 	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
+	"github.com/TeaOSLab/EdgeAdmin/internal/utils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
 	"github.com/iwind/TeaGo/logs"
-	"github.com/iwind/TeaGo/maps"
 	stringutil "github.com/iwind/TeaGo/utils/string"
 )
 
@@ -74,60 +70,19 @@ func (this *CheckUpdatesTask) Loop() error {
 		return nil
 	}
 
-	// 开始检查
-	type Response struct {
-		Code    int         `json:"code"`
-		Message string      `json:"message"`
-		Data    interface{} `json:"data"`
-	}
-
 	// 目前支持Linux
 	if runtime.GOOS != "linux" {
 		return nil
 	}
 
-	var apiURL = teaconst.UpdatesURL
-	apiURL = strings.ReplaceAll(apiURL, "${os}", runtime.GOOS)
-	apiURL = strings.ReplaceAll(apiURL, "${arch}", runtime.GOARCH)
-	apiURL = strings.ReplaceAll(apiURL, "${version}", teaconst.Version)
-	resp, err := http.Get(apiURL)
+	release, err := utils.FindLatestAdminRelease()
 	if err != nil {
-		return fmt.Errorf("read api failed: %w", err)
+		return fmt.Errorf("read latest version failed: %w", err)
 	}
 
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("read api failed: %w", err)
-	}
-
-	var apiResponse = &Response{}
-	err = json.Unmarshal(data, apiResponse)
-	if err != nil {
-		return fmt.Errorf("decode version data failed: %w", err)
-	}
-
-	if apiResponse.Code != 200 {
-		return errors.New("invalid response: " + apiResponse.Message)
-	}
-
-	var m = maps.NewMap(apiResponse.Data)
-	var dlHost = m.GetString("host")
-	var versions = m.GetSlice("versions")
-	if len(versions) > 0 {
-		for _, version := range versions {
-			var vMap = maps.NewMap(version)
-			if vMap.GetString("code") == "admin" {
-				var latestVersion = vMap.GetString("version")
-				if stringutil.VersionCompare(teaconst.Version, latestVersion) < 0 && (len(config.IgnoredVersion) == 0 || stringutil.VersionCompare(latestVersion, config.IgnoredVersion) > 0) {
-					teaconst.NewVersionCode = latestVersion
-					teaconst.NewVersionDownloadURL = dlHost + vMap.GetString("url")
-					return nil
-				}
-			}
-		}
+	if stringutil.VersionCompare(teaconst.Version, release.Version) < 0 && (len(config.IgnoredVersion) == 0 || stringutil.VersionCompare(release.Version, config.IgnoredVersion) > 0) {
+		teaconst.NewVersionCode = release.Version
+		teaconst.NewVersionDownloadURL = release.DownloadURL
 	}
 
 	return nil

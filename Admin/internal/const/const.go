@@ -16,5 +16,6 @@ const (
 	SessionAdminId = "adminId"
 
 	SystemdServiceName = "edge-admin"
-	UpdatesURL         = "https://goedge.cloud/api/boot/versions?os=${os}&arch=${arch}&version=${version}"
+
+	ReleasesAPIURL = "https://api.github.com/repos/yeqing-me/GoEdge/releases/latest"
 )
