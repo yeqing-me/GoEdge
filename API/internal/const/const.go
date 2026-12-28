@@ -1,7 +1,7 @@
 package teaconst
 
 const (
-	Version = "0.0.1"
+	Version = "0.0.2"
 
 	ProductName   = "Edge API"
 	ProcessName   = "edge-api"
@@ -17,5 +17,5 @@ const (
 
 	// 其他节点版本号，用来检测是否有需要升级的节点
 
-	NodeVersion = "0.0.1"
+	NodeVersion = "0.0.2"
 )
