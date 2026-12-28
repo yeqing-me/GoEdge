@@ -23,7 +23,7 @@ function build() {
 	env GOOS=linux GOARCH="${ARCH}" go build -tags="${TAG}" -trimpath -ldflags="-s -w" -o "${TARGET_NAME}" main.go
 
 	if [ -f "${TARGET_NAME}" ]; then
-		cp "${TARGET_NAME}" "${ROOT}/../../../EdgeAdmin/docker/instance/edge-instance/assets"
+		cp "${TARGET_NAME}" "${ROOT}/../../../Admin/docker/instance/edge-instance/assets"
 	fi
 
 	echo "[done]"

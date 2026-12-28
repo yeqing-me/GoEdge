@@ -22,20 +22,20 @@ function build() {
 	fi
 
 	VERSION=$(lookup-version "$ROOT"/../internal/const/const.go)
-	ZIP="${NAME}-${OS}-${ARCH}-${TAG}-v${VERSION}.zip"
+	ZIP="${NAME}-${OS}-${ARCH}-v${VERSION}.zip"
 
 	# build edge-node
-	NodeVersion=$(lookup-version "$ROOT""/../../EdgeNode/internal/const/const.go")
+	NodeVersion=$(lookup-version "$ROOT""/../../Node/internal/const/const.go")
 	echo "building edge-node v${NodeVersion} ..."
-	EDGE_NODE_BUILD_SCRIPT=$ROOT"/../../EdgeNode/build/build.sh"
+	EDGE_NODE_BUILD_SCRIPT=$ROOT"/../../Node/build/build.sh"
 	if [ ! -f "$EDGE_NODE_BUILD_SCRIPT" ]; then
-		echo "unable to find edge-node build script 'EdgeNode/build/build.sh'"
+		echo "unable to find edge-node build script 'Node/build/build.sh'"
 		exit
 	fi
-	cd "$ROOT""/../../EdgeNode/build" || exit
+	cd "$ROOT""/../../Node/build" || exit
 	echo "=============================="
 	for arch in "${NODE_ARCHITECTS[@]}"; do
-		if [ ! -f "$ROOT""/../../EdgeNode/dist/edge-node-linux-${arch}-${TAG}-v${NodeVersion}.zip" ]; then
+		if [ ! -f "$ROOT""/../../Node/dist/edge-node-linux-${arch}-v${NodeVersion}.zip" ]; then
 			./build.sh linux "$arch" $TAG
 		else
 			echo "use built node linux/$arch/v${NodeVersion}"
@@ -46,21 +46,21 @@ function build() {
 
 	rm -f "$ROOT"/deploy/*.zip
 	for arch in "${NODE_ARCHITECTS[@]}"; do
-		cp "$ROOT""/../../EdgeNode/dist/edge-node-linux-${arch}-${TAG}-v${NodeVersion}.zip" "$ROOT"/deploy/edge-node-linux-"${arch}"-v"${NodeVersion}".zip
+		cp "$ROOT""/../../Node/dist/edge-node-linux-${arch}-v${NodeVersion}.zip" "$ROOT"/deploy/edge-node-linux-"${arch}"-v"${NodeVersion}".zip
 	done
 
 	# build edge-dns
 	if [ "$TAG" = "plus" ]; then
-		DNS_ROOT=$ROOT"/../../EdgeDNS"
+		DNS_ROOT=$ROOT"/../../dns"
 		if [ -d "$DNS_ROOT"  ]; then
-			DNSNodeVersion=$(lookup-version "$ROOT""/../../EdgeDNS/internal/const/const.go")
+			DNSNodeVersion=$(lookup-version "$ROOT""/../../dns/internal/const/const.go")
 			echo "building edge-dns ${DNSNodeVersion} ..."
-			EDGE_DNS_NODE_BUILD_SCRIPT=$ROOT"/../../EdgeDNS/build/build.sh"
+			EDGE_DNS_NODE_BUILD_SCRIPT=$ROOT"/../../dns/build/build.sh"
 			if [ ! -f "$EDGE_DNS_NODE_BUILD_SCRIPT" ]; then
-				echo "unable to find edge-dns build script 'EdgeDNS/build/build.sh'"
+				echo "unable to find edge-dns build script 'dns/build/build.sh'"
 				exit
 			fi
-			cd "$ROOT""/../../EdgeDNS/build" || exit
+			cd "$ROOT""/../../dns/build" || exit
 			echo "=============================="
 			architects=("amd64" "arm64")
 			for arch in "${architects[@]}"; do
@@ -70,7 +70,7 @@ function build() {
 			cd - || exit
 
 			for arch in "${architects[@]}"; do
-				cp "$ROOT""/../../EdgeDNS/dist/edge-dns-linux-${arch}-v${DNSNodeVersion}.zip" "$ROOT"/deploy/edge-dns-linux-"${arch}"-v"${DNSNodeVersion}".zip
+				cp "$ROOT""/../../dns/dist/edge-dns-linux-${arch}-v${DNSNodeVersion}.zip" "$ROOT"/deploy/edge-dns-linux-"${arch}"-v"${DNSNodeVersion}".zip
 			done
 		fi
 	fi
@@ -94,7 +94,6 @@ function build() {
 	cp "$ROOT"/configs/db.template.yaml "$DIST"/configs/
 	cp -R "$ROOT"/deploy "$DIST/"
 	rm -f "$DIST"/deploy/.gitignore
-	cp -R "$ROOT"/installers "$DIST"/
 
 	# building edge installer
 	echo "building node installer ..."
@@ -114,20 +113,22 @@ function build() {
 		done
 	fi
 
+	cp -R "$ROOT"/installers "$DIST"/
+
 	CC_PATH=""
 	CXX_PATH=""
 	if [[ "${OS}" == "linux" ]]; then
 		if [ "${ARCH}" == "amd64" ]; then
-			CC_PATH=$(command -v x86_64-linux-musl-gcc)
-			CXX_PATH=$(command -v x86_64-linux-musl-g++)
+			CC_PATH=$(command -v x86_64-linux-musl-gcc || command -v x86_64-linux-gnu-gcc || command -v gcc)
+			CXX_PATH=$(command -v x86_64-linux-musl-g++ || command -v x86_64-linux-gnu-g++ || command -v g++)
 		fi
 		if [ "${ARCH}" == "arm64" ]; then
-			CC_PATH=$(command -v aarch64-linux-musl-gcc)
-			CXX_PATH=$(command -v aarch64-linux-musl-g++)
+			CC_PATH=$(command -v aarch64-linux-musl-gcc || command -v aarch64-linux-gnu-gcc)
+			CXX_PATH=$(command -v aarch64-linux-musl-g++ || command -v aarch64-linux-gnu-g++)
 		fi
 	fi
 	# building api node
-	if [ -f $CC_PATH ]; then
+	if [ -n "$CC_PATH" ]; then
 		env CC=$CC_PATH CXX=$CXX_PATH CGO_ENABLED=1 GOOS="$OS" GOARCH="$ARCH" go build -trimpath -tags $TAG --ldflags="-linkmode external -extldflags -static -s -w" -o "$DIST/bin/$NAME" "$ROOT"/../cmd/edge-api/main.go
 	else
 		env GOOS="$OS" GOARCH="$ARCH" go build -trimpath -tags $TAG --ldflags="-s -w" -o "$DIST/bin/$NAME" "$ROOT"/../cmd/edge-api/main.go

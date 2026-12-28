@@ -36,7 +36,7 @@ function build() {
 	fi
 
 	echo "building v${VERSION}/${OS}/${ARCH}/${TAG} ..."
-	ZIP="${NAME}-${OS}-${ARCH}-${TAG}-v${VERSION}.zip"
+	ZIP="${NAME}-${OS}-${ARCH}-v${VERSION}.zip"
 
 	echo "copying ..."
 	if [ ! -d "$DIST" ]; then
@@ -76,15 +76,15 @@ function build() {
 	BUILD_TAG=$TAG
 	if [[ "${OS}" == "linux" ]]; then
 		if [ "${ARCH}" == "amd64" ]; then
-			CC_PATH=$(command -v x86_64-linux-musl-gcc)
-			CXX_PATH=$(command -v x86_64-linux-musl-g++)
+			CC_PATH=$(command -v x86_64-linux-musl-gcc || command -v x86_64-linux-gnu-gcc || command -v gcc)
+			CXX_PATH=$(command -v x86_64-linux-musl-g++ || command -v x86_64-linux-gnu-g++ || command -v g++)
 			# if [ "$TAG" = "plus" ]; then
 			# 	BUILD_TAG="plus,script,packet"
 			# fi
 		fi
 		if [ "${ARCH}" == "arm64" ]; then
-			CC_PATH=$(command -v aarch64-linux-musl-gcc)
-			CXX_PATH=$(command -v aarch64-linux-musl-g++)
+			CC_PATH=$(command -v aarch64-linux-musl-gcc || command -v aarch64-linux-gnu-gcc)
+			CXX_PATH=$(command -v aarch64-linux-musl-g++ || command -v aarch64-linux-gnu-g++)
 			# if [ "$TAG" = "plus" ]; then
 			# 	BUILD_TAG="plus,script,packet"
 			# fi
@@ -97,7 +97,7 @@ function build() {
 		CGO_CFLAGS="-I${SRCDIR}/libs/libpcap/src/libpcap -I${SRCDIR}/libs/libpcap/src/libpcap/pcap -I${SRCDIR}/libs/libbrotli/src/brotli/c/include"
 	fi
 
-	if [ -f $CC_PATH ]; then
+	if [ -n "$CC_PATH" ]; then
 		env CC=$CC_PATH \
 		 CXX=$CXX_PATH GOOS="${OS}" \
 		 GOARCH="${ARCH}" CGO_ENABLED=1 \

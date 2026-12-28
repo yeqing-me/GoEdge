@@ -1,0 +1,25 @@
+# GoEdge
+
+## 仓库结构
+
+- `Admin/`: 管理平台
+- `API/`: API 节点
+- `Node/`: 边缘节点
+- `Common/`: 公共 Go 模块
+- `firewall-server/`, `toa/`: 辅助组件
+
+## 构建约定
+
+- 各组件是独立 Go module, `Admin`, `API`, `Node` 通过 `go.mod` 中的 `replace` 引用 `../Common`.
+- 使用 Go 1.22.
+- 构建脚本位于各组件 `build/build.sh`, 参数为 `OS ARCH [TAG]`, 例如 `./build.sh linux amd64 community`.
+- 脚本默认 `TAG=community`, 在组件 `build` 目录执行.
+- 产物文件名为 `edge-{component}-linux-{arch}-v{version}.zip`.
+- `API/build/build.sh` 需要 `Node/dist` 中的对应产物.
+- `Admin/build/build.sh` 需要 `API/dist` 中的对应产物.
+- 交叉编译 `arm64` 需要 `aarch64-linux-gnu-gcc` 和 `aarch64-linux-gnu-g++`; 脚本优先使用 musl 工具链, 未找到时回退到系统或交叉 gcc.
+
+## 发布工作流
+
+- `.github/workflows/release.yml` 在推送 `vX.Y.Z` 格式 tag 时触发.
+- 按 `node -> api -> admin` 顺序分别构建 Linux `amd64` 和 `arm64` 产物, 并创建 GitHub Release.

@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Build Node (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Node/go.mod
+          cache-dependency-path: |
+            Node/go.sum
+            Common/go.sum
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross zip unzip
+
+      - name: Build
+        working-directory: Node/build
+        run: ./build.sh linux ${{ matrix.arch }} community
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.arch }}
+          path: Node/dist/edge-node-linux-${{ matrix.arch }}-v*.zip
+          if-no-files-found: error
+
+  api:
+    name: Build API (${{ matrix.arch }})
+    needs: node
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: API/go.mod
+          cache-dependency-path: |
+            API/go.sum
+            Common/go.sum
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross zip unzip
+
+      - name: Download Node artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: node-*
+          path: Node/dist
+          merge-multiple: true
+
+      - name: Build
+        working-directory: API/build
+        run: ./build.sh linux ${{ matrix.arch }} community
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-${{ matrix.arch }}
+          path: API/dist/edge-api-linux-${{ matrix.arch }}-v*.zip
+          if-no-files-found: error
+
+  admin:
+    name: Build Admin (${{ matrix.arch }})
+    needs: api
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Admin/go.mod
+          cache-dependency-path: |
+            Admin/go.sum
+            Common/go.sum
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross zip unzip
+
+      - name: Download API artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: api-${{ matrix.arch }}
+          path: API/dist
+
+      - name: Build
+        working-directory: Admin/build
+        run: ./build.sh linux ${{ matrix.arch }} community
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-${{ matrix.arch }}
+          path: Admin/dist/edge-admin-linux-${{ matrix.arch }}-v*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: [node, api, admin]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --clobber

@@ -3,11 +3,11 @@
 ROOT=$(dirname $0)
 
 # build all nodes
-if [ -f $ROOT"/../../EdgeNode/build/build-all-plus.sh" ]; then
+if [ -f $ROOT"/../../Node/build/build-all-plus.sh" ]; then
 	echo "=============================="
 	echo "build all edge-node"
 	echo "=============================="
-	cd $ROOT"/../../EdgeNode/build"
+	cd $ROOT"/../../Node/build"
 		./build-all-plus.sh
 	cd -
 fi

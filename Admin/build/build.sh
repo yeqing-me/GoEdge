@@ -34,22 +34,27 @@ function build() {
 	done
 
 	VERSION=$(lookup-version "$ROOT"/../internal/const/const.go)
-	ZIP="${NAME}-${OS}-${ARCH}-${TAG}-v${VERSION}.zip"
+	ZIP="${NAME}-${OS}-${ARCH}-v${VERSION}.zip"
 
 	# build edge-api
-	APINodeVersion=$(lookup-version "$ROOT""/../../EdgeAPI/internal/const/const.go")
-	echo "building edge-api v${APINodeVersion} ..."
-	EDGE_API_BUILD_SCRIPT=$ROOT"/../../EdgeAPI/build/build.sh"
-	if [ ! -f "$EDGE_API_BUILD_SCRIPT" ]; then
-		echo "unable to find edge-api build script 'EdgeAPI/build/build.sh'"
-		exit
-	fi
+	APINodeVersion=$(lookup-version "$ROOT""/../../API/internal/const/const.go")
+	EDGE_API_ZIP_FILE=$ROOT"/../../API/dist/edge-api-${OS}-${ARCH}-v${APINodeVersion}.zip"
+	if [ ! -f "$EDGE_API_ZIP_FILE" ]; then
+		echo "building edge-api v${APINodeVersion} ..."
+		EDGE_API_BUILD_SCRIPT=$ROOT"/../../API/build/build.sh"
+		if [ ! -f "$EDGE_API_BUILD_SCRIPT" ]; then
+			echo "unable to find edge-api build script 'API/build/build.sh'"
+			exit
+		fi
 
-	cd "$ROOT""/../../EdgeAPI/build" || exit
-	echo "=============================="
-	./build.sh "$OS" "$ARCH" $TAG
-	echo "=============================="
-	cd - || exit
+		cd "$ROOT""/../../API/build" || exit
+		echo "=============================="
+		./build.sh "$OS" "$ARCH" $TAG
+		echo "=============================="
+		cd - || exit
+	else
+		echo "use built edge-api linux/${ARCH}/v${APINodeVersion}"
+	fi
 
     # generate files
     echo "generating files ..."
@@ -92,7 +97,6 @@ function build() {
 		done
 	fi
 
-	EDGE_API_ZIP_FILE=$ROOT"/../../EdgeAPI/dist/edge-api-${OS}-${ARCH}-${TAG}-v${APINodeVersion}.zip"
 	cp "$EDGE_API_ZIP_FILE" "$DIST"/
 	cd "$DIST"/ || exit
 	unzip -q "$(basename "$EDGE_API_ZIP_FILE")"
@@ -104,18 +108,18 @@ function build() {
 	CC_PATH=""
 	CXX_PATH=""
 	if [[ "${ARCH}" == "amd64" && "${OS}" == "linux" ]]; then
-		CC_PATH=$(command -v x86_64-linux-musl-gcc)
-		CXX_PATH=$(command -v x86_64-linux-musl-g++)
+		CC_PATH=$(command -v x86_64-linux-musl-gcc || command -v x86_64-linux-gnu-gcc || command -v gcc)
+		CXX_PATH=$(command -v x86_64-linux-musl-g++ || command -v x86_64-linux-gnu-g++ || command -v g++)
 	fi
 	if [[ "${ARCH}" == "arm64" && "${OS}" == "linux" ]]; then
-		CC_PATH=$(command -v aarch64-linux-musl-gcc)
-		CXX_PATH=$(command -v aarch64-linux-musl-g++)
+		CC_PATH=$(command -v aarch64-linux-musl-gcc || command -v aarch64-linux-gnu-gcc)
+		CXX_PATH=$(command -v aarch64-linux-musl-g++ || command -v aarch64-linux-gnu-g++)
 	fi
 
 	# build
 	echo "building ${NAME} ..."
-	if [ -f $CC_PATH ]; then
-		echo "  building ${NAME} with musl gcc ..."
+	if [ -n "$CC_PATH" ]; then
+		echo "  building ${NAME} with gcc ..."
 		env CC=$CC_PATH \
 			CXX=$CXX_PATH \
 			CGO_ENABLED=1 \
