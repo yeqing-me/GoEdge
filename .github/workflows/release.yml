@@ -143,11 +143,43 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! grep -q "^## ${TAG}$" CHANGELOG.md; then
+            echo "CHANGELOG.md does not contain a section for ${TAG}" >&2
+            exit 1
+          fi
+          awk -v tag="$TAG" '
+            $0 == "## " tag { found=1; next }
+            found && /^## / { exit }
+            found { lines[++n] = $0 }
+            END {
+              start = 1
+              end = n
+              while (start <= end && lines[start] ~ /^[[:space:]]*$/) start++
+              while (end >= start && lines[end] ~ /^[[:space:]]*$/) end--
+              for (i = start; i <= end; i++) print lines[i]
+            }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GH_REPO" "$PREV_TAG" "$TAG" >> release-notes.md
+          fi
 
       - name: Publish release
         env:
@@ -156,6 +188,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "$TAG" --generate-notes
+            gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+          else
+            gh release edit "$TAG" --notes-file release-notes.md
           fi
           gh release upload "$TAG" dist/* --clobber

@@ -23,6 +23,7 @@
 
 - `.github/workflows/release.yml` 在推送 `vX.Y.Z` 格式 tag 时触发.
 - 按 `node -> api -> admin` 顺序构建: `Node` 构建 Linux `amd64` 和 `arm64`, `API` 和 `Admin` 只构建 Linux `amd64`, 并创建 GitHub Release.
+- Release 说明从 `CHANGELOG.md` 中对应 `vX.Y.Z` 段落提取, 并追加 `Full Changelog` 链接.
 
 ## 更新检查
 
