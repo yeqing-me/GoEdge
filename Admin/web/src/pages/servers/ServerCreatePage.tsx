@@ -1,8 +1,8 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
+import { Label } from '@cloudflare/kumo/components/label'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Switch } from '@cloudflare/kumo/components/switch'
 import { ArrowLeftIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -21,11 +21,9 @@ export function ServerCreatePage() {
   const [clusterId, setClusterId] = useState('')
   const [type, setType] = useState('httpProxy')
   const [domainsText, setDomainsText] = useState('')
-  const [originAddr, setOriginAddr] = useState('')
-  const [enableHttp, setEnableHttp] = useState(true)
-  const [httpPort, setHttpPort] = useState('80')
-  const [enableHttps, setEnableHttps] = useState(false)
-  const [httpsPort, setHttpsPort] = useState('443')
+  const [originProto, setOriginProto] = useState<'http' | 'https'>('http')
+  const [originHost, setOriginHost] = useState('')
+  const [originPort, setOriginPort] = useState('80')
   const [description, setDescription] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -45,6 +43,18 @@ export function ServerCreatePage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+
+    let originAddr = ''
+    const trimmedHost = originHost.trim()
+    if (trimmedHost) {
+      const portNum = Number(originPort)
+      if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+        setError('源站端口必须为 1-65535 之间的整数')
+        return
+      }
+      originAddr = `${originProto}://${trimmedHost}:${portNum}`
+    }
+
     setSubmitting(true)
     try {
       const domains = domainsText
@@ -56,11 +66,10 @@ export function ServerCreatePage() {
         clusterId: Number(clusterId) || 0,
         type,
         domains,
+        originProto,
         originAddr,
-        enableHttp,
-        httpPort: Number(httpPort) || 80,
-        enableHttps,
-        httpsPort: Number(httpsPort) || 443,
+        enableHttp: true,
+        httpPort: 80,
         description,
       })
       navigate(`/servers/${res.id}`, { replace: true })
@@ -80,7 +89,7 @@ export function ServerCreatePage() {
           </Button>
         }
         title="创建网站"
-        description="配置域名、源站地址、监听端口与部署集群"
+        description="配置域名、源站地址与网站类型"
       />
 
       {error && <ErrorBanner message={error} />}
@@ -118,24 +127,44 @@ export function ServerCreatePage() {
             value={domainsText}
             onChange={(e) => setDomainsText(e.target.value)}
           />
-          <Input
-            label="源站地址"
-            placeholder="例如：http://192.168.1.10:8080 或 https://origin.example.com"
-            value={originAddr}
-            onChange={(e) => setOriginAddr(e.target.value)}
-          />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Switch label="启用 HTTP" checked={enableHttp} onCheckedChange={setEnableHttp} />
-              {enableHttp && (
-                <Input label="HTTP 端口" value={httpPort} onChange={(e) => setHttpPort(e.target.value)} />
-              )}
-            </div>
-            <div className="flex flex-col gap-2">
-              <Switch label="启用 HTTPS" checked={enableHttps} onCheckedChange={setEnableHttps} />
-              {enableHttps && (
-                <Input label="HTTPS 端口" value={httpsPort} onChange={(e) => setHttpsPort(e.target.value)} />
-              )}
+          <div className="flex flex-col gap-1.5">
+            <Label>源站地址</Label>
+            <div className="flex items-center gap-2">
+              <Select
+                aria-label="源站协议"
+                className="w-28 shrink-0"
+                value={originProto}
+                onValueChange={(v) => {
+                  const next = v === 'https' ? 'https' : 'http'
+                  setOriginProto(next)
+                  if (originPort === '' || originPort === '80' || originPort === '443') {
+                    setOriginPort(next === 'https' ? '443' : '80')
+                  }
+                }}
+                items={[
+                  { value: 'http', label: 'http://' },
+                  { value: 'https', label: 'https://' },
+                ]}
+              />
+              <div className="min-w-0 flex-1">
+                <Input
+                  aria-label="源站 IP 或域名"
+                  placeholder="IP 或域名，例如 192.168.1.10"
+                  value={originHost}
+                  onChange={(e) => setOriginHost(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <Input
+                aria-label="源站端口"
+                type="number"
+                min={1}
+                max={65535}
+                placeholder="1-65535"
+                value={originPort}
+                onChange={(e) => setOriginPort(e.target.value)}
+                className="w-28"
+              />
             </div>
           </div>
           <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />

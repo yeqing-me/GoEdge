@@ -101,14 +101,27 @@ function RequireAuth() {
 
 export function App() {
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/setup" element={<SetupPage />} />
-        <Route path="/recover" element={<RecoverPage />} />
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/setup"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <SetupPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/recover"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <RecoverPage />
+          </Suspense>
+        }
+      />
 
-        <Route element={<RequireAuth />}>
-          <Route element={<ConsoleLayout />}>
+      <Route element={<RequireAuth />}>
+        <Route element={<ConsoleLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/messages" element={<MessagesPage />} />
             <Route path="/about" element={<AboutPage />} />
@@ -153,12 +166,11 @@ export function App() {
             <Route path="/settings/profile" element={<SettingsPage />} />
             <Route path="/settings/updates" element={<SettingsPage />} />
             <Route path="/settings/api" element={<APINodesPage />} />
-            <Route path="/settings/advanced" element={<AdvancedSettingsPage />} />
-          </Route>
+          <Route path="/settings/advanced" element={<AdvancedSettingsPage />} />
         </Route>
+      </Route>
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
-    </Suspense>
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
   )
 }

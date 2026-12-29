@@ -1,5 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
+import { Loader } from '@cloudflare/kumo/components/loader'
 import { Sidebar } from '@cloudflare/kumo/components/sidebar'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Tooltip, TooltipProvider } from '@cloudflare/kumo/components/tooltip'
@@ -19,7 +20,7 @@ import {
   UserGearIcon,
   UsersIcon,
 } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
@@ -46,6 +47,21 @@ export function ConsoleLayout() {
   const navigate = useNavigate()
   const [badges, setBadges] = useState<BadgeSummary | null>(null)
   const [status, setStatus] = useState<SystemStatus | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('goedge_sidebar_open')
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+
+  function handleSidebarOpenChange(nextOpen: boolean) {
+    setSidebarOpen(nextOpen)
+    try {
+      window.localStorage.setItem('goedge_sidebar_open', nextOpen ? '1' : '0')
+    } catch {}
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -193,16 +209,21 @@ export function ConsoleLayout() {
 
   return (
     <TooltipProvider delay={150}>
-      <Sidebar.Provider defaultOpen className="h-svh overflow-hidden bg-kumo-canvas text-kumo-default">
+      <Sidebar.Provider
+        open={sidebarOpen}
+        onOpenChange={handleSidebarOpenChange}
+        peekable
+        className="h-svh overflow-hidden bg-kumo-canvas text-kumo-default"
+      >
       <Sidebar>
-        <Sidebar.Header>
+        <Sidebar.Header className="px-[18px]">
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="flex items-center gap-2 text-left"
+            className="flex items-center gap-2.5 text-left"
           >
             <ShieldCheckIcon weight="fill" className="size-5 shrink-0 text-kumo-brand" />
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 group-data-[state=collapsed]/sidebar:hidden">
               <Text variant="heading" as="span">
                 {status?.productName || 'GoEdge'}
               </Text>
@@ -213,7 +234,7 @@ export function ConsoleLayout() {
           </button>
         </Sidebar.Header>
 
-        <Sidebar.Content>
+        <Sidebar.Content className="[&_[data-sidebar=menu-button]>div]:translate-x-[-3px]! [&_[data-sidebar=viewport]]:px-[11px]!">
           <Sidebar.Group>
             <Sidebar.Menu>
               {visibleNavItems.map((item) => {
@@ -270,32 +291,27 @@ export function ConsoleLayout() {
                   </Sidebar.Collapsible>
                 )
               })}
+              <Sidebar.MenuItem>
+                <Sidebar.MenuButton
+                  icon={InfoIcon}
+                  active={isPathActive('/about')}
+                  onClick={() => navigate('/about')}
+                >
+                  关于系统
+                </Sidebar.MenuButton>
+              </Sidebar.MenuItem>
             </Sidebar.Menu>
           </Sidebar.Group>
         </Sidebar.Content>
 
-        <Sidebar.Footer>
-          <Sidebar.Menu>
-            <Sidebar.MenuItem>
-              <Sidebar.MenuButton
-                icon={InfoIcon}
-                active={isPathActive('/about')}
-                onClick={() => navigate('/about')}
-              >
-                关于系统
-              </Sidebar.MenuButton>
-            </Sidebar.MenuItem>
-          </Sidebar.Menu>
+        <Sidebar.Footer className="px-[11px]!">
+          <Tooltip content="展开/折叠侧边栏" render={<Sidebar.Trigger aria-label="展开/折叠侧边栏" />} />
         </Sidebar.Footer>
       </Sidebar>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-kumo-line bg-kumo-base px-4">
           <div className="flex items-center gap-3">
-            <Tooltip content="切换侧边栏" render={<Sidebar.Trigger aria-label="切换侧边栏" />} />
-            <Text variant="secondary" size="sm">
-              {status?.systemName || 'GoEdge 管理平台'}
-            </Text>
             {status?.demoMode && <Badge variant="beta">演示模式</Badge>}
           </div>
 
@@ -303,8 +319,8 @@ export function ConsoleLayout() {
             {canAccess('node') && (badges?.hasNodeTasks || badges?.hasErrorNodeTasks) && (
               <Button
                 variant="ghost"
-                size="sm"
                 icon={ListChecksIcon}
+                className={`h-8 px-2.5 text-sm ${isPathActive('/clusters/tasks') ? 'bg-kumo-tint' : ''}`}
                 onClick={() => navigate('/clusters/tasks')}
               >
                 节点任务
@@ -315,8 +331,8 @@ export function ConsoleLayout() {
             {canAccess('dns') && (badges?.hasDNSTasks || badges?.hasErrorDNSTasks) && (
               <Button
                 variant="ghost"
-                size="sm"
                 icon={GlobeSimpleIcon}
+                className={`h-8 px-2.5 text-sm ${isPathActive('/dns/tasks') ? 'bg-kumo-tint' : ''}`}
                 onClick={() => navigate('/dns/tasks')}
               >
                 DNS 任务
@@ -326,8 +342,8 @@ export function ConsoleLayout() {
 
             <Button
               variant="ghost"
-              size="sm"
               icon={BellIcon}
+              className={`h-8 px-2.5 text-sm ${isPathActive('/messages') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/messages')}
             >
               消息
@@ -338,21 +354,29 @@ export function ConsoleLayout() {
 
             <Button
               variant="ghost"
-              size="sm"
               icon={UserCircleIcon}
+              className={`h-8 px-2.5 text-sm ${isPathActive('/settings/profile') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/settings/profile')}
             >
               {admin?.fullname || admin?.username}
             </Button>
 
-            <Button variant="ghost" size="sm" icon={SignOutIcon} onClick={handleLogout}>
+            <Button variant="ghost" icon={SignOutIcon} className="h-8 px-2.5 text-sm" onClick={handleLogout}>
               退出
             </Button>
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="flex min-h-[40vh] items-center justify-center text-kumo-subtle">
+                <Loader size="lg" aria-label="加载中" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </Sidebar.Provider>
