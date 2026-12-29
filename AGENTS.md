@@ -60,6 +60,14 @@
 - 自动同步节点时钟开启时, 节点系统时区同步设置为当前集群的时区.
 - 关闭自动同步节点时钟后, 节点不再安装或配置 chrony, 已安装并启用的 chrony 服务保持不变.
 
+## Admin 前端与 API v1
+
+- `Admin/web` 同时存放旧前端静态资源和新的控制台前端. 旧前端保留在 `Admin/web/public` 与 `Admin/web/views`; 新前端位于 `Admin/web` 根目录 (`src/`, `index.html`, `vite.config.ts`, `package.json`, `tsconfig.json`), 技术栈为 pnpm + React + TypeScript + Vite + Tailwind CSS, UI 使用 shadcn/ui (`src/components/ui`, `components.json`) 与 `@cloudflare/kumo`, 图标使用 lucide-react 与 `@phosphor-icons/react`, 使用单 SPA 和 URL 路径路由.
+- 新前端为开发期 CSR 控制台, 在 `Admin/web` 执行 `pnpm dev` 启动, 并将 `/api` 代理到 `http://127.0.0.1:7788`; 可通过 `pnpm dev --backend <url>` (或 `pnpm dev -- --backend <url>`) 和 `VITE_API_PROXY_TARGET` 覆盖后端地址. `Admin/build/build.sh` 只打包旧前端的 `public` 与 `views`, 新前端不参与构建.
+- 新前端页面组件统一使用 shadcn/ui 与 `@cloudflare/kumo`, 非必要不新增自定义 CSS 或手写组件样式.
+- Admin 新增 `Admin/internal/web/apiv1`, 使用 Gin 提供 `/api/v1` JSON API 并挂载在现有 TeaGo 服务上; 成功响应格式为 `{"data": ...}`, 错误响应格式为 `{"error": {"code": "...", "message": "..."}}`, 未匹配路由和方法也返回 JSON.
+- `/api/v1` 全部由 Gin 实现, 覆盖 `/health`, `/system/status`, `/setup/*`, `/recover/status`, `/auth/*`, `/dashboard`, `/messages/*`, `/clusters/*` (含节点创建检查 `inspect`, 远程安装/状态, 分组, 日志, 区域, SSH认证, 同步任务), `/servers/*` (含网站服务, 分组, 访问日志, SSL证书, 缓存策略与刷新预热, WAF策略, IP名单, 统计指标), `/dns/*`, `/users/*`, `/admins/*`, `/logs/*`, `/db/*`, `/settings/*`; 登录会话复用 `geadsid` Cookie 与 `edgeLoginSessions`, 并按模块权限校验.
+
 ## 文档约定
 
 - 被移除的功能、开关和实现不写入 `AGENTS.md`.

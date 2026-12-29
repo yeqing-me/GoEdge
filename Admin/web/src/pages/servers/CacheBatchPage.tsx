@@ -1,0 +1,195 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Textarea } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
+import { Text } from '@cloudflare/kumo/components/text'
+import { TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api, type PagedResult } from '@/api/client'
+import {
+  EmptyState,
+  ErrorBanner,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  PaginationBar,
+  SuccessBanner,
+} from '@/components/common'
+
+interface CacheTaskItem {
+  id: number
+  type: string
+  keyType: string
+  description: string
+  isDone: boolean
+  isOk: boolean
+  createdTime: string
+}
+
+export function CacheBatchPage() {
+  const [tab, setTab] = useState('purge')
+  const [keyType, setKeyType] = useState('key')
+  const [urlsText, setUrlsText] = useState('')
+  const [tasks, setTasks] = useState<PagedResult<CacheTaskItem> | null>(null)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const loadTasks = useCallback(
+    (p = page) => {
+      setLoading(true)
+      api
+        .get<PagedResult<CacheTaskItem>>('/servers/cache-tasks', { page: p, size: 20 })
+        .then(setTasks)
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载任务记录失败'))
+        .finally(() => setLoading(false))
+    },
+    [page],
+  )
+
+  useEffect(() => {
+    loadTasks(page)
+  }, [page, loadTasks])
+
+  async function submitTask() {
+    const keys = urlsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (keys.length === 0) {
+      setError('请至少输入一个 URL')
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.post('/servers/cache-tasks', {
+        type: tab === 'fetch' ? 'fetch' : 'purge',
+        keyType: tab === 'fetch' ? 'key' : keyType,
+        keys,
+      })
+      setUrlsText('')
+      setNotice(tab === 'fetch' ? '预热任务已提交' : '刷新任务已提交')
+      loadTasks(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '提交任务失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function deleteTask(id: number) {
+    try {
+      await api.delete(`/servers/cache-tasks/${id}`)
+      loadTasks(page)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除任务失败')
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader title="刷新 / 预热缓存" description="批量清除边缘节点缓存或主动拉取热门资源预热" />
+
+      {error && <ErrorBanner message={error} />}
+      {notice && <SuccessBanner message={notice} />}
+
+      <Tabs
+        variant="underline"
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: 'purge', label: '刷新缓存' },
+          { value: 'fetch', label: '预热缓存' },
+          { value: 'tasks', label: '任务记录' },
+        ]}
+      />
+
+      {(tab === 'purge' || tab === 'fetch') && (
+        <LayerCard className="p-6">
+          <div className="flex max-w-2xl flex-col gap-4">
+            {tab === 'purge' && (
+              <Select
+                label="刷新方式"
+                value={keyType}
+                onValueChange={(v) => setKeyType(String(v ?? 'key'))}
+                items={[
+                  { value: 'key', label: '按 URL 刷新' },
+                  { value: 'prefix', label: '按目录前缀刷新' },
+                ]}
+              />
+            )}
+            <Textarea
+              label={tab === 'fetch' ? '预热 URL 列表（每行一个）' : '刷新 URL 列表（每行一个）'}
+              rows={8}
+              placeholder="https://example.com/static/app.js"
+              value={urlsText}
+              onChange={(e) => setUrlsText(e.target.value)}
+            />
+            <div>
+              <Button variant="primary" loading={submitting} onClick={submitTask}>
+                {tab === 'fetch' ? '提交预热任务' : '提交刷新任务'}
+              </Button>
+            </div>
+          </div>
+        </LayerCard>
+      )}
+
+      {tab === 'tasks' && (
+        <>
+          {loading ? (
+            <LoadingState />
+          ) : !tasks || tasks.items.length === 0 ? (
+            <EmptyState title="暂无缓存任务记录" />
+          ) : (
+            <LayerCard className="p-4">
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>ID</Table.Head>
+                    <Table.Head>类型</Table.Head>
+                    <Table.Head>状态</Table.Head>
+                    <Table.Head>创建时间</Table.Head>
+                    <Table.Head className="w-20">操作</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {tasks.items.map((t) => (
+                    <Table.Row key={t.id}>
+                      <Table.Cell>#{t.id}</Table.Cell>
+                      <Table.Cell>
+                        <Badge variant="secondary">{t.type === 'fetch' ? '预热' : '刷新'}</Badge>
+                      </Table.Cell>
+                      <Table.Cell>
+                        {t.isDone ? (
+                          <Badge variant={t.isOk ? 'success' : 'error'}>{t.isOk ? '完成' : '失败'}</Badge>
+                        ) : (
+                          <Badge variant="beta">执行中</Badge>
+                        )}
+                      </Table.Cell>
+                      <Table.Cell>
+                        <Text variant="secondary" size="xs">
+                          {t.createdTime}
+                        </Text>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <IconActionButton label="删除任务" icon={TrashIcon} onClick={() => deleteTask(t.id)} />
+                      </Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+              <PaginationBar page={tasks.page} perPage={tasks.size} total={tasks.total} onPageChange={setPage} />
+            </LayerCard>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

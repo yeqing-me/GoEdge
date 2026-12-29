@@ -9,8 +9,10 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	"github.com/TeaOSLab/EdgeAdmin/internal/events"
 	"github.com/TeaOSLab/EdgeAdmin/internal/utils"
+	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/index/loginutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/iplibrary"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/regionconfigs"
@@ -33,6 +35,25 @@ func init() {
 // DisableXFFPrompt 停用XFF提示
 func DisableXFFPrompt() {
 	securityXFFPromptDisabled = true
+}
+
+// CheckRequestAllowed 检查请求是否被允许
+func CheckRequestAllowed(req *http.Request) bool {
+	if isEvilRequest(req) {
+		return false
+	}
+	if !safeFilterRequest(req) {
+		return false
+	}
+
+	securityConfig, _ := configloaders.LoadSecurityConfig()
+	if !checkIP(securityConfig, loginutils.RemoteIPFromRequest(req)) {
+		return false
+	}
+	if !checkRequestSecurity(securityConfig, req) {
+		return false
+	}
+	return true
 }
 
 // 检查用户IP并支持缓存

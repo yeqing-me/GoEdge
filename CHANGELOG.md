@@ -11,6 +11,8 @@
 - 新增集群基础设置 `自动启用BBR`（默认启用）, 由边缘节点自动配置 `bbr` 拥塞控制算法和 `fq` 队列.
 - `自动同步节点时钟` 开启时由节点自动安装并配置 `chrony` 定期同步, 同时将系统时区设置为集群时区; 关闭后已有 `chrony` 配置保持不变.
 - 修复节点 CPU 型号解析误将 `/proc/cpuinfo` 中的 `model` 字段当作型号显示为数字的问题.
+- 在 `Admin/web` 新增基于 pnpm + React + TypeScript + Vite + Tailwind CSS + shadcn/ui + `@cloudflare/kumo` 的控制台前端工程, 提供登录和仪表盘页面, 开发期通过 Vite 代理访问 Admin 后端, 支持 `pnpm dev --backend <url>` 指定后端地址, 不参与发布构建.
+- Admin 新增基于 Gin 的 `/api/v1` JSON API, 统一 JSON 响应格式, 提供健康检查, 系统状态, 登录与 OTP 校验, 登出, 当前用户和仪表盘接口, 并复用现有登录会话.
 
 ## v0.0.4
 

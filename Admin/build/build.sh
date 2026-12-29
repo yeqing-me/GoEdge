@@ -78,8 +78,9 @@ function build() {
 		mkdir "$DIST"/logs
 	fi
 
-	cp -R "$ROOT"/../web "$DIST"/
-	rm -f "$DIST"/web/tmp/*
+	mkdir -p "$DIST"/web/tmp
+	cp -R "$ROOT"/../web/public "$DIST"/web/
+	cp -R "$ROOT"/../web/views "$DIST"/web/
 	rm -rf "$DIST"/web/public/js/components
 	rm -f "$DIST"/web/public/js/components.src.js
 	cp "$ROOT"/configs/server.template.yaml "$DIST"/configs/

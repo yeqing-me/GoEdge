@@ -1,0 +1,180 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Text } from '@cloudflare/kumo/components/text'
+import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api, type PagedResult } from '@/api/client'
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorBanner,
+  FormDialog,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  PaginationBar,
+  StatusBadge,
+} from '@/components/common'
+
+interface CachePolicyItem {
+  id: number
+  name: string
+  description: string
+  type: string
+  isOn: boolean
+  capacity: string
+}
+
+export function CachePoliciesPage() {
+  const [data, setData] = useState<PagedResult<CachePolicyItem> | null>(null)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [type, setType] = useState('file')
+  const [dir, setDir] = useState('/opt/cache')
+  const [description, setDescription] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<CachePolicyItem | null>(null)
+
+  const load = useCallback(
+    (p = page) => {
+      setLoading(true)
+      setError('')
+      api
+        .get<PagedResult<CachePolicyItem>>('/servers/cache-policies', { page: p, size: 20 })
+        .then(setData)
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载缓存策略失败'))
+        .finally(() => setLoading(false))
+    },
+    [page],
+  )
+
+  useEffect(() => {
+    load(page)
+  }, [page, load])
+
+  async function handleCreate() {
+    setSaving(true)
+    try {
+      await api.post('/servers/cache-policies', { name, type, dir, description })
+      setOpen(false)
+      setName('')
+      setDescription('')
+      load(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '创建缓存策略失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setSaving(true)
+    try {
+      await api.delete(`/servers/cache-policies/${deleteTarget.id}`)
+      setDeleteTarget(null)
+      load(page)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        title="缓存策略"
+        description="管理边缘节点磁盘与内存缓存存储策略"
+        actions={
+          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
+            创建缓存策略
+          </Button>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
+
+      {loading ? (
+        <LoadingState />
+      ) : !data || data.items.length === 0 ? (
+        <EmptyState title="暂无缓存策略" />
+      ) : (
+        <LayerCard className="p-4">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>策略名称</Table.Head>
+                <Table.Head>存储类型</Table.Head>
+                <Table.Head>容量限制</Table.Head>
+                <Table.Head>状态</Table.Head>
+                <Table.Head className="w-24">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {data.items.map((item) => (
+                <Table.Row key={item.id}>
+                  <Table.Cell>
+                    <div className="flex flex-col">
+                      <Text size="sm">{item.name}</Text>
+                      {item.description && (
+                        <Text variant="secondary" size="xs">
+                          {item.description}
+                        </Text>
+                      )}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Badge variant="secondary">{item.type === 'memory' ? '内存' : '文件磁盘'}</Badge>
+                  </Table.Cell>
+                  <Table.Cell>{item.capacity || '默认'}</Table.Cell>
+                  <Table.Cell>
+                    <StatusBadge active={item.isOn} />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <IconActionButton label="删除策略" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
+        </LayerCard>
+      )}
+
+      <FormDialog open={open} onOpenChange={setOpen} title="创建缓存策略" loading={saving} onSubmit={handleCreate}>
+        <Input label="策略名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <Select
+          label="存储类型"
+          value={type}
+          onValueChange={(v) => setType(String(v ?? 'file'))}
+          items={[
+            { value: 'file', label: '文件磁盘缓存' },
+            { value: 'memory', label: '内存缓存' },
+          ]}
+        />
+        {type === 'file' && (
+          <Input label="缓存目录" value={dir} onChange={(e) => setDir(e.target.value)} />
+        )}
+        <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除缓存策略"
+        description={`确定要删除缓存策略「${deleteTarget?.name ?? ''}」吗？`}
+        confirmText="删除"
+        loading={saving}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}

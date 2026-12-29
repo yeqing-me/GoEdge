@@ -1,0 +1,480 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
+import { Input } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
+import { Text } from '@cloudflare/kumo/components/text'
+import { ArrowLeftIcon, PlayIcon, PlusIcon, StopIcon, TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ApiError, api, type PagedResult } from '@/api/client'
+import {
+  ErrorBanner,
+  FormDialog,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  StatusBadge,
+  SuccessBanner,
+} from '@/components/common'
+import { formatPercent } from '@/lib/format'
+import { NodeInspectInfo, type InspectNodeInfo } from './NodeInspectInfo'
+
+interface NodeDetail {
+  id: number
+  name: string
+  uniqueId: string
+  secret: string
+  isOn: boolean
+  isUp: boolean
+  isInstalled: boolean
+  clusterId: number
+  clusterName: string
+  groupId: number
+  groupName: string
+  regionId: number
+  regionName: string
+  status: {
+    isActive?: boolean
+    cpuUsage?: number
+    memUsage?: number
+    load1m?: number
+    buildVersion?: string
+    hostname?: string
+    osName?: string
+  }
+  ssh: {
+    loginId: number
+    host: string
+    port: number
+    grantId: number
+  }
+  ipAddresses: { id: number; ip: string; name: string; canAccess: boolean; isOn: boolean; isUp: boolean }[]
+  apiEndpoints: string[]
+}
+
+interface OptionItem {
+  id: number
+  name: string
+}
+
+export function NodeDetailPage() {
+  const { clusterId, nodeId } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [tab, setTab] = useState(searchParams.get('tab') || 'detail')
+
+  const [node, setNode] = useState<NodeDetail | null>(null)
+  const [grants, setGrants] = useState<OptionItem[]>([])
+  const [groups, setGroups] = useState<OptionItem[]>([])
+  const [regions, setRegions] = useState<OptionItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  // Inspect state
+  const [inspectInfo, setInspectInfo] = useState<InspectNodeInfo | null>(null)
+  const [inspectLoading, setInspectLoading] = useState(false)
+  const [inspectError, setInspectError] = useState('')
+
+  // Basic form
+  const [name, setName] = useState('')
+  const [groupId, setGroupId] = useState('0')
+  const [regionId, setRegionId] = useState('0')
+  const [isOn, setIsOn] = useState(true)
+
+  // SSH form
+  const [sshHost, setSshHost] = useState('')
+  const [sshPort, setSshPort] = useState('22')
+  const [grantId, setGrantId] = useState('0')
+
+  // Add IP dialog
+  const [addIPOpen, setAddIPOpen] = useState(false)
+  const [newIP, setNewIP] = useState('')
+  const [newIPName, setNewIPName] = useState('')
+
+  const runInspect = useCallback(async () => {
+    if (!clusterId || !nodeId) return
+    setInspectLoading(true)
+    setInspectError('')
+    try {
+      const info = await api.post<InspectNodeInfo>(`/clusters/${clusterId}/nodes/inspect`, {
+        nodeId: Number(nodeId),
+      })
+      setInspectInfo(info)
+    } catch (err) {
+      setInspectError(err instanceof ApiError ? err.message : '检查节点失败')
+    } finally {
+      setInspectLoading(false)
+    }
+  }, [clusterId, nodeId])
+
+  const load = useCallback(async () => {
+    if (!clusterId || !nodeId) return
+    setLoading(true)
+    setError('')
+    try {
+      const [detail, grantRes, groupRes, regionRes] = await Promise.all([
+        api.get<NodeDetail>(`/clusters/${clusterId}/nodes/${nodeId}`),
+        api.get<PagedResult<OptionItem>>('/clusters/grants', { page: 1, size: 100 }),
+        api.get<{ items: OptionItem[] }>(`/clusters/${clusterId}/groups`),
+        api.get<{ items: OptionItem[] }>('/clusters/regions'),
+      ])
+      setNode(detail)
+      setGrants(grantRes.items)
+      setGroups(groupRes.items)
+      setRegions(regionRes.items)
+
+      setName(detail.name)
+      setGroupId(String(detail.groupId || 0))
+      setRegionId(String(detail.regionId || 0))
+      setIsOn(detail.isOn)
+      setSshHost(detail.ssh.host || '')
+      setSshPort(String(detail.ssh.port || 22))
+      setGrantId(String(detail.ssh.grantId || 0))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载节点详情失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [clusterId, nodeId])
+
+  useEffect(() => {
+    void load()
+    void runInspect()
+  }, [load, runInspect])
+
+  async function saveBasic() {
+    if (!clusterId || !nodeId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.put(`/clusters/${clusterId}/nodes/${nodeId}`, {
+        name,
+        groupId: Number(groupId) || 0,
+        regionId: Number(regionId) || 0,
+        isOn,
+      })
+      setNotice('节点基础信息已更新')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function saveSSH() {
+    if (!clusterId || !nodeId || !node) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.put(`/clusters/${clusterId}/nodes/${nodeId}/ssh`, {
+        loginId: node.ssh.loginId,
+        host: sshHost,
+        port: Number(sshPort) || 22,
+        grantId: Number(grantId) || 0,
+      })
+      setNotice('SSH 设置已保存')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存 SSH 设置失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function runAction(action: 'start' | 'stop' | 'upgrade' | 'install') {
+    if (!clusterId || !nodeId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.post(`/clusters/${clusterId}/nodes/${nodeId}/${action}`)
+      setNotice(
+        action === 'start'
+          ? '已发送启动指令'
+          : action === 'stop'
+            ? '已发送停止指令'
+            : action === 'upgrade'
+              ? '已触发远程升级'
+              : '已启动远程安装任务',
+      )
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '操作失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function addIPAddress() {
+    if (!clusterId || !nodeId) return
+    setSaving(true)
+    try {
+      await api.post(`/clusters/${clusterId}/nodes/${nodeId}/ip-addresses`, {
+        ip: newIP,
+        name: newIPName,
+        canAccess: true,
+      })
+      setNewIP('')
+      setNewIPName('')
+      setAddIPOpen(false)
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '添加 IP 失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteIPAddress(addressId: number) {
+    if (!clusterId || !nodeId) return
+    try {
+      await api.delete(`/clusters/${clusterId}/nodes/${nodeId}/ip-addresses/${addressId}`)
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除 IP 失败')
+    }
+  }
+
+  if (loading && !node) {
+    return <LoadingState />
+  }
+
+  const manualConfigYaml = node
+    ? `rpc.endpoints: [${node.apiEndpoints.map((e) => `"${e}"`).join(', ')}]\nnodeId: "${node.uniqueId}"\nsecret: "${node.secret}"`
+    : ''
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/clusters/${clusterId}`)}>
+            返回集群 {node?.clusterName}
+          </Button>
+        }
+        title={node?.name || '节点详情'}
+        description={
+          node
+            ? `Unique ID: ${node.uniqueId} · 版本 ${node.status?.buildVersion ? `v${node.status.buildVersion}` : '未知'}`
+            : undefined
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" icon={PlayIcon} disabled={saving} onClick={() => runAction('start')}>
+              启动
+            </Button>
+            <Button variant="secondary" size="sm" icon={StopIcon} disabled={saving} onClick={() => runAction('stop')}>
+              停止
+            </Button>
+            <Button variant="secondary" size="sm" disabled={saving} onClick={() => runAction('upgrade')}>
+              远程升级
+            </Button>
+          </div>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={load} />}
+      {notice && <SuccessBanner message={notice} />}
+
+      <Tabs
+        variant="underline"
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: 'detail', label: '节点详情' },
+          { value: 'ssh', label: 'SSH 设置' },
+          { value: 'install', label: '安装节点' },
+          { value: 'basic', label: '基础设置' },
+        ]}
+      />
+
+      {tab === 'detail' && node && (
+        <div className="flex flex-col gap-6">
+          <LayerCard className="p-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">
+                  运行状态
+                </Text>
+                <div>
+                  <StatusBadge active={Boolean(node.status?.isActive)} activeText="在线" inactiveText="离线" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">
+                  CPU 使用率
+                </Text>
+                <Text size="sm">{formatPercent((node.status?.cpuUsage ?? 0) * 100)}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">
+                  内存使用率
+                </Text>
+                <Text size="sm">{formatPercent((node.status?.memUsage ?? 0) * 100)}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">
+                  1 分钟负载
+                </Text>
+                <Text size="sm">{(node.status?.load1m ?? 0).toFixed(2)}</Text>
+              </div>
+            </div>
+          </LayerCard>
+
+          <NodeInspectInfo
+            info={inspectInfo}
+            loading={inspectLoading}
+            error={inspectError}
+            onRefresh={() => void runInspect()}
+          />
+
+          <LayerCard className="p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <Text variant="heading" as="h3">
+                IP 地址列表
+              </Text>
+              <Button variant="secondary" size="sm" icon={PlusIcon} onClick={() => setAddIPOpen(true)}>
+                添加 IP
+              </Button>
+            </div>
+            <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>IP 地址</Table.Head>
+                  <Table.Head>备注</Table.Head>
+                  <Table.Head>状态</Table.Head>
+                  <Table.Head className="w-24">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {node.ipAddresses.map((addr) => (
+                  <Table.Row key={addr.id}>
+                    <Table.Cell>{addr.ip}</Table.Cell>
+                    <Table.Cell>{addr.name || '-'}</Table.Cell>
+                    <Table.Cell>
+                      <Badge variant={addr.canAccess ? 'success' : 'secondary'}>
+                        {addr.canAccess ? '可访问' : '不公开'}
+                      </Badge>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <IconActionButton
+                        label="删除 IP"
+                        icon={TrashIcon}
+                        onClick={() => deleteIPAddress(addr.id)}
+                      />
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
+          </LayerCard>
+        </div>
+      )}
+
+      {tab === 'ssh' && (
+        <LayerCard className="p-6">
+          <div className="flex max-w-xl flex-col gap-4">
+            <Input label="SSH 主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+            <Input label="SSH 端口 *" type="number" value={sshPort} onChange={(e) => setSshPort(e.target.value)} />
+            <Select
+              label="SSH 登录认证 *"
+              value={grantId}
+              onValueChange={(val) => setGrantId(String(val ?? '0'))}
+              items={grants.map((g) => ({ value: String(g.id), label: g.name }))}
+            />
+            <div>
+              <Button variant="primary" loading={saving} onClick={saveSSH}>
+                保存 SSH 设置
+              </Button>
+            </div>
+          </div>
+        </LayerCard>
+      )}
+
+      {tab === 'install' && node && (
+        <div className="flex flex-col gap-4">
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-3">
+              <Text variant="heading" as="h3">
+                方式一：通过 SSH 远程安装
+              </Text>
+              <Text variant="secondary" size="sm">
+                使用已配置的 SSH 连接信息自动下载并安装边缘节点服务。
+              </Text>
+              <div>
+                <Button variant="primary" loading={saving} onClick={() => runAction('install')}>
+                  开始远程安装
+                </Button>
+              </div>
+            </div>
+          </LayerCard>
+
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-3">
+              <Text variant="heading" as="h3">
+                方式二：手动安装配置 (configs/api_node.yaml)
+              </Text>
+              <Text variant="secondary" size="sm">
+                将边缘节点安装包解压到目标服务器后，将以下内容写入 configs/api_node.yaml 并执行 bin/edge-node start。
+              </Text>
+              <ClipboardText text={manualConfigYaml} />
+            </div>
+          </LayerCard>
+        </div>
+      )}
+
+      {tab === 'basic' && (
+        <LayerCard className="p-6">
+          <div className="flex max-w-xl flex-col gap-4">
+            <Input label="节点名称" value={name} onChange={(e) => setName(e.target.value)} />
+            <Select
+              label="节点分组"
+              value={groupId}
+              onValueChange={(val) => setGroupId(String(val ?? '0'))}
+              items={[
+                { value: '0', label: '无分组' },
+                ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+              ]}
+            />
+            <Select
+              label="所在区域"
+              value={regionId}
+              onValueChange={(val) => setRegionId(String(val ?? '0'))}
+              items={[
+                { value: '0', label: '无区域' },
+                ...regions.map((r) => ({ value: String(r.id), label: r.name })),
+              ]}
+            />
+            <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
+            <div>
+              <Button variant="primary" loading={saving} onClick={saveBasic}>
+                保存修改
+              </Button>
+            </div>
+          </div>
+        </LayerCard>
+      )}
+
+      <FormDialog
+        open={addIPOpen}
+        onOpenChange={setAddIPOpen}
+        title="添加 IP 地址"
+        submitText="添加"
+        loading={saving}
+        onSubmit={addIPAddress}
+      >
+        <Input label="IP 地址" placeholder="例如：1.2.3.4" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
+        <Input label="备注（可选）" value={newIPName} onChange={(e) => setNewIPName(e.target.value)} />
+      </FormDialog>
+    </div>
+  )
+}

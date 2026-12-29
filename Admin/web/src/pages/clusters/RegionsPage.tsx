@@ -1,0 +1,179 @@
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Switch } from '@cloudflare/kumo/components/switch'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Text } from '@cloudflare/kumo/components/text'
+import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api } from '@/api/client'
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorBanner,
+  FormDialog,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  StatusBadge,
+} from '@/components/common'
+
+interface RegionItem {
+  id: number
+  name: string
+  description: string
+  isOn: boolean
+}
+
+export function RegionsPage() {
+  const [items, setItems] = useState<RegionItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<RegionItem | null>(null)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [isOn, setIsOn] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<RegionItem | null>(null)
+
+  const load = useCallback(() => {
+    setLoading(true)
+    setError('')
+    api
+      .get<{ items: RegionItem[] }>('/clusters/regions')
+      .then((res) => setItems(res.items))
+      .catch((err) => setError(err instanceof ApiError ? err.message : '加载区域失败'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  function openCreate() {
+    setEditing(null)
+    setName('')
+    setDescription('')
+    setIsOn(true)
+    setDialogOpen(true)
+  }
+
+  function openEdit(item: RegionItem) {
+    setEditing(item)
+    setName(item.name)
+    setDescription(item.description)
+    setIsOn(item.isOn)
+    setDialogOpen(true)
+  }
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    try {
+      if (editing) {
+        await api.put(`/clusters/regions/${editing.id}`, { name, description, isOn })
+      } else {
+        await api.post('/clusters/regions', { name, description })
+      }
+      setDialogOpen(false)
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setSaving(true)
+    try {
+      await api.delete(`/clusters/regions/${deleteTarget.id}`)
+      setDeleteTarget(null)
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        title="区域监控"
+        description="按地理位置或机房划分边缘节点区域"
+        actions={
+          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+            添加区域
+          </Button>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={load} />}
+
+      {loading ? (
+        <LoadingState />
+      ) : items.length === 0 ? (
+        <EmptyState title="暂无节点区域" />
+      ) : (
+        <LayerCard className="p-4">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>区域名称</Table.Head>
+                <Table.Head>描述</Table.Head>
+                <Table.Head className="w-28">状态</Table.Head>
+                <Table.Head className="w-28">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {items.map((item) => (
+                <Table.Row key={item.id}>
+                  <Table.Cell>{item.name}</Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="sm">
+                      {item.description || '-'}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <StatusBadge active={item.isOn} />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex items-center gap-1">
+                      <IconActionButton label="修改区域" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
+                      <IconActionButton label="删除区域" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        </LayerCard>
+      )}
+
+      <FormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        title={editing ? '修改区域' : '添加区域'}
+        loading={saving}
+        onSubmit={save}
+      >
+        <Input label="区域名称" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input label="描述" value={description} onChange={(e) => setDescription(e.target.value)} />
+        {editing && <Switch label="启用" checked={isOn} onCheckedChange={setIsOn} />}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除区域"
+        description={`确定要删除区域「${deleteTarget?.name ?? ''}」吗？`}
+        confirmText="删除"
+        loading={saving}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}

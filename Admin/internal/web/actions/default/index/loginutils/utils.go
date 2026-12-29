@@ -17,11 +17,21 @@ import (
 
 // CalculateClientFingerprint 计算客户端指纹
 func CalculateClientFingerprint(action *actions.ActionObject) string {
-	return stringutil.Md5(RemoteIP(action) + "@" + action.Request.UserAgent())
+	return CalculateClientFingerprintFromRequest(action.Request)
+}
+
+// CalculateClientFingerprintFromRequest 计算客户端指纹
+func CalculateClientFingerprintFromRequest(request *http.Request) string {
+	return stringutil.Md5(RemoteIPFromRequest(request) + "@" + request.UserAgent())
 }
 
 // RemoteIP 获取客户端IP
 func RemoteIP(action *actions.ActionObject) string {
+	return RemoteIPFromRequest(action.Request)
+}
+
+// RemoteIPFromRequest 获取客户端IP
+func RemoteIPFromRequest(request *http.Request) string {
 	securityConfig, _ := configloaders.LoadSecurityConfig()
 
 	if securityConfig != nil {
@@ -33,7 +43,7 @@ func RemoteIP(action *actions.ActionObject) string {
 					continue
 				}
 
-				var ipValue = action.Request.Header.Get(headerName)
+				var ipValue = request.Header.Get(headerName)
 				if net.ParseIP(ipValue) != nil {
 					return ipValue
 				}
@@ -45,7 +55,7 @@ func RemoteIP(action *actions.ActionObject) string {
 		}
 	}
 
-	ip, _, _ := net.SplitHostPort(action.Request.RemoteAddr)
+	ip, _, _ := net.SplitHostPort(request.RemoteAddr)
 	return ip
 }
 
@@ -66,38 +76,33 @@ func LookupIPRegion(ip string) string {
 
 // SetCookie 设置Cookie
 func SetCookie(action *actions.ActionObject, remember bool) {
+	SetCookieForRequest(action.ResponseWriter, action.Request, action.Session().Sid, remember)
+}
+
+// SetCookieForRequest 设置Cookie
+func SetCookieForRequest(writer http.ResponseWriter, request *http.Request, sid string, remember bool) {
+	var maxAge = 0
 	if remember {
-		var cookie = &http.Cookie{
-			Name:     teaconst.CookieSID,
-			Value:    action.Session().Sid,
-			Path:     "/",
-			MaxAge:   14 * 86400,
-			HttpOnly: true,
-		}
-		if action.Request.TLS != nil {
-			cookie.SameSite = http.SameSiteStrictMode
-			cookie.Secure = true
-		}
-		action.AddCookie(cookie)
-	} else {
-		var cookie = &http.Cookie{
-			Name:     teaconst.CookieSID,
-			Value:    action.Session().Sid,
-			Path:     "/",
-			MaxAge:   0,
-			HttpOnly: true,
-		}
-		if action.Request.TLS != nil {
-			cookie.SameSite = http.SameSiteStrictMode
-			cookie.Secure = true
-		}
-		action.AddCookie(cookie)
+		maxAge = 14 * 86400
 	}
+	var cookie = &http.Cookie{
+		Name:     teaconst.CookieSID,
+		Value:    sid,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+	if request.TLS != nil {
+		cookie.SameSite = http.SameSiteStrictMode
+		cookie.Secure = true
+	}
+	http.SetCookie(writer, cookie)
 }
 
 // UnsetCookie 重置Cookie
 func UnsetCookie(action *actions.ActionObject) {
-	cookie := &http.Cookie{
+	var cookie = &http.Cookie{
 		Name:     teaconst.CookieSID,
 		Value:    action.Session().Sid,
 		Path:     "/",
@@ -109,4 +114,21 @@ func UnsetCookie(action *actions.ActionObject) {
 		cookie.Secure = true
 	}
 	action.AddCookie(cookie)
+}
+
+// UnsetCookieForRequest 重置Cookie
+func UnsetCookieForRequest(writer http.ResponseWriter, request *http.Request, sid string) {
+	var cookie = &http.Cookie{
+		Name:     teaconst.CookieSID,
+		Value:    sid,
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+	if request.TLS != nil {
+		cookie.SameSite = http.SameSiteStrictMode
+		cookie.Secure = true
+	}
+	http.SetCookie(writer, cookie)
 }

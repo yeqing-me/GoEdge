@@ -1,0 +1,241 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Text } from '@cloudflare/kumo/components/text'
+import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api, type PagedResult } from '@/api/client'
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorBanner,
+  FormDialog,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  PaginationBar,
+} from '@/components/common'
+
+interface GrantItem {
+  id: number
+  name: string
+  method: string
+  username: string
+  su: boolean
+  description: string
+}
+
+export function GrantsPage() {
+  const [data, setData] = useState<PagedResult<GrantItem> | null>(null)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<GrantItem | null>(null)
+  const [name, setName] = useState('')
+  const [method, setMethod] = useState('user')
+  const [username, setUsername] = useState('root')
+  const [password, setPassword] = useState('')
+  const [privateKey, setPrivateKey] = useState('')
+  const [passphrase, setPassphrase] = useState('')
+  const [description, setDescription] = useState('')
+  const [su, setSu] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<GrantItem | null>(null)
+
+  const load = useCallback(
+    (p = page) => {
+      setLoading(true)
+      setError('')
+      api
+        .get<PagedResult<GrantItem>>('/clusters/grants', { page: p, size: 20 })
+        .then(setData)
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 SSH 认证失败'))
+        .finally(() => setLoading(false))
+    },
+    [page],
+  )
+
+  useEffect(() => {
+    load(page)
+  }, [page, load])
+
+  function openCreate() {
+    setEditing(null)
+    setName('')
+    setMethod('user')
+    setUsername('root')
+    setPassword('')
+    setPrivateKey('')
+    setPassphrase('')
+    setDescription('')
+    setSu(false)
+    setDialogOpen(true)
+  }
+
+  function openEdit(item: GrantItem) {
+    setEditing(item)
+    setName(item.name)
+    setMethod(item.method || 'user')
+    setUsername(item.username || 'root')
+    setPassword('')
+    setPrivateKey('')
+    setPassphrase('')
+    setDescription(item.description || '')
+    setSu(item.su)
+    setDialogOpen(true)
+  }
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    try {
+      const payload = { name, method, username, password, privateKey, passphrase, description, su }
+      if (editing) {
+        await api.put(`/clusters/grants/${editing.id}`, payload)
+      } else {
+        await api.post('/clusters/grants', payload)
+      }
+      setDialogOpen(false)
+      load(page)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setSaving(true)
+    try {
+      await api.delete(`/clusters/grants/${deleteTarget.id}`)
+      setDeleteTarget(null)
+      load(page)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        title="SSH 认证"
+        description="管理用于节点检查与远程安装的 SSH 登录凭据"
+        actions={
+          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+            添加认证
+          </Button>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
+
+      {loading ? (
+        <LoadingState />
+      ) : !data || data.items.length === 0 ? (
+        <EmptyState title="暂无 SSH 认证" />
+      ) : (
+        <LayerCard className="p-4">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>名称</Table.Head>
+                <Table.Head>认证方式</Table.Head>
+                <Table.Head>用户名</Table.Head>
+                <Table.Head>备注</Table.Head>
+                <Table.Head className="w-28">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {data.items.map((item) => (
+                <Table.Row key={item.id}>
+                  <Table.Cell>{item.name}</Table.Cell>
+                  <Table.Cell>
+                    <Badge variant="secondary">{item.method === 'privateKey' ? '私钥' : '用户名密码'}</Badge>
+                  </Table.Cell>
+                  <Table.Cell>{item.username || '-'}</Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="sm">
+                      {item.description || '-'}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex items-center gap-1">
+                      <IconActionButton label="修改认证" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
+                      <IconActionButton label="删除认证" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
+        </LayerCard>
+      )}
+
+      <FormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        title={editing ? '修改 SSH 认证' : '添加 SSH 认证'}
+        loading={saving}
+        onSubmit={save}
+      >
+        <Input label="认证名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <Select
+          label="认证方式"
+          value={method}
+          onValueChange={(v) => setMethod(String(v ?? 'user'))}
+          items={[
+            { value: 'user', label: '用户名 + 密码' },
+            { value: 'privateKey', label: '私钥' },
+          ]}
+        />
+        <Input label="SSH 用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+        {method === 'user' ? (
+          <Input
+            label="SSH 密码"
+            type="password"
+            placeholder={editing ? '留空保持不变' : '请输入密码'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        ) : (
+          <>
+            <Textarea
+              label="SSH 私钥内容"
+              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+              value={privateKey}
+              onChange={(e) => setPrivateKey(e.target.value)}
+            />
+            <Input
+              label="私钥密码（可选）"
+              type="password"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
+          </>
+        )}
+        <Switch label="自动切换到 root (sudo/su)" checked={su} onCheckedChange={setSu} />
+        <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除 SSH 认证"
+        description={`确定要删除 SSH 认证「${deleteTarget?.name ?? ''}」吗？`}
+        confirmText="删除"
+        loading={saving}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}

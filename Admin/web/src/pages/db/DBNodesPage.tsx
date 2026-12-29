@@ -1,0 +1,197 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input } from '@cloudflare/kumo/components/input'
+import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Table } from '@cloudflare/kumo/components/table'
+import { Text } from '@cloudflare/kumo/components/text'
+import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError, api, type PagedResult } from '@/api/client'
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorBanner,
+  FormDialog,
+  IconActionButton,
+  LoadingState,
+  PageHeader,
+  PaginationBar,
+  StatusBadge,
+} from '@/components/common'
+
+interface DBNodeItem {
+  id: number
+  name: string
+  host: string
+  port: number
+  database: string
+  username: string
+  isOn: boolean
+  description: string
+  statusOk: boolean
+  statusError: string
+}
+
+export function DBNodesPage() {
+  const [data, setData] = useState<PagedResult<DBNodeItem> | null>(null)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [host, setHost] = useState('127.0.0.1')
+  const [port, setPort] = useState('3306')
+  const [database, setDatabase] = useState('edges')
+  const [username, setUsername] = useState('root')
+  const [password, setPassword] = useState('')
+  const [description, setDescription] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<DBNodeItem | null>(null)
+
+  const load = useCallback(
+    (p = page) => {
+      setLoading(true)
+      setError('')
+      api
+        .get<PagedResult<DBNodeItem>>('/db', { page: p, size: 20 })
+        .then(setData)
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载数据库节点失败'))
+        .finally(() => setLoading(false))
+    },
+    [page],
+  )
+
+  useEffect(() => {
+    load(page)
+  }, [page, load])
+
+  async function handleCreate() {
+    setSaving(true)
+    setError('')
+    try {
+      await api.post('/db', {
+        name,
+        host,
+        port: Number(port) || 3306,
+        database,
+        username,
+        password,
+        description,
+      })
+      setOpen(false)
+      setName('')
+      setPassword('')
+      load(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '创建数据库节点失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setSaving(true)
+    try {
+      await api.delete(`/db/${deleteTarget.id}`)
+      setDeleteTarget(null)
+      load(page)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        title="数据库节点"
+        description="管理用于存储访问日志的 MySQL 数据库节点"
+        actions={
+          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
+            添加数据库节点
+          </Button>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
+
+      {loading ? (
+        <LoadingState />
+      ) : !data || data.items.length === 0 ? (
+        <EmptyState title="暂无数据库节点" />
+      ) : (
+        <LayerCard className="p-4">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>节点名称</Table.Head>
+                <Table.Head>地址</Table.Head>
+                <Table.Head>数据库名</Table.Head>
+                <Table.Head>连接状态</Table.Head>
+                <Table.Head>启用</Table.Head>
+                <Table.Head className="w-20">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {data.items.map((n) => (
+                <Table.Row key={n.id}>
+                  <Table.Cell>{n.name}</Table.Cell>
+                  <Table.Cell>
+                    {n.host}:{n.port}
+                  </Table.Cell>
+                  <Table.Cell>{n.database}</Table.Cell>
+                  <Table.Cell>
+                    {n.statusOk ? (
+                      <Badge variant="success">正常</Badge>
+                    ) : (
+                      <div className="flex flex-col gap-0.5">
+                        <Badge variant="error">异常</Badge>
+                        {n.statusError && (
+                          <Text variant="secondary" size="xs">
+                            {n.statusError}
+                          </Text>
+                        )}
+                      </div>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>
+                    <StatusBadge active={n.isOn} />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <IconActionButton label="删除数据库节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
+        </LayerCard>
+      )}
+
+      <FormDialog open={open} onOpenChange={setOpen} title="添加数据库节点" loading={saving} onSubmit={handleCreate}>
+        <Input label="节点名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="主机地址 *" value={host} onChange={(e) => setHost(e.target.value)} />
+          <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+        </div>
+        <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
+        <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+        <Input label="密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除数据库节点"
+        description={`确定要删除数据库节点「${deleteTarget?.name ?? ''}」吗？`}
+        confirmText="删除"
+        loading={saving}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}

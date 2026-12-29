@@ -1,0 +1,361 @@
+import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Sidebar } from '@cloudflare/kumo/components/sidebar'
+import { Text } from '@cloudflare/kumo/components/text'
+import { Tooltip, TooltipProvider } from '@cloudflare/kumo/components/tooltip'
+import {
+  BellIcon,
+  ClockCounterClockwiseIcon,
+  CloudIcon,
+  GaugeIcon,
+  GearIcon,
+  GlobeIcon,
+  GlobeSimpleIcon,
+  InfoIcon,
+  ListChecksIcon,
+  ShieldCheckIcon,
+  SignOutIcon,
+  UserCircleIcon,
+  UserGearIcon,
+  UsersIcon,
+} from '@phosphor-icons/react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { api } from '@/api/client'
+import type { BadgeSummary, SystemStatus } from '@/api/types'
+import { useAuth } from '@/auth/AuthContext'
+
+interface NavSubItem {
+  label: string
+  path: string
+  badge?: number
+}
+
+interface NavGroupItem {
+  code: string
+  module: string
+  label: string
+  path: string
+  icon: ComponentType<{ className?: string }>
+  subItems?: NavSubItem[]
+}
+
+export function ConsoleLayout() {
+  const { admin, logout } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [badges, setBadges] = useState<BadgeSummary | null>(null)
+  const [status, setStatus] = useState<SystemStatus | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get<SystemStatus>('/system/status')
+      .then((res) => {
+        if (!cancelled) setStatus(res)
+      })
+      .catch(() => {})
+
+    const fetchBadges = () => {
+      api
+        .get<BadgeSummary>('/messages/badge')
+        .then((res) => {
+          if (!cancelled) setBadges(res)
+        })
+        .catch(() => {})
+    }
+
+    fetchBadges()
+    const timer = window.setInterval(fetchBadges, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  const canAccess = (module: string) => {
+    if (!admin) return false
+    if (admin.isSuper) return true
+    return admin.modules.includes(module)
+  }
+
+  const navItems: NavGroupItem[] = useMemo(
+    () => [
+      {
+        code: 'dashboard',
+        module: 'dashboard',
+        label: '仪表盘',
+        path: '/dashboard',
+        icon: GaugeIcon,
+      },
+      {
+        code: 'servers',
+        module: 'server',
+        label: '网站服务',
+        path: '/servers',
+        icon: GlobeIcon,
+        subItems: [
+          { label: '网站列表', path: '/servers' },
+          { label: '访问日志', path: '/servers/logs' },
+          { label: 'SSL 证书', path: '/servers/certs' },
+          { label: '网站分组', path: '/servers/groups' },
+          { label: '缓存策略', path: '/servers/components/cache' },
+          { label: '刷新/预热', path: '/servers/components/cache/batch' },
+          { label: 'WAF 策略', path: '/servers/components/waf' },
+          { label: 'IP 名单', path: '/servers/iplists', badge: badges?.unreadIPItems },
+          { label: '统计指标', path: '/servers/metrics' },
+        ],
+      },
+      {
+        code: 'clusters',
+        module: 'node',
+        label: '边缘节点',
+        path: '/clusters',
+        icon: CloudIcon,
+        subItems: [
+          { label: '节点集群', path: '/clusters' },
+          { label: '运行日志', path: '/clusters/logs', badge: badges?.unreadNodeLogs },
+          { label: '区域监控', path: '/clusters/regions' },
+          { label: 'SSH 认证', path: '/clusters/grants' },
+          { label: '同步任务', path: '/clusters/tasks' },
+        ],
+      },
+      {
+        code: 'dns',
+        module: 'dns',
+        label: '域名解析',
+        path: '/dns',
+        icon: GlobeSimpleIcon,
+        subItems: [
+          { label: 'DNS 集群', path: '/dns' },
+          { label: 'DNS 服务商', path: '/dns/providers' },
+          { label: '问题修复', path: '/dns/issues' },
+          { label: '同步任务', path: '/dns/tasks' },
+        ],
+      },
+      {
+        code: 'users',
+        module: 'user',
+        label: '平台用户',
+        path: '/users',
+        icon: UsersIcon,
+      },
+      {
+        code: 'admins',
+        module: 'admin',
+        label: '系统用户',
+        path: '/admins',
+        icon: UserGearIcon,
+      },
+      {
+        code: 'log',
+        module: 'log',
+        label: '审计日志',
+        path: '/log',
+        icon: ClockCounterClockwiseIcon,
+      },
+      {
+        code: 'settings',
+        module: 'setting',
+        label: '系统设置',
+        path: '/settings',
+        icon: GearIcon,
+        subItems: [
+          { label: '基础设置', path: '/settings' },
+          { label: 'API 节点', path: '/settings/api' },
+          { label: '数据库节点', path: '/db' },
+          { label: '高级设置', path: '/settings/advanced' },
+        ],
+      },
+    ],
+    [badges],
+  )
+
+  const visibleNavItems = navItems.filter((item) => canAccess(item.module))
+
+  async function handleLogout() {
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
+  function isPathActive(path: string, exact = false) {
+    if (exact) {
+      return location.pathname === path
+    }
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
+  }
+
+  function isGroupActive(item: NavGroupItem) {
+    if (isPathActive(item.path)) return true
+    if (item.code === 'settings' && location.pathname.startsWith('/db')) return true
+    return item.subItems?.some((sub) => isPathActive(sub.path)) ?? false
+  }
+
+  return (
+    <TooltipProvider delay={150}>
+      <Sidebar.Provider defaultOpen className="h-svh overflow-hidden bg-kumo-canvas text-kumo-default">
+      <Sidebar>
+        <Sidebar.Header>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="flex items-center gap-2 text-left"
+          >
+            <ShieldCheckIcon weight="fill" className="size-5 shrink-0 text-kumo-brand" />
+            <div className="flex min-w-0 items-center gap-2">
+              <Text variant="heading" as="span">
+                {status?.productName || 'GoEdge'}
+              </Text>
+              {status?.showVersion && status.version && (
+                <Badge variant="secondary">v{status.version}</Badge>
+              )}
+            </div>
+          </button>
+        </Sidebar.Header>
+
+        <Sidebar.Content>
+          <Sidebar.Group>
+            <Sidebar.Menu>
+              {visibleNavItems.map((item) => {
+                const groupActive = isGroupActive(item)
+                if (!item.subItems || item.subItems.length === 0) {
+                  return (
+                    <Sidebar.MenuItem key={item.code}>
+                      <Sidebar.MenuButton
+                        icon={item.icon}
+                        active={groupActive}
+                        onClick={() => navigate(item.path)}
+                      >
+                        {item.label}
+                      </Sidebar.MenuButton>
+                    </Sidebar.MenuItem>
+                  )
+                }
+
+                return (
+                  <Sidebar.Collapsible key={item.code} defaultOpen={groupActive}>
+                    <Sidebar.MenuItem>
+                      <Sidebar.CollapsibleTrigger
+                        render={
+                          <Sidebar.MenuButton icon={item.icon}>
+                            {item.label}
+                            <Sidebar.MenuChevron />
+                          </Sidebar.MenuButton>
+                        }
+                      />
+                      <Sidebar.CollapsibleContent>
+                        <Sidebar.MenuSub>
+                          {item.subItems.map((sub) => {
+                            const exact = sub.path === '/servers' || sub.path === '/clusters' || sub.path === '/dns' || sub.path === '/settings'
+                            const subActive = isPathActive(sub.path, exact)
+                            return (
+                              <Sidebar.MenuSubItem key={sub.path}>
+                                <Sidebar.MenuSubButton
+                                  active={subActive}
+                                  onClick={() => navigate(sub.path)}
+                                >
+                                  <span>{sub.label}</span>
+                                  {sub.badge !== undefined && sub.badge > 0 && (
+                                    <Sidebar.MenuBadge>
+                                      {sub.badge > 99 ? '99+' : sub.badge}
+                                    </Sidebar.MenuBadge>
+                                  )}
+                                </Sidebar.MenuSubButton>
+                              </Sidebar.MenuSubItem>
+                            )
+                          })}
+                        </Sidebar.MenuSub>
+                      </Sidebar.CollapsibleContent>
+                    </Sidebar.MenuItem>
+                  </Sidebar.Collapsible>
+                )
+              })}
+            </Sidebar.Menu>
+          </Sidebar.Group>
+        </Sidebar.Content>
+
+        <Sidebar.Footer>
+          <Sidebar.Menu>
+            <Sidebar.MenuItem>
+              <Sidebar.MenuButton
+                icon={InfoIcon}
+                active={isPathActive('/about')}
+                onClick={() => navigate('/about')}
+              >
+                关于系统
+              </Sidebar.MenuButton>
+            </Sidebar.MenuItem>
+          </Sidebar.Menu>
+        </Sidebar.Footer>
+      </Sidebar>
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-kumo-line bg-kumo-base px-4">
+          <div className="flex items-center gap-3">
+            <Tooltip content="切换侧边栏" render={<Sidebar.Trigger aria-label="切换侧边栏" />} />
+            <Text variant="secondary" size="sm">
+              {status?.systemName || 'GoEdge 管理平台'}
+            </Text>
+            {status?.demoMode && <Badge variant="beta">演示模式</Badge>}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {canAccess('node') && (badges?.hasNodeTasks || badges?.hasErrorNodeTasks) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ListChecksIcon}
+                onClick={() => navigate('/clusters/tasks')}
+              >
+                节点任务
+                {badges.hasErrorNodeTasks && <Badge variant="error">异常</Badge>}
+              </Button>
+            )}
+
+            {canAccess('dns') && (badges?.hasDNSTasks || badges?.hasErrorDNSTasks) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={GlobeSimpleIcon}
+                onClick={() => navigate('/dns/tasks')}
+              >
+                DNS 任务
+                {badges.hasErrorDNSTasks && <Badge variant="error">异常</Badge>}
+              </Button>
+            )}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={BellIcon}
+              onClick={() => navigate('/messages')}
+            >
+              消息
+              {badges && badges.unreadMessages > 0 && (
+                <Badge variant="error">{badges.unreadMessages > 99 ? '99+' : badges.unreadMessages}</Badge>
+              )}
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={UserCircleIcon}
+              onClick={() => navigate('/settings/profile')}
+            >
+              {admin?.fullname || admin?.username}
+            </Button>
+
+            <Button variant="ghost" size="sm" icon={SignOutIcon} onClick={handleLogout}>
+              退出
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <Outlet />
+        </main>
+      </div>
+    </Sidebar.Provider>
+    </TooltipProvider>
+  )
+}
