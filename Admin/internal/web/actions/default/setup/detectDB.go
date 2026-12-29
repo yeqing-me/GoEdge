@@ -3,6 +3,7 @@
 package setup
 
 import (
+	"context"
 	"net"
 	"net/url"
 	"os"
@@ -28,7 +29,12 @@ func (this *DetectDBAction) RunPost(params struct{}) {
 	var localPassword = ""
 
 	// 本地的3306端口是否可以连接
-	for _, tryingHost := range []string{"127.0.0.1", "localhost", "172.20.0.2"} {
+	var tryingHosts = []string{"127.0.0.1", "localhost"}
+	// 仅当本机直连网段包含 Docker 网络地址时才探测, 避免流量经默认网关或代理转发
+	if isLocalSubnetIP(net.ParseIP("172.20.0.2")) {
+		tryingHosts = append(tryingHosts, "172.20.0.2")
+	}
+	for _, tryingHost := range tryingHosts {
 		conn, dialErr := net.DialTimeout("tcp", tryingHost+":3306", 3*time.Second)
 		if dialErr == nil {
 			_ = conn.Close()
@@ -50,16 +56,23 @@ func (this *DetectDBAction) RunPost(params struct{}) {
 			for _, pass := range passwords {
 				db, err := dbs.NewInstanceFromConfig(&dbs.DBConfig{
 					Driver: "mysql",
-					Dsn:    url.QueryEscape(username) + ":" + url.QueryEscape(pass) + "@tcp(" + configutils.QuoteIP(localHost) + ":" + localPort + ")/edges",
+					Dsn:    url.QueryEscape(username) + ":" + url.QueryEscape(pass) + "@tcp(" + configutils.QuoteIP(localHost) + ":" + localPort + ")/edges?timeout=3s&readTimeout=3s&writeTimeout=3s",
 					Prefix: "",
 				})
 				if err == nil {
-					err = db.Raw().Ping()
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					err = db.Raw().PingContext(ctx)
+					cancel()
 					_ = db.Close()
 
 					if err == nil || strings.Contains(err.Error(), "Error 1049") {
 						localUsername = username
 						localPassword = pass
+						break
+					}
+
+					// 非认证错误, 比如超时, 不再尝试其他密码
+					if !strings.Contains(err.Error(), "Error 1045") {
 						break
 					}
 				}
@@ -78,4 +91,34 @@ func (this *DetectDBAction) RunPost(params struct{}) {
 	}
 
 	this.Success()
+}
+
+// isLocalSubnetIP 判断指定IP是否属于本机直连网段
+func isLocalSubnetIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if ipNet.Contains(ip) {
+				return true
+			}
+		}
+	}
+	return false
 }
