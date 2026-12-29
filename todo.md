@@ -58,7 +58,7 @@
 - 消息通知: `message_task`, `message_receiver`, `message_recipient`, `message_media` 等模型仍持有结构, RPC 与页面缺失; `MessageReceiverDAO` 仍被集群配置概要引用.
 - 区域监控: `report_*` 模型与 reporter 工具仍在, Admin 页面与 RPC 服务缺失.
 - 用户节点: `UserNode` 模型仍被 API 鉴权和统计引用, 用户端节点程序缺失.
-- 高防, 财务, 工单, 文章等模型/接口/语言残留已删除, 如需恢复需作为独立模块重新引入.
+- 财务, 工单, 文章等模型/接口/语言残留已删除, 如需恢复需作为独立模块重新引入.
 - IP 库核心 `Common/pkg/iplibrary` 仍被社区版使用, 不属于占位实现, 应保留.
 
 ## 二, 可以顺手实现
@@ -88,4 +88,4 @@
 
 ### 第三梯队: 需要完整设计或较大改造
 
-- 页面优化 minify, OSS 源站, HLS, HTTP/3, CC 防护, 5 秒盾, Ln 转发, TOA, 边缘脚本运行时, 智能 DNS, 用户端, 消息通知, 高防与财务计费模块.
+- 页面优化 minify, OSS 源站, HLS, HTTP/3, CC 防护, 5 秒盾, Ln 转发, TOA, 边缘脚本运行时, 智能 DNS, 用户端, 消息通知, 财务计费模块.

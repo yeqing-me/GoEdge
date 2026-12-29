@@ -22,7 +22,6 @@
   "node_regions": "Regions",
   "node_ssh_grants": "SSH Grants",
   "node_distributed_monitors": "Distributed Monitors",
-  "node_anti_ddos_products": "Anti-DDoS Product",
 
   "dns": "DNS Service",
   "dns_clusters": "Clusters",

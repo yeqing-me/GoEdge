@@ -52,9 +52,6 @@ type UserRegisterConfig struct {
 
 	// 开通DNS服务
 	NSIsOn bool `json:"nsIsOn"` // 是否开启智能DNS服务
-
-	// 开通高防服务
-	ADIsOn bool `json:"adIsOn"` // 是否开启高防服务
 }
 
 func DefaultUserRegisterConfig() *UserRegisterConfig {

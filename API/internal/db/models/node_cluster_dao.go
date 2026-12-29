@@ -308,7 +308,6 @@ func (this *NodeClusterDAO) ListEnabledClusters(tx *dbs.Tx, keyword string, idDe
 			NodeClusterField_HttpFirewallPolicyId,
 			NodeClusterField_AdminId,
 			NodeClusterField_IsOn,
-			NodeClusterField_IsAD,
 			NodeClusterField_UserId,
 			NodeClusterField_DnsName,
 			NodeClusterField_DnsDomainId,

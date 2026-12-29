@@ -22,7 +22,6 @@
   "node_regions": "区域设置",
   "node_ssh_grants": "节点SSH",
   "node_distributed_monitors": "区域监控",
-  "node_anti_ddos_products": "高防IP",
 
   "dns": "域名解析",
   "dns_clusters": "集群列表",
