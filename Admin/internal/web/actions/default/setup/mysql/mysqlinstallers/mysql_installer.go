@@ -91,26 +91,49 @@ func (this *MySQLInstaller) InstallFromFile(xzFilePath string, targetDir string)
 	// ubuntu apt
 	aptGetExe, err := exec.LookPath("apt-get")
 	if err == nil && len(aptGetExe) > 0 {
-		for _, lib := range []string{"libaio1", "libncurses5", "libnuma1"} {
-			this.log("checking " + lib + " ...")
-			var cmd = utils.NewCmd(aptGetExe, "-y", "install", lib)
-			cmd.WithStderr()
-			err = cmd.Run()
-			if err != nil {
-				// try apt
-				aptExe, aptErr := exec.LookPath("apt")
-				if aptErr == nil && len(aptExe) > 0 {
-					cmd = utils.NewCmd(aptExe, "-y", "install", lib)
+		aptExe, aptErr := exec.LookPath("apt")
+		var aptLibraries = []struct {
+			name       string
+			candidates []string
+			optional   bool
+		}{
+			{name: "libaio", candidates: []string{"libaio1", "libaio1t64"}},
+			{name: "libncurses", candidates: []string{"libncurses5", "libncurses6"}},
+			{name: "libnuma", candidates: []string{"libnuma1"}, optional: true},
+		}
+		for _, lib := range aptLibraries {
+			this.log("checking " + lib.name + " ...")
+			var installed = false
+			var lastErr error
+			var lastStderr = ""
+			for _, pkg := range lib.candidates {
+				var cmd = utils.NewCmd(aptGetExe, "-y", "install", pkg)
+				cmd.WithStderr()
+				err = cmd.Run()
+				if err != nil && aptErr == nil && len(aptExe) > 0 {
+					// try apt
+					cmd = utils.NewCmd(aptExe, "-y", "install", pkg)
 					cmd.WithStderr()
 					err = cmd.Run()
 				}
 
-				if err != nil {
-					if lib == "libnuma1" {
-						err = nil
-					} else {
-						return errors.New("install " + lib + " failed: " + cmd.Stderr())
-					}
+				if err == nil {
+					installed = true
+					break
+				}
+				lastErr = err
+				lastStderr = cmd.Stderr()
+			}
+
+			if !installed {
+				var detail = lastStderr
+				if len(detail) == 0 && lastErr != nil {
+					detail = lastErr.Error()
+				}
+				if lib.optional {
+					this.log("WARN: install " + lib.name + " failed: " + detail)
+				} else {
+					return errors.New("install " + lib.name + " failed: " + detail)
 				}
 			}
 			time.Sleep(1 * time.Second)
