@@ -109,40 +109,7 @@
         <div v-if="isScanningInfo" class="ui message blue">检查中...</div>
         <div v-else>
             <p class="ui message red" v-if="scanError.length > 0">{{scanError}}</p>
-            <table class="ui table definition selectable" v-if="scanInfo != null">
-                <tr>
-                    <td class="title">CPU</td>
-                    <td>{{scanInfo.cpu}}</td>
-                </tr>
-                <tr>
-                    <td>内存</td>
-                    <td>{{scanInfo.memory}}</td>
-                </tr>
-                <tr>
-                    <td>硬盘</td>
-                    <td>{{scanInfo.disks}}</td>
-                </tr>
-                <tr>
-                    <td>系统</td>
-                    <td>
-                        {{scanInfo.os}}<span v-if="!scanInfo.isDebian" class="red"> 推荐使用Debian系统</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td>网络</td>
-                    <td>{{scanInfo.network}}</td>
-                </tr>
-                <tr>
-                    <td>TCP拥塞算法</td>
-                    <td>{{scanInfo.tcpCongestion}}</td>
-                </tr>
-                <tr>
-                    <td>时间</td>
-                    <td>
-                        {{scanInfo.time}}<span v-if="scanInfo.timeStatus.length > 0" :class="{red: scanInfo.timeStatusRed}"> ({{scanInfo.timeStatus}})</span>
-                    </td>
-                </tr>
-            </table>
+            <node-inspect-info :v-info="scanInfo"></node-inspect-info>
         </div>
         <div v-if="installStatus != null && (installStatus.isRunning || installStatus.isFinished)"
              class="ui segment installing-box">

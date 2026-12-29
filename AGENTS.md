@@ -45,6 +45,8 @@
 - 进入第 2 步后调用 `POST /clusters/cluster/inspectNode`, 使用第 1 步的连接信息通过 SSH 扫描节点, 扫描期间显示 `检查中...`, 完成后展示节点 CPU, 内存与 Swap, 硬盘, 系统, 网络延迟与 IPv4/IPv6, TCP 拥塞算法, 时间, 下方提供 `远程安装` 和 `手动安装` 按钮.
 - 节点检查通过 `API` 的 `inspectNode` RPC 执行, 延迟从目标节点测到主控 API 节点的 gRPC 地址, 时间偏差标红, 非 Debian 系统提示推荐使用 Debian.
 - 硬盘首项为 `/` 根目录, 后续项标注挂载路径或 `未挂载`.
+- 节点详情页 `clusters/cluster/node/detail` 也调用 `/clusters/cluster/inspectNode` 展示同一套节点信息, 表格复用 `node-inspect-info` 组件.
+- 节点 SSH 主机地址, 端口和登录认证在节点设置的 SSH 页面维护.
 - `手动安装` 跳转到 `/clusters/cluster/node/install?clusterId=<clusterId>&nodeId=<nodeId>`.
 
 ## 文档约定

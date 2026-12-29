@@ -37,6 +37,34 @@ Tea.context(function () {
 		return Math.round(f * 100) / 100
 	}
 
+	this.inspectInfo = null
+	this.inspectInfoError = ""
+	this.isInspectingInfo = false
+	this.inspectNode = function () {
+		this.isInspectingInfo = true
+		this.inspectInfoError = ""
+		this.$post("/clusters/cluster/inspectNode")
+			.params({
+				nodeId: this.node.id
+			})
+			.timeout(60)
+			.success(function (resp) {
+				this.inspectInfo = resp.data.info
+			})
+			.fail(function (resp) {
+				this.inspectInfoError = resp.message
+			})
+			.error(function (err) {
+				this.inspectInfoError = err.message
+			})
+			.done(function () {
+				this.isInspectingInfo = false
+			})
+	}
+	this.$delay(function () {
+		this.inspectNode()
+	})
+
 	this.moreOpsVisible = false
 	this.showMoreOps = function () {
 		this.moreOpsVisible = !this.moreOpsVisible

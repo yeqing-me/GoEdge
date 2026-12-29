@@ -136,41 +136,6 @@
                     <span v-else class="disabled">N</span>
                 </td>
             </tr>
-			<tr>
-				<td>SSH主机地址</td>
-				<td>
-					<div v-if="node.login != null && node.login.params != null && node.login.params.host != null">
-						<span v-if="node.login.params.host.length > 0">{{node.login.params.host}}</span>
-						<span v-else class="disabled">尚未设置</span>
-					</div>
-					<div v-else class="disabled">
-						尚未设置
-					</div>
-				</td>
-			</tr>
-			<tr>
-				<td>SSH主机端口</td>
-				<td>
-					<div v-if="node.login != null && node.login.params != null && node.login.params.host != null">
-						<span v-if="node.login.params.port > 0">{{node.login.params.port}}</span>
-						<span v-else class="disabled">尚未设置</span>
-					</div>
-					<span v-else class="disabled">
-						尚未设置
-					</span>
-				</td>
-			</tr>
-			<tr>
-				<td>SSH登录认证</td>
-				<td>
-					<div v-if="node.login != null && node.login.grant != null && node.login.grant.id > 0">
-						<a :href="'/clusters/grants/grant?grantId=' + node.login.grant.id">{{node.login.grant.name}}<span class="small grey">（{{node.login.grant.methodName}}）</span><span class="small grey" v-if="node.login.grant.username.length > 0">（{{node.login.grant.username}}）</span></a>
-					</div>
-					<span v-else class="disabled">
-						尚未设置
-					</span>
-				</td>
-			</tr>
             <tr>
                 <td>缓存硬盘容量</td>
                 <td>
@@ -218,6 +183,14 @@
 	</table>
 	<div class="ui divider"></div>
 
+	<h3>节点信息</h3>
+	<div v-if="isInspectingInfo" class="ui message blue">检查中...</div>
+	<div v-else>
+		<p class="ui message red" v-if="inspectInfoError.length > 0">{{inspectInfoError}}</p>
+		<node-inspect-info :v-info="inspectInfo"></node-inspect-info>
+	</div>
+
+	<div class="ui divider"></div>
 	<h3>运行状态</h3>
 	<table class="ui table definition selectable">
 		<tr>
