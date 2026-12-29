@@ -127,7 +127,7 @@ func (this *MemoryStorage) Init() error {
 }
 
 // OpenReader 读取缓存
-func (this *MemoryStorage) OpenReader(key string, useStale bool, isPartial bool) (Reader, error) {
+func (this *MemoryStorage) OpenReader(key string, isPartial bool) (Reader, error) {
 	var hash = this.hash(key)
 
 	// check if exists in list
@@ -149,7 +149,7 @@ func (this *MemoryStorage) OpenReader(key string, useStale bool, isPartial bool)
 		return nil, ErrNotFound
 	}
 
-	if useStale || (item.ExpiresAt > fasttime.Now().Unix()) {
+	if item.ExpiresAt > fasttime.Now().Unix() {
 		var reader = NewMemoryReader(item)
 		err := reader.Init()
 		if err != nil {

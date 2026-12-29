@@ -23,7 +23,6 @@ type Item struct {
 	Type       ItemType `json:"-"`
 	Key        string   `json:"1,omitempty"`
 	ExpiresAt  int64    `json:"2,omitempty"`
-	StaleAt    int64    `json:"3,omitempty"`
 	HeaderSize int64    `json:"-"`
 	BodySize   int64    `json:"4,omitempty"`
 	MetaSize   int64    `json:"-"`

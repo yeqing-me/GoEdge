@@ -6395,9 +6395,6 @@ Vue.component("http-cache-config-box", {
 		isOn: function () {
 			return ((!this.vIsLocation && !this.vIsGroup) || this.cacheConfig.isPrior) && this.cacheConfig.isOn
 		},
-		isPlus: function () {
-			return Tea.Vue.teaIsPlus
-		},
 		generatePurgeKey: function () {
 			let r = Math.random().toString() + Math.random().toString()
 			let s = r.replace(/0\./g, "")
@@ -6410,9 +6407,6 @@ Vue.component("http-cache-config-box", {
 		},
 		showMoreOptions: function () {
 			this.moreOptionsVisible = !this.moreOptionsVisible
-		},
-		changeStale: function (stale) {
-			this.cacheConfig.stale = stale
 		},
 
 		showSearchBox: function () {
@@ -6545,11 +6539,6 @@ Vue.component("http-cache-config-box", {
 			</tr>
 		</tbody>
 	</table>
-	
-	<div v-if="isOn() && moreOptionsVisible && isPlus()">
-		<h4>过时缓存策略</h4>
-		<http-cache-stale-config :v-cache-stale-config="cacheConfig.stale" @change="changeStale"></http-cache-stale-config>
-	</div>
 	
 	<div v-show="isOn()">
 		<submit-btn></submit-btn>
@@ -8311,68 +8300,6 @@ Vue.component("uam-config-box", {
 </table>
 <div class="margin"></div>
 </div>`
-})
-
-Vue.component("http-cache-stale-config", {
-	props: ["v-cache-stale-config"],
-	data: function () {
-		let config = this.vCacheStaleConfig
-		if (config == null) {
-			config = {
-				isPrior: false,
-				isOn: false,
-				status: [],
-				supportStaleIfErrorHeader: true,
-				life: {
-					count: 1,
-					unit: "day"
-				}
-			}
-		}
-		return {
-			config: config
-		}
-	},
-	watch: {
-		config: {
-			deep: true,
-			handler: function () {
-				this.$emit("change", this.config)
-			}
-		}
-	},
-	methods: {},
-	template: `<table class="ui table definition selectable">
-	<tbody>
-		<tr>
-			<td class="title">启用过时缓存</td>
-			<td>
-				<checkbox v-model="config.isOn"></checkbox>
-				<p class="comment"><plus-label></plus-label>选中后，在更新缓存失败后会尝试读取过时的缓存。</p>
-			</td>
-		</tr>
-		<tr v-show="config.isOn">
-			<td>有效期</td>
-			<td>
-				<time-duration-box :v-value="config.life"></time-duration-box>
-				<p class="comment">缓存在过期之后，仍然保留的时间。</p>
-			</td>
-		</tr>
-		<tr v-show="config.isOn">
-			<td>状态码</td>
-			<td><http-status-box :v-status-list="config.status"></http-status-box>
-				<p class="comment">在这些状态码出现时使用过时缓存，默认支持<code-label>50x</code-label>状态码。</p>
-			</td>
-		</tr>
-		<tr v-show="config.isOn">
-			<td>支持stale-if-error</td>
-			<td>
-				<checkbox v-model="config.supportStaleIfErrorHeader"></checkbox>
-				<p class="comment">选中后，支持在Cache-Control中通过<code-label>stale-if-error</code-label>指定过时缓存有效期。</p>
-			</td>
-		</tr>
-	</tbody>
-</table>`
 })
 
 Vue.component("firewall-syn-flood-config-viewer", {
@@ -11881,7 +11808,7 @@ Vue.component("http-access-log-box", {
 		<code-label v-if="accessLog.unicodeHost != null && accessLog.unicodeHost.length > 0">{{accessLog.unicodeHost}}</code-label>
 		
 		<!-- attrs -->
-		<code-label v-if="accessLog.attrs != null && (accessLog.attrs['cache.status'] == 'HIT' || accessLog.attrs['cache.status'] == 'STALE')">cache {{accessLog.attrs['cache.status'].toLowerCase()}}</code-label> 
+		<code-label v-if="accessLog.attrs != null && accessLog.attrs['cache.status'] == 'HIT'">cache {{accessLog.attrs['cache.status'].toLowerCase()}}</code-label>
 		<!-- waf -->
 		<code-label v-if="accessLog.firewallActions != null && accessLog.firewallActions.length > 0">waf {{accessLog.firewallActions}}</code-label> 
 		

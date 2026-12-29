@@ -90,7 +90,7 @@ Vue.component("http-access-log-box", {
 		<code-label v-if="accessLog.unicodeHost != null && accessLog.unicodeHost.length > 0">{{accessLog.unicodeHost}}</code-label>
 		
 		<!-- attrs -->
-		<code-label v-if="accessLog.attrs != null && (accessLog.attrs['cache.status'] == 'HIT' || accessLog.attrs['cache.status'] == 'STALE')">cache {{accessLog.attrs['cache.status'].toLowerCase()}}</code-label> 
+		<code-label v-if="accessLog.attrs != null && accessLog.attrs['cache.status'] == 'HIT'">cache {{accessLog.attrs['cache.status'].toLowerCase()}}</code-label>
 		<!-- waf -->
 		<code-label v-if="accessLog.firewallActions != null && accessLog.firewallActions.length > 0">waf {{accessLog.firewallActions}}</code-label> 
 		

@@ -1000,35 +1000,6 @@ func (this *HTTPWriter) DelayRead() bool {
 	return this.delayRead
 }
 
-// 计算stale时长
-func (this *HTTPWriter) calculateStaleLife() int {
-	var staleLife = caches.DefaultStaleCacheSeconds
-	var staleConfig = this.req.web.Cache.Stale
-	if staleConfig != nil && staleConfig.IsOn {
-		// 从Header中读取stale-if-error
-		var isDefinedInHeader = false
-		if staleConfig.SupportStaleIfErrorHeader {
-			var cacheControl = this.GetHeader("Cache-Control")
-			var pieces = strings.Split(cacheControl, ",")
-			for _, piece := range pieces {
-				var eqIndex = strings.Index(piece, "=")
-				if eqIndex > 0 && strings.TrimSpace(piece[:eqIndex]) == "stale-if-error" {
-					// 这里预示着如果stale-if-error=0，可以关闭stale功能
-					staleLife = types.Int(strings.TrimSpace(piece[eqIndex+1:]))
-					isDefinedInHeader = true
-					break
-				}
-			}
-		}
-
-		// 自定义
-		if !isDefinedInHeader && staleConfig.Life != nil {
-			staleLife = types.Int(staleConfig.Life.Duration().Seconds())
-		}
-	}
-	return staleLife
-}
-
 // 结束WebP
 func (this *HTTPWriter) finishWebP() {
 	// 处理WebP
@@ -1182,7 +1153,6 @@ func (this *HTTPWriter) finishWebP() {
 					Type:       webpCacheWriter.ItemType(),
 					Key:        webpCacheWriter.Key(),
 					ExpiresAt:  webpCacheWriter.ExpiredAt(),
-					StaleAt:    webpCacheWriter.ExpiredAt() + int64(this.calculateStaleLife()),
 					HeaderSize: webpCacheWriter.HeaderSize(),
 					BodySize:   webpCacheWriter.BodySize(),
 					Host:       this.req.ReqHost,
@@ -1221,7 +1191,6 @@ func (this *HTTPWriter) finishCache() {
 							Type:       this.cacheWriter.ItemType(),
 							Key:        this.cacheWriter.Key(),
 							ExpiresAt:  expiredAt,
-							StaleAt:    expiredAt + int64(this.calculateStaleLife()),
 							HeaderSize: this.cacheWriter.HeaderSize(),
 							BodySize:   this.cacheWriter.BodySize(),
 							Host:       this.req.ReqHost,
@@ -1242,7 +1211,6 @@ func (this *HTTPWriter) finishCache() {
 						Type:       this.cacheWriter.ItemType(),
 						Key:        this.cacheWriter.Key(),
 						ExpiresAt:  expiredAt,
-						StaleAt:    expiredAt + int64(this.calculateStaleLife()),
 						HeaderSize: this.cacheWriter.HeaderSize(),
 						BodySize:   this.cacheWriter.BodySize(),
 						Host:       this.req.ReqHost,
@@ -1265,7 +1233,6 @@ func (this *HTTPWriter) finishCompression() {
 					Type:       this.compressionCacheWriter.ItemType(),
 					Key:        this.compressionCacheWriter.Key(),
 					ExpiresAt:  expiredAt,
-					StaleAt:    expiredAt + int64(this.calculateStaleLife()),
 					HeaderSize: this.compressionCacheWriter.HeaderSize(),
 					BodySize:   this.compressionCacheWriter.BodySize(),
 					Host:       this.req.ReqHost,

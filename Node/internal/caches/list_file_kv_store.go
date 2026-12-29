@@ -59,12 +59,16 @@ func (this *KVListFileStore) Open() error {
 			return tableErr
 		}
 
-		err = table.AddFields("staleAt", "key", "wildKey", "createdAt")
+		err = table.AddFields("expiresAt", "key", "wildKey", "createdAt")
 		if err != nil {
 			return err
 		}
 
 		db.AddTable(table)
+		err = table.DropField("staleAt")
+		if err != nil {
+			return err
+		}
 		this.itemsTable = table
 	}
 
@@ -88,9 +92,6 @@ func (this *KVListFileStore) AddItem(hash string, item *Item) error {
 	}
 	if item.CreatedAt <= 0 {
 		item.CreatedAt = currentTime
-	}
-	if item.StaleAt <= 0 {
-		item.StaleAt = item.ExpiresAt + DefaultStaleCacheSeconds
 	}
 	return this.itemsTable.Set(hash, item)
 }
@@ -155,13 +156,13 @@ func (this *KVListFileStore) PurgeItems(count int, callback func(hash string) er
 	var hashList []string
 	err := this.itemsTable.
 		Query().
-		FieldAsc("staleAt").
+		FieldAsc("expiresAt").
 		Limit(count).
 		FindAll(func(tx *kvstore.Tx[*Item], item kvstore.Item[*Item]) (goNext bool, err error) {
 			if item.Value == nil {
 				return true, nil
 			}
-			if item.Value.StaleAt < currentTime {
+			if item.Value.ExpiresAt < currentTime {
 				countFound++
 				hashList = append(hashList, item.Key)
 				return true, nil
@@ -283,7 +284,6 @@ func (this *KVListFileStore) CleanItemsWithPrefix(prefix string) error {
 				}
 
 				item.Value.ExpiresAt = 0
-				item.Value.StaleAt = 0
 
 				setErr := tx.Set(item.Key, item.Value) // TODO improve performance
 				if setErr != nil {
@@ -344,7 +344,6 @@ func (this *KVListFileStore) CleanItemsWithWildcardPrefix(prefix string) error {
 				}
 
 				item.Value.ExpiresAt = 0
-				item.Value.StaleAt = 0
 
 				setErr := tx.Set(item.Key, item.Value) // TODO improve performance
 				if setErr != nil {
@@ -415,7 +414,6 @@ func (this *KVListFileStore) CleanItemsWithWildcardKey(key string) error {
 					}
 
 					item.Value.ExpiresAt = 0
-					item.Value.StaleAt = 0
 
 					setErr := tx.Set(item.Key, item.Value) // TODO improve performance
 					if setErr != nil {

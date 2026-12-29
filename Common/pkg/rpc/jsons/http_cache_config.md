@@ -10,7 +10,6 @@
   "disablePolicyRefs": "是否停用策略中定义的条件",
   "purgeIsOn": "是否允许使用Purge方法清理",
   "purgeKey": "Purge时使用的X-Edge-Purge-Key",
-  "stale": "陈旧缓存使用策略",
   "key": "主域名配置",
   "cacheRefs": ["缓存条件1", "缓存条件2", ...]
 }
@@ -31,7 +30,6 @@
   "disablePolicyRefs": false,
   "purgeIsOn": false,
   "purgeKey": "",
-  "stale": null,
   "cacheRefs": []
 }
 ~~~
@@ -47,7 +45,6 @@
   "disablePolicyRefs": false,
   "purgeIsOn": false,
   "purgeKey": "",
-  "stale": null,
   "cacheRefs": [
     {
 	  "id": 0,

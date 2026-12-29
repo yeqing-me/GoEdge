@@ -58,9 +58,6 @@ Vue.component("http-cache-config-box", {
 		isOn: function () {
 			return ((!this.vIsLocation && !this.vIsGroup) || this.cacheConfig.isPrior) && this.cacheConfig.isOn
 		},
-		isPlus: function () {
-			return Tea.Vue.teaIsPlus
-		},
 		generatePurgeKey: function () {
 			let r = Math.random().toString() + Math.random().toString()
 			let s = r.replace(/0\./g, "")
@@ -73,9 +70,6 @@ Vue.component("http-cache-config-box", {
 		},
 		showMoreOptions: function () {
 			this.moreOptionsVisible = !this.moreOptionsVisible
-		},
-		changeStale: function (stale) {
-			this.cacheConfig.stale = stale
 		},
 
 		showSearchBox: function () {
@@ -208,11 +202,6 @@ Vue.component("http-cache-config-box", {
 			</tr>
 		</tbody>
 	</table>
-	
-	<div v-if="isOn() && moreOptionsVisible && isPlus()">
-		<h4>过时缓存策略</h4>
-		<http-cache-stale-config :v-cache-stale-config="cacheConfig.stale" @change="changeStale"></http-cache-stale-config>
-	</div>
 	
 	<div v-show="isOn()">
 		<submit-btn></submit-btn>

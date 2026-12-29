@@ -10,7 +10,7 @@ type StorageInterface interface {
 	Init() error
 
 	// OpenReader 读取缓存
-	OpenReader(key string, useStale bool, isPartial bool) (reader Reader, err error)
+	OpenReader(key string, isPartial bool) (reader Reader, err error)
 
 	// OpenWriter 打开缓存写入器等待写入
 	// size 和 maxSize 可能为-1

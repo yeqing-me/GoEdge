@@ -76,10 +76,9 @@ type HTTPRequest struct {
 	rewriteIsExternalURL bool                              // 重写目标是否为外部URL
 	remoteAddr           string                            // 计算后的RemoteAddr
 
-	cacheRef         *serverconfigs.HTTPCacheRef // 缓存设置
-	cacheKey         string                      // 缓存使用的Key
-	isCached         bool                        // 是否已经被缓存
-	cacheCanTryStale bool                        // 是否可以尝试使用Stale缓存
+	cacheRef *serverconfigs.HTTPCacheRef // 缓存设置
+	cacheKey string                      // 缓存使用的Key
+	isCached bool                        // 是否已经被缓存
 
 	isAttack        bool   // 是否是攻击请求
 	requestBodyData []byte // 读取的Body内容
@@ -158,7 +157,7 @@ func (this *HTTPRequest) Do() {
 	// Web配置
 	err := this.configureWeb(this.ReqServer.Web, true, 0)
 	if err != nil {
-		this.write50x(err, http.StatusInternalServerError, "Failed to configure the server", "配置服务失败", false)
+		this.write50x(err, http.StatusInternalServerError, "Failed to configure the server", "配置服务失败")
 		this.doEnd()
 		return
 	}
@@ -274,7 +273,7 @@ func (this *HTTPRequest) doBegin() {
 			var err error
 			this.requestBodyData, err = io.ReadAll(io.LimitReader(this.RawReq.Body, AccessLogMaxRequestBodySize))
 			if err != nil {
-				this.write50x(err, http.StatusBadGateway, "Failed to read request body for access log", "为访问日志读取请求Body失败", false)
+				this.write50x(err, http.StatusBadGateway, "Failed to read request body for access log", "为访问日志读取请求Body失败")
 				return
 			}
 			this.RawReq.Body = io.NopCloser(io.MultiReader(bytes.NewBuffer(this.requestBodyData), this.RawReq.Body))
@@ -296,7 +295,7 @@ func (this *HTTPRequest) doBegin() {
 
 	// 缓存
 	if this.web.Cache != nil && this.web.Cache.IsOn {
-		if this.doCacheRead(false) {
+		if this.doCacheRead() {
 			return
 		}
 	}

@@ -22,7 +22,7 @@ type testCachedItem struct {
 	HeaderSize int64  `json:"headerSize"`
 	BodySize   int64  `json:"bodySize"`
 	MetaSize   int    `json:"metaSize"`
-	StaleAt    int64  `json:"staleAt"`
+	UpdatedAt  int64  `json:"updatedAt"`
 	CreatedAt  int64  `json:"createdAt"`
 	Host       string `json:"host"`
 	ServerId   int64  `json:"serverId"`
@@ -38,9 +38,9 @@ func (this *testCacheItemEncoder[T]) EncodeField(value T, fieldName string) ([]b
 		var b = make([]byte, 4)
 		binary.BigEndian.PutUint32(b, uint32(any(value).(*testCachedItem).ExpiresAt))
 		return b, nil
-	case "staleAt":
+	case "updatedAt":
 		var b = make([]byte, 4)
-		binary.BigEndian.PutUint32(b, uint32(any(value).(*testCachedItem).StaleAt))
+		binary.BigEndian.PutUint32(b, uint32(any(value).(*testCachedItem).UpdatedAt))
 		return b, nil
 	case "url":
 		return []byte(any(value).(*testCachedItem).URL), nil
@@ -120,7 +120,7 @@ func TestTable_AddField_Many(t *testing.T) {
 	}
 
 	{
-		err := table.AddFields("staleAt")
+		err := table.AddFields("updatedAt")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestTable_AddField_Many(t *testing.T) {
 			Hash:      "a" + strconv.Itoa(i),
 			URL:       "https://example.com/a" + strconv.Itoa(i),
 			ExpiresAt: 1710832067 + int64(i),
-			StaleAt:   fasttime.Now().Unix() + int64(i),
+			UpdatedAt: fasttime.Now().Unix() + int64(i),
 			CreatedAt: fasttime.Now().Unix(),
 		}
 		err := table.Set(item.Hash, item)
@@ -178,7 +178,7 @@ func TestTable_AddField_Delete_Many(t *testing.T) {
 	}
 
 	{
-		err := table.AddFields("staleAt")
+		err := table.AddFields("updatedAt")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -21,13 +21,11 @@ import (
 )
 
 // 读取缓存
-func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
+func (this *HTTPRequest) doCacheRead() (shouldStop bool) {
 	// 需要动态Upgrade的不缓存
 	if len(this.RawReq.Header.Get("Upgrade")) > 0 {
 		return
 	}
-
-	this.cacheCanTryStale = false
 
 	var cachePolicy = this.ReqServer.HTTPCachePolicy
 	if cachePolicy == nil || !cachePolicy.IsOn {
@@ -227,7 +225,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 		if this.web.Compression != nil && this.web.Compression.IsOn {
 			_, encoding, ok := this.web.Compression.MatchAcceptEncoding(this.RawReq.Header.Get("Accept-Encoding"))
 			if ok {
-				reader, err = storage.OpenReader(key+caches.SuffixWebP+caches.SuffixCompression+encoding, useStale, false)
+				reader, err = storage.OpenReader(key+caches.SuffixWebP+caches.SuffixCompression+encoding, false)
 				if err != nil && caches.IsBusyError(err) {
 					this.varMapping["cache.status"] = "BUSY"
 					this.cacheRef = nil
@@ -244,7 +242,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 	if webPIsEnabled && !isPartialRequest &&
 		!isHeadMethod &&
 		reader == nil {
-		reader, err = storage.OpenReader(key+caches.SuffixWebP, useStale, false)
+		reader, err = storage.OpenReader(key+caches.SuffixWebP, false)
 		if err != nil && caches.IsBusyError(err) {
 			this.varMapping["cache.status"] = "BUSY"
 			this.cacheRef = nil
@@ -261,7 +259,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 		if this.web.Compression != nil && this.web.Compression.IsOn {
 			_, encoding, ok := this.web.Compression.MatchAcceptEncoding(this.RawReq.Header.Get("Accept-Encoding"))
 			if ok {
-				reader, err = storage.OpenReader(key+caches.SuffixCompression+encoding, useStale, false)
+				reader, err = storage.OpenReader(key+caches.SuffixCompression+encoding, false)
 				if err != nil && caches.IsBusyError(err) {
 					this.varMapping["cache.status"] = "BUSY"
 					this.cacheRef = nil
@@ -279,7 +277,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 	var partialRanges []rangeutils.Range
 	var firstRangeEnd int64
 	if reader == nil {
-		reader, err = storage.OpenReader(key, useStale, false)
+		reader, err = storage.OpenReader(key, false)
 		if err != nil && caches.IsBusyError(err) {
 			this.varMapping["cache.status"] = "BUSY"
 			this.cacheRef = nil
@@ -293,7 +291,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 			}
 
 			if len(rangeHeader) > 0 {
-				pReader, ranges, rangeEnd, goNext := this.tryPartialReader(storage, key, useStale, rangeHeader, this.cacheRef.ForcePartialContent)
+				pReader, ranges, rangeEnd, goNext := this.tryPartialReader(storage, key, rangeHeader, this.cacheRef.ForcePartialContent)
 				if !goNext {
 					this.cacheRef = nil
 					return
@@ -318,10 +316,6 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 
 				// cache相关变量
 				this.varMapping["cache.status"] = "MISS"
-
-				if !useStale && this.web.Cache.Stale != nil && this.web.Cache.Stale.IsOn {
-					this.cacheCanTryStale = true
-				}
 				return
 			}
 
@@ -338,13 +332,8 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 		}
 	}()
 
-	if useStale {
-		this.varMapping["cache.status"] = "STALE"
-		this.logAttrs["cache.status"] = "STALE"
-	} else {
-		this.varMapping["cache.status"] = "HIT"
-		this.logAttrs["cache.status"] = "HIT"
-	}
+	this.varMapping["cache.status"] = "HIT"
+	this.logAttrs["cache.status"] = "HIT"
 
 	// 准备Buffer
 	var fileSize = reader.BodySize()
@@ -393,11 +382,7 @@ func (this *HTTPRequest) doCacheRead(useStale bool) (shouldStop bool) {
 	this.varMapping["cache.age"] = age
 
 	if addStatusHeader {
-		if useStale {
-			this.writer.Header().Set("X-Cache", "STALE, "+refType+", "+reader.TypeName())
-		} else {
-			this.writer.Header().Set("X-Cache", "HIT, "+refType+", "+reader.TypeName())
-		}
+		this.writer.Header().Set("X-Cache", "HIT, "+refType+", "+reader.TypeName())
 	} else {
 		this.writer.Header().Del("X-Cache")
 	}
@@ -655,7 +640,7 @@ func (this *HTTPRequest) addExpiresHeader(expiresAt int64) {
 }
 
 // 尝试读取区间缓存
-func (this *HTTPRequest) tryPartialReader(storage caches.StorageInterface, key string, useStale bool, rangeHeader string, forcePartialContent bool) (resultReader caches.Reader, ranges []rangeutils.Range, firstRangeEnd int64, goNext bool) {
+func (this *HTTPRequest) tryPartialReader(storage caches.StorageInterface, key string, rangeHeader string, forcePartialContent bool) (resultReader caches.Reader, ranges []rangeutils.Range, firstRangeEnd int64, goNext bool) {
 	goNext = true
 
 	// 尝试读取Partial cache
@@ -668,7 +653,7 @@ func (this *HTTPRequest) tryPartialReader(storage caches.StorageInterface, key s
 		return
 	}
 
-	pReader, pErr := storage.OpenReader(key+caches.SuffixPartial, useStale, true)
+	pReader, pErr := storage.OpenReader(key+caches.SuffixPartial, true)
 	if pErr != nil {
 		if caches.IsBusyError(pErr) {
 			this.varMapping["cache.status"] = "BUSY"

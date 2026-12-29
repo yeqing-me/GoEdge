@@ -80,7 +80,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 	if origin == nil {
 		err := errors.New(this.URL() + ": no available origin sites for reverse proxy")
 		remotelogs.ServerError(this.ReqServer.Id, "HTTP_REQUEST_REVERSE_PROXY", err.Error(), "", nil)
-		this.write50x(err, http.StatusBadGateway, "No origin site yet", "尚未配置源站", true)
+		this.write50x(err, http.StatusBadGateway, "No origin site yet", "尚未配置源站")
 		return
 	}
 	originId = origin.Id
@@ -109,7 +109,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 	if isHTTPOrigin && origin.Addr == nil {
 		err := errors.New(this.URL() + ": Origin '" + strconv.FormatInt(origin.Id, 10) + "' does not has a address")
 		remotelogs.ErrorServer("HTTP_REQUEST_REVERSE_PROXY", err.Error())
-		this.write50x(err, http.StatusBadGateway, "Origin site did not has a valid address", "源站尚未配置地址", true)
+		this.write50x(err, http.StatusBadGateway, "Origin site did not has a valid address", "源站尚未配置地址")
 		return
 	}
 
@@ -166,7 +166,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 			if originHostIndex < 0 {
 				var originErr = errors.New(this.URL() + ": Invalid origin address '" + originAddr + "', lacking port")
 				remotelogs.ErrorServer("HTTP_REQUEST_REVERSE_PROXY", originErr.Error())
-				this.write50x(originErr, http.StatusBadGateway, "No port in origin site address", "源站地址中没有配置端口", true)
+				this.write50x(originErr, http.StatusBadGateway, "No port in origin site address", "源站地址中没有配置端口")
 				return
 			}
 			originAddr = originAddr[:originHostIndex+1] + types.String(this.requestServerPort())
@@ -251,7 +251,7 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 		client, err := SharedHTTPClientPool.Client(this, origin, originAddr, this.reverseProxy.ProxyProtocol, this.reverseProxy.FollowRedirects)
 		if err != nil {
 			remotelogs.ErrorServer("HTTP_REQUEST_REVERSE_PROXY", this.URL()+": Create client failed: "+err.Error())
-			this.write50x(err, http.StatusBadGateway, "Failed to create origin site client", "构造源站客户端失败", true)
+			this.write50x(err, http.StatusBadGateway, "Failed to create origin site client", "构造源站客户端失败")
 			return
 		}
 
@@ -327,9 +327,9 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 			}
 
 			if len(requestErrCode) > 0 {
-				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site (error code: "+requestErrCode+")", "源站读取失败（错误代号："+requestErrCode+"）", true)
+				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site (error code: "+requestErrCode+")", "源站读取失败（错误代号："+requestErrCode+"）")
 			} else {
-				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败", true)
+				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败")
 			}
 			remotelogs.WarnServer("HTTP_REQUEST_REVERSE_PROXY", this.RawReq.URL.String()+": Request origin server failed: "+requestErr.Error())
 		} else if !errors.Is(httpErr, context.Canceled) {
@@ -352,11 +352,11 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 			}
 
 			if httpErr.Timeout() {
-				this.write50x(requestErr, http.StatusGatewayTimeout, "Read origin site timeout", "源站读取超时", true)
+				this.write50x(requestErr, http.StatusGatewayTimeout, "Read origin site timeout", "源站读取超时")
 			} else if httpErr.Temporary() {
-				this.write50x(requestErr, http.StatusServiceUnavailable, "Origin site unavailable now", "源站当前不可用", true)
+				this.write50x(requestErr, http.StatusServiceUnavailable, "Origin site unavailable now", "源站当前不可用")
 			} else {
-				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败", true)
+				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败")
 			}
 			if httpErr.Err != io.EOF && !errors.Is(httpErr.Err, http.ErrBodyReadAfterClose) {
 				remotelogs.WarnServer("HTTP_REQUEST_REVERSE_PROXY", this.URL()+": Request origin server failed: "+requestErr.Error())
@@ -377,14 +377,14 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 			}
 
 			if !isClientError {
-				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败", true)
+				this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败")
 			}
 		}
 		return
 	}
 
 	if resp == nil {
-		this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败", true)
+		this.write50x(requestErr, http.StatusBadGateway, "Failed to read origin site", "源站读取失败")
 		return
 	}
 
@@ -410,19 +410,6 @@ func (this *HTTPRequest) doOriginRequest(failedOriginIds []int64, isFirstTry boo
 
 		shouldRetry = true
 		return
-	}
-
-	// 尝试从缓存中恢复
-	if resp.StatusCode >= 500 && // support 50X only
-		resp.StatusCode < 510 &&
-		this.cacheCanTryStale &&
-		this.web.Cache.Stale != nil &&
-		this.web.Cache.Stale.IsOn &&
-		(len(this.web.Cache.Stale.Status) == 0 || lists.ContainsInt(this.web.Cache.Stale.Status, resp.StatusCode)) {
-		var ok = this.doCacheRead(true)
-		if ok {
-			return
-		}
 	}
 
 	// 记录相关数据

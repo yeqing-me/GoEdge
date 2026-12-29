@@ -61,7 +61,6 @@ const (
 	HotItemLifeSeconds       int64  = 3600  // 热点数据生命周期
 	FileTmpSuffix                   = ".tmp"
 	DefaultMinDiskFreeSpace  uint64 = 5 << 30 // 当前磁盘最小剩余空间
-	DefaultStaleCacheSeconds        = 1200    // 过时缓存留存时间
 	HashKeyLength                   = 32
 )
 
@@ -354,16 +353,11 @@ func (this *FileStorage) Init() error {
 	return nil
 }
 
-func (this *FileStorage) OpenReader(key string, useStale bool, isPartial bool) (Reader, error) {
-	return this.openReader(key, true, useStale, isPartial)
+func (this *FileStorage) OpenReader(key string, isPartial bool) (Reader, error) {
+	return this.openReader(key, true, isPartial)
 }
 
-func (this *FileStorage) openReader(key string, allowMemory bool, useStale bool, isPartial bool) (Reader, error) {
-	// 使用陈旧缓存的时候，我们认为是短暂的，只需要从文件里检查即可
-	if useStale {
-		allowMemory = false
-	}
-
+func (this *FileStorage) openReader(key string, allowMemory bool, isPartial bool) (Reader, error) {
 	// 区间缓存只存在文件中
 	if isPartial {
 		allowMemory = false
@@ -372,7 +366,7 @@ func (this *FileStorage) openReader(key string, allowMemory bool, useStale bool,
 	// 先尝试内存缓存
 	var memoryStorage = this.memoryStorage
 	if allowMemory && memoryStorage != nil {
-		reader, err := memoryStorage.OpenReader(key, useStale, isPartial)
+		reader, err := memoryStorage.OpenReader(key, isPartial)
 		if err == nil {
 			return reader, err
 		}
@@ -381,17 +375,14 @@ func (this *FileStorage) openReader(key string, allowMemory bool, useStale bool,
 	hash, path, _ := this.keyPath(key)
 
 	// 检查文件记录是否已过期
-	var existInList bool
-	if !useStale {
-		exists, _, err := this.list.Exist(hash)
-		if err != nil {
-			return nil, err
-		}
-		if !exists {
-			return nil, ErrNotFound
-		}
-		existInList = true
+	exists, _, err := this.list.Exist(hash)
+	if err != nil {
+		return nil, err
 	}
+	if !exists {
+		return nil, ErrNotFound
+	}
+	var existInList = true
 
 	var isOk = false
 	var openFile *OpenFile
@@ -401,7 +392,6 @@ func (this *FileStorage) openReader(key string, allowMemory bool, useStale bool,
 	}
 	var fp *os.File
 
-	var err error
 	if openFile == nil {
 		if existInList {
 			fsutils.ReaderLimiter.Ack()
@@ -1275,7 +1265,7 @@ func (this *FileStorage) hotLoop() {
 
 		defer bytepool.Pool16k.Put(buf)
 		for _, item := range result[:size] {
-			reader, err := this.openReader(item.Key, false, false, false)
+			reader, err := this.openReader(item.Key, false, false)
 			if err != nil {
 				continue
 			}

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
-	"github.com/iwind/TeaGo/lists"
 	"github.com/iwind/TeaGo/types"
 )
 
@@ -66,21 +65,9 @@ func (this *HTTPRequest) writeCode(statusCode int, enMessage string, zhMessage s
 	_, _ = this.writer.Write([]byte(pageContent))
 }
 
-func (this *HTTPRequest) write50x(err error, statusCode int, enMessage string, zhMessage string, canTryStale bool) {
+func (this *HTTPRequest) write50x(err error, statusCode int, enMessage string, zhMessage string) {
 	if err != nil {
 		this.addError(err)
-	}
-
-	// 尝试从缓存中恢复
-	if canTryStale &&
-		this.cacheCanTryStale &&
-		this.web.Cache.Stale != nil &&
-		this.web.Cache.Stale.IsOn &&
-		(len(this.web.Cache.Stale.Status) == 0 || lists.ContainsInt(this.web.Cache.Stale.Status, statusCode)) {
-		var ok = this.doCacheRead(true)
-		if ok {
-			return
-		}
 	}
 
 	// 显示自定义页面

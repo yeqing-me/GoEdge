@@ -515,7 +515,7 @@ func (this *SQLiteFileList) UpgradeV3(oldDir string, brokenOnError bool) error {
 				offset += count
 			}()
 
-			rows, err := db.Query(`SELECT "hash", "key", "headerSize", "bodySize", "metaSize", "expiredAt", "staleAt", "createdAt", "host", "serverId" FROM "cacheItems_v3" ORDER BY "id" ASC LIMIT ?, ?`, offset, count)
+			rows, err := db.Query(`SELECT "hash", "key", "headerSize", "bodySize", "metaSize", "expiredAt", "createdAt", "host", "serverId" FROM "cacheItems_v3" ORDER BY "id" ASC LIMIT ?, ?`, offset, count)
 			if err != nil {
 				return err
 			}
@@ -529,7 +529,6 @@ func (this *SQLiteFileList) UpgradeV3(oldDir string, brokenOnError bool) error {
 			var bodySize int64
 			var metaSize int64
 			var expiredAt int64
-			var staleAt int64
 			var createdAt int64
 			var host string
 			var serverId int64
@@ -539,7 +538,7 @@ func (this *SQLiteFileList) UpgradeV3(oldDir string, brokenOnError bool) error {
 			for rows.Next() {
 				isFinished = false
 
-				err = rows.Scan(&hash, &key, &headerSize, &bodySize, &metaSize, &expiredAt, &staleAt, &createdAt, &host, &serverId)
+				err = rows.Scan(&hash, &key, &headerSize, &bodySize, &metaSize, &expiredAt, &createdAt, &host, &serverId)
 				if err != nil {
 					if brokenOnError {
 						return err
@@ -551,7 +550,6 @@ func (this *SQLiteFileList) UpgradeV3(oldDir string, brokenOnError bool) error {
 					Type:       ItemTypeFile,
 					Key:        key,
 					ExpiresAt:  expiredAt,
-					StaleAt:    staleAt,
 					HeaderSize: headerSize,
 					BodySize:   bodySize,
 					MetaSize:   metaSize,

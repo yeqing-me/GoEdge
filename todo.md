@@ -43,14 +43,13 @@
 
 ### 缓存与网站功能
 
-- 过时缓存 `Stale`: Node 与 Admin 组件实现完整, 仅被 `http-cache-config-box.js` 的 `isPlus()` 隐藏.
 - Sendfile: `HTTPCacheStorageFile` 配置与 Node 缓存路径存在, `HTTPWriter.canSendfile` 已移除, 需要重新实现从缓存 Reader 取文件句柄并走 sendfile.
 - MMAP 缓存读取: `EnableMMAP` 配置存在, `tryMMAPReader` 与 `MMAPFileReader.CopyBodyTo` 已移除, 可基于文件 mmap 重新实现.
 - 页面优化: `HTTPPageOptimizationConfig` 配置保留, `MinifyResponse` 已移除, 需要引入 HTML/CSS/JS minify 实现和 Admin 页面.
 - 边缘脚本: 请求脚本配置结构与 `HTTPWeb.RequestScripts` 字段保留, JS 运行时不在仓库中, 需要引入脚本引擎并实现脚本库, 用户脚本审核与执行事件.
 - 网站配置复制: `CopyServerConfig` RPC 与 DAO 复制函数已移除, 可重新实现向其他网站/分组/集群/用户复制配置.
 - 访问日志策略: 模型, DAO 与 RPC 定义已删除, 如需要可基于 `Common/pkg/serverconfigs/access_log_storage_*` 重新实现日志策略与多存储分发.
-- 缓存策略 UI: `servers/components/cache` 中的 Sendfile 与过时缓存配置 UI 仍可复用.
+- 缓存策略 UI: `servers/components/cache` 中的 Sendfile 配置 UI 仍可复用.
 - 节点日志标签: `nodelogutils/utils.go` 仍只有监听, WAF, 访问日志三个标签, 可按需补脚本等标签.
 
 ### 用户端与商业模块残留 (耦合代码, 待清理或重做)
@@ -66,7 +65,6 @@
 
 ### 第一梯队: 只差开关或少量改动
 
-- 过时缓存: 去掉 `http-cache-config-box.js` 中 `isPlus()` 条件.
 - 域名审核: 去掉 `global-server-config/index.html` 中域名审核区块的 `teaIsPlus` 条件.
 - 用户审核与功能权限: 放开 `users/index.html` 待审核标签与手机筛选, 放开 `users/@user_menu.html` 的功能菜单, 放开 `users/createPopup.html` 与 `users/createPopup.go` 的功能分配.
 - 节点级别与 Ln 地址: 去掉 `node_dao.go` 中 `level`/`lnAddrs` 保存的 `IsPlus` 判断, 放开 `CanUpdateLevel`, 放开 Admin 节点更新页的级别字段.

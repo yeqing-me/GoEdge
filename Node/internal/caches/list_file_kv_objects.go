@@ -27,13 +27,13 @@ func (this *ItemKVEncoder[T]) EncodeField(value T, fieldName string) ([]byte, er
 		var createdAt = any(value).(*Item).CreatedAt
 		binary.BigEndian.PutUint32(b, uint32(createdAt))
 		return b, nil
-	case "staleAt":
+	case "expiresAt":
 		var b = make([]byte, 4)
-		var staleAt = any(value).(*Item).StaleAt
-		if staleAt < 0 {
-			staleAt = 0
+		var expiresAt = any(value).(*Item).ExpiresAt
+		if expiresAt < 0 {
+			expiresAt = 0
 		}
-		binary.BigEndian.PutUint32(b, uint32(staleAt))
+		binary.BigEndian.PutUint32(b, uint32(expiresAt))
 		return b, nil
 	case "serverId":
 		var b = make([]byte, 4)
