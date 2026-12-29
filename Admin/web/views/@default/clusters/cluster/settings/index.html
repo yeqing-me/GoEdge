@@ -81,7 +81,7 @@
                                 <checkbox name="clockAutoSync" v-model="cluster.clock.autoSync"></checkbox>
                             </div>
                         </div>
-                        <p class="comment">选中后表示尝试自动同步节点时钟。</p>
+                        <p class="comment">选中后，表示在Linux系统中自动安装<code-label>chrony</code-label>并配置定期自动同步，时区使用当前集群的时区。</p>
                     </td>
                 </tr>
                 <tr v-show="cluster.clock.autoSync">
@@ -89,13 +89,6 @@
                     <td>
                         <input type="text" name="clockServer" v-model="cluster.clock.server" maxlength="100"/>
                         <p class="comment">可选项。默认使用<code-label>pool.ntp.org</code-label>。</p>
-                    </td>
-                </tr>
-                <tr v-show="cluster.clock.autoSync">
-                    <td class="color-border">检查Chrony</td>
-                    <td>
-                        <checkbox name="clockCheckChrony" v-model="cluster.clock.checkChrony"></checkbox>
-                        <p class="comment">选中后，表示如果chrony（另一款时间同步软件）正在运行，则不重复执行时间同步。</p>
                     </td>
                 </tr>
                 <tr>
