@@ -590,9 +590,12 @@ func (this *DNSDomainService) findClusterDNSChanges(cluster *models.NodeCluster,
 	}
 
 	// 服务域名
-	servers, err := models.SharedServerDAO.FindAllServersDNSWithClusterId(tx, clusterId)
-	if err != nil {
-		return nil, nil, nil, 0, 0, false, false, err
+	var servers = []*models.Server{}
+	if dnsConfig.GenerateServerCNAME {
+		servers, err = models.SharedServerDAO.FindAllServersDNSWithClusterId(tx, clusterId)
+		if err != nil {
+			return nil, nil, nil, 0, 0, false, false, err
+		}
 	}
 	countAllServers = int64(len(servers))
 	var serverRecords = []*dnstypes.Record{}             // 之所以用数组再存一遍，是因为dnsName可能会重复

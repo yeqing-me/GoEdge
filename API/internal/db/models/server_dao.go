@@ -1148,7 +1148,7 @@ func (this *ServerDAO) ComposeServerConfig(tx *dbs.Tx, server *Server, ignoreCer
 	// CNAME
 	if !forList {
 		config.SupportCNAME = server.SupportCNAME == 1
-		if server.ClusterId > 0 && len(server.DnsName) > 0 {
+		if server.ClusterId > 0 {
 			clusterDNS, err := SharedNodeClusterDAO.FindClusterDNSInfo(tx, int64(server.ClusterId), cacheMap)
 			if err != nil {
 				return nil, err
@@ -1164,11 +1164,17 @@ func (this *ServerDAO) ComposeServerConfig(tx *dbs.Tx, server *Server, ignoreCer
 					return nil, err
 				}
 				if domain != nil {
-					var cname = server.DnsName + "." + domain.Name
-					config.CNameDomain = cname
-					if clusterDNSConfig.CNAMEAsDomain {
-						config.CNameAsDomain = true
-						config.AliasServerNames = append(config.AliasServerNames, cname)
+					if clusterDNSConfig.GenerateServerCNAME {
+						if len(server.DnsName) > 0 {
+							var cname = server.DnsName + "." + domain.Name
+							config.CNameDomain = cname
+							if clusterDNSConfig.CNAMEAsDomain {
+								config.CNameAsDomain = true
+								config.AliasServerNames = append(config.AliasServerNames, cname)
+							}
+						}
+					} else if len(clusterDNS.DnsName) > 0 {
+						config.CNameDomain = clusterDNS.DnsName + "." + domain.Name
 					}
 				}
 			}
@@ -3089,6 +3095,10 @@ func (this *ServerDAO) NotifyDNSUpdate(tx *dbs.Tx, serverId int64) error {
 	if len(dnsInfo.DnsName) == 0 || dnsInfo.DnsDomainId <= 0 {
 		return nil
 	}
+	dnsConfig, err := dnsInfo.DecodeDNSConfig()
+	if err == nil && !dnsConfig.GenerateServerCNAME {
+		return nil
+	}
 	return dns.SharedDNSTaskDAO.CreateServerTask(tx, clusterId, serverId, dns.DNSTaskTypeServerChange)
 }
 
@@ -3106,6 +3116,10 @@ func (this *ServerDAO) NotifyClusterDNSUpdate(tx *dbs.Tx, clusterId int64, serve
 		return nil
 	}
 	if len(dnsInfo.DnsName) == 0 || dnsInfo.DnsDomainId <= 0 {
+		return nil
+	}
+	dnsConfig, err := dnsInfo.DecodeDNSConfig()
+	if err == nil && !dnsConfig.GenerateServerCNAME {
 		return nil
 	}
 	return dns.SharedDNSTaskDAO.CreateServerTask(tx, clusterId, serverId, dns.DNSTaskTypeServerChange)

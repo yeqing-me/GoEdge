@@ -243,12 +243,13 @@ func (this *SQLExecutor) checkCluster(db *dbs.DB) error {
 	var secret = rands.String(32)
 
 	var clusterDNSConfig = &dnsconfigs.ClusterDNSConfig{
-		NodesAutoSync:    true,
-		ServersAutoSync:  true,
-		CNAMERecords:     []string{},
-		CNAMEAsDomain:    true,
-		TTL:              0,
-		IncludingLnNodes: true,
+		NodesAutoSync:       true,
+		ServersAutoSync:     true,
+		CNAMERecords:        []string{},
+		GenerateServerCNAME: true,
+		CNAMEAsDomain:       true,
+		TTL:                 0,
+		IncludingLnNodes:    true,
 	}
 	clusterDNSConfigJSON, err := json.Marshal(clusterDNSConfig)
 	if err != nil {

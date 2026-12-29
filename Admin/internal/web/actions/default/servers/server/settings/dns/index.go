@@ -32,6 +32,21 @@ func (this *IndexAction) RunGet(params struct {
 	}
 	this.Data["supportCNAME"] = dnsInfoResp.SupportCNAME
 
+	var generateServerCNAME = true
+	var serverMap = this.Data.GetMap("server")
+	if serverMap != nil {
+		var clusterId = serverMap.GetInt64("clusterId")
+		if clusterId > 0 {
+			clusterDNSResp, err := this.RPC().NodeClusterRPC().FindEnabledNodeClusterDNS(this.AdminContext(), &pb.FindEnabledNodeClusterDNSRequest{NodeClusterId: clusterId})
+			if err != nil {
+				this.ErrorPage(err)
+				return
+			}
+			generateServerCNAME = clusterDNSResp.GenerateServerCNAME
+		}
+	}
+	this.Data["generateServerCNAME"] = generateServerCNAME
+
 	this.Show()
 }
 

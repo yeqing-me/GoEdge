@@ -156,8 +156,9 @@ func upgradeV0_5_6(db *dbs.DB) error {
 			if len(dnsString) > 0 && dnsString != "null" {
 				var dnsData = []byte(dnsString)
 				var dnsConfig = &dnsconfigs.ClusterDNSConfig{
-					CNAMEAsDomain:    true,
-					IncludingLnNodes: true,
+					GenerateServerCNAME: true,
+					CNAMEAsDomain:       true,
+					IncludingLnNodes:    true,
 				}
 				err = json.Unmarshal(dnsData, dnsConfig)
 				if err == nil && !dnsConfig.NodesAutoSync && !dnsConfig.ServersAutoSync {

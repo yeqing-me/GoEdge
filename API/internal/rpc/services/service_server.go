@@ -2133,6 +2133,20 @@ func (this *ServerService) FindAllEnabledServersDNSWithNodeClusterId(ctx context
 
 	var tx = this.NullTx()
 
+	clusterDNS, err := models.SharedNodeClusterDAO.FindClusterDNSInfo(tx, req.NodeClusterId, nil)
+	if err != nil {
+		return nil, err
+	}
+	if clusterDNS != nil {
+		dnsConfig, err := clusterDNS.DecodeDNSConfig()
+		if err != nil {
+			return nil, err
+		}
+		if !dnsConfig.GenerateServerCNAME {
+			return &pb.FindAllEnabledServersDNSWithNodeClusterIdResponse{Servers: []*pb.ServerDNSInfo{}}, nil
+		}
+	}
+
 	servers, err := models.SharedServerDAO.FindAllServersDNSWithClusterId(tx, req.NodeClusterId)
 	if err != nil {
 		return nil, err
@@ -2190,6 +2204,14 @@ func (this *ServerService) FindEnabledServerDNS(ctx context.Context, req *pb.Fin
 			return nil, err
 		}
 		if clusterDNS != nil {
+			clusterDNSConfig, err := clusterDNS.DecodeDNSConfig()
+			if err != nil {
+				return nil, err
+			}
+			if !clusterDNSConfig.GenerateServerCNAME {
+				dnsName = clusterDNS.DnsName
+			}
+
 			domainId := int64(clusterDNS.DnsDomainId)
 			if domainId > 0 {
 				domain, err := dns.SharedDNSDomainDAO.FindEnabledDNSDomain(tx, domainId, nil)

@@ -52,6 +52,13 @@
 			</tr>
 			<tbody v-show="moreOptionsVisible">
                 <tr>
+                    <td>为每个网站生成CNAME</td>
+                    <td>
+                        <checkbox name="generateServerCNAME" v-model="generateServerCNAME"></checkbox>
+                        <p class="comment">选中后，表示自动为每个网站生成一个不同的CNAME(比如015ea810.<span v-if="domain != null && domain.name != null && domain.name.length > 0">{{domain.name}}</span><span v-else>example.com</span>);如果不选中，表示每个网站都使用当前集群的DNS子域名作为固定的CNAME(即<span v-if="dnsName.length > 0 && domain != null && domain.name != null && domain.name.length > 0">{{dnsName}}.{{domain.name}}</span><span v-else-if="dnsName.length > 0">{{dnsName}}.主域名</span><span v-else>当前集群的DNS子域名</span>)。</p>
+                    </td>
+                </tr>
+                <tr v-show="generateServerCNAME">
                     <td>允许通过CNAME访问网站</td>
                     <td>
                         <checkbox name="cnameAsDomain" v-model="cnameAsDomain"></checkbox>

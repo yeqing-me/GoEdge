@@ -53,6 +53,7 @@ func (this *UpdateClusterPopupAction) RunGet(params struct {
 	}
 
 	this.Data["ttl"] = dnsInfoResp.Ttl
+	this.Data["generateServerCNAME"] = dnsInfoResp.GenerateServerCNAME
 	this.Data["cnameAsDomain"] = dnsInfoResp.CnameAsDomain
 	this.Data["includingLnNodes"] = dnsInfoResp.IncludingLnNodes
 
@@ -81,9 +82,10 @@ func (this *UpdateClusterPopupAction) RunPost(params struct {
 	NodesAutoSync    bool
 	ServersAutoSync  bool
 	CnameRecords     []string
-	Ttl              int32
-	CnameAsDomain    bool
-	IncludingLnNodes bool
+	Ttl                 int32
+	GenerateServerCNAME bool
+	CnameAsDomain       bool
+	IncludingLnNodes    bool
 
 	Must *actions.Must
 	CSRF *actionutils.CSRF
@@ -118,9 +120,10 @@ func (this *UpdateClusterPopupAction) RunPost(params struct {
 		NodesAutoSync:    params.NodesAutoSync,
 		ServersAutoSync:  params.ServersAutoSync,
 		CnameRecords:     params.CnameRecords,
-		Ttl:              params.Ttl,
-		CnameAsDomain:    params.CnameAsDomain,
-		IncludingLnNodes: params.IncludingLnNodes,
+		Ttl:                 params.Ttl,
+		GenerateServerCNAME: params.GenerateServerCNAME,
+		CnameAsDomain:       params.CnameAsDomain,
+		IncludingLnNodes:    params.IncludingLnNodes,
 	})
 	if err != nil {
 		this.ErrorPage(err)

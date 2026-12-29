@@ -149,12 +149,13 @@ func (this *NodeClusterDAO) CreateCluster(tx *dbs.Tx, adminId int64, name string
 	op.DnsDomainId = dnsDomainId
 	op.DnsName = dnsName
 	var dnsConfig = &dnsconfigs.ClusterDNSConfig{
-		NodesAutoSync:    true,
-		ServersAutoSync:  true,
-		CNAMERecords:     []string{},
-		CNAMEAsDomain:    true,
-		TTL:              dnsTTL,
-		IncludingLnNodes: true,
+		NodesAutoSync:       true,
+		ServersAutoSync:     true,
+		CNAMERecords:        []string{},
+		GenerateServerCNAME: true,
+		CNAMEAsDomain:       true,
+		TTL:                 dnsTTL,
+		IncludingLnNodes:    true,
 	}
 	dnsJSON, err := json.Marshal(dnsConfig)
 	if err != nil {
@@ -568,7 +569,7 @@ func (this *NodeClusterDAO) ExistClusterDNSName(tx *dbs.Tx, dnsName string, excl
 }
 
 // UpdateClusterDNS 修改集群DNS相关信息
-func (this *NodeClusterDAO) UpdateClusterDNS(tx *dbs.Tx, clusterId int64, dnsName string, dnsDomainId int64, nodesAutoSync bool, serversAutoSync bool, cnameRecords []string, ttl int32, cnameAsDomain bool, includingLnNodes bool) error {
+func (this *NodeClusterDAO) UpdateClusterDNS(tx *dbs.Tx, clusterId int64, dnsName string, dnsDomainId int64, nodesAutoSync bool, serversAutoSync bool, cnameRecords []string, ttl int32, generateServerCNAME bool, cnameAsDomain bool, includingLnNodes bool) error {
 	if clusterId <= 0 {
 		return errors.New("invalid clusterId")
 	}
@@ -610,12 +611,13 @@ func (this *NodeClusterDAO) UpdateClusterDNS(tx *dbs.Tx, clusterId int64, dnsNam
 	}
 
 	var dnsConfig = &dnsconfigs.ClusterDNSConfig{
-		NodesAutoSync:    nodesAutoSync,
-		ServersAutoSync:  serversAutoSync,
-		CNAMERecords:     cnameRecords,
-		TTL:              ttl,
-		CNAMEAsDomain:    cnameAsDomain,
-		IncludingLnNodes: includingLnNodes,
+		NodesAutoSync:       nodesAutoSync,
+		ServersAutoSync:     serversAutoSync,
+		CNAMERecords:        cnameRecords,
+		TTL:                 ttl,
+		GenerateServerCNAME: generateServerCNAME,
+		CNAMEAsDomain:       cnameAsDomain,
+		IncludingLnNodes:    includingLnNodes,
 	}
 	dnsJSON, err := json.Marshal(dnsConfig)
 	if err != nil {

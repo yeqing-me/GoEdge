@@ -47,12 +47,13 @@ func (this *RecordsAction) RunGet(params struct {
 	var defaultRoute = dnsResp.DefaultRoute
 	var domainName = ""
 	var dnsMap = maps.Map{
-		"dnsName":          dnsResp.Name,
-		"domainId":         0,
-		"domainName":       "",
-		"providerId":       0,
-		"providerName":     "",
-		"providerTypeName": "",
+		"dnsName":             dnsResp.Name,
+		"domainId":            0,
+		"domainName":          "",
+		"providerId":          0,
+		"providerName":        "",
+		"providerTypeName":    "",
+		"generateServerCNAME": dnsResp.GenerateServerCNAME,
 	}
 	if dnsResp.Domain != nil {
 		domainName = dnsResp.Domain.Name
