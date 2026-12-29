@@ -893,6 +893,51 @@ func (this *NodeService) InstallNode(ctx context.Context, req *pb.InstallNodeReq
 	return &pb.InstallNodeResponse{}, nil
 }
 
+// InspectNode 检查节点信息
+func (this *NodeService) InspectNode(ctx context.Context, req *pb.InspectNodeRequest) (*pb.InspectNodeResponse, error) {
+	_, err := this.ValidateAdmin(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	info, err := installers.SharedNodeQueue().InspectNode(req.NodeId)
+	if err != nil {
+		return nil, err
+	}
+
+	var disks = make([]*pb.InspectNodeDisk, 0, len(info.Disks))
+	for _, disk := range info.Disks {
+		disks = append(disks, &pb.InspectNodeDisk{
+			Total:      disk.Total,
+			Available:  disk.Available,
+			MountPoint: disk.MountPoint,
+			Mounted:    disk.Mounted,
+		})
+	}
+
+	return &pb.InspectNodeResponse{
+		CpuModel:             info.CpuModel,
+		CpuCores:             info.CpuCores,
+		MemoryTotal:          info.MemoryTotal,
+		SwapTotal:            info.SwapTotal,
+		Disks:                disks,
+		OsName:               info.OsName,
+		OsVersion:            info.OsVersion,
+		OsCodename:           info.OsCodename,
+		KernelVersion:        info.KernelVersion,
+		IsDebian:             info.IsDebian,
+		LatencyMs:            info.LatencyMs,
+		SupportIPv4:          info.SupportIPv4,
+		SupportIPv6:          info.SupportIPv6,
+		Time:                 info.Time,
+		Timezone:             info.Timezone,
+		TimeOffsetSeconds:    info.TimeOffsetSeconds,
+		TimeSynced:           info.TimeSynced,
+		TimeSyncKnown:        info.TimeSyncKnown,
+		TcpCongestionControl: info.TcpCongestionControl,
+	}, nil
+}
+
 // UpgradeNode 升级节点
 func (this *NodeService) UpgradeNode(ctx context.Context, req *pb.UpgradeNodeRequest) (*pb.UpgradeNodeResponse, error) {
 	// 校验节点

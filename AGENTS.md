@@ -38,6 +38,15 @@
 - 根目录 `install-mysql.sh` 从 `dev.mysql.com` 和 `cdn.mysql.com` 下载最新 MySQL Community Server LTS 版本, 安装到 `/usr/local/mysql`, 写入 `/usr/local/mysql/generated-password.txt` 并注册 `mysqld.service`.
 - 安装向导方法一命令使用 `https://raw.githubusercontent.com/yeqing-me/GoEdge/main/install-mysql.sh`; 方法二本机自动安装同样下载最新 MySQL LTS 版本, 并兼容 `libaio1t64`/`libncurses6` 等新包名及 `libaio.so.1t64` 库名, 临时目录放在目标目录同级避免跨文件系统移动失败.
 
+## 节点创建向导
+
+- `Admin` 创建节点向导按 `1. 填写节点信息`, `2. 安装节点`, `3. 完成` 推进.
+- 第 1 步直接展示并提交 SSH 主机地址, 端口和登录认证, 三项均为必填且 SSH 端口默认填入 22.
+- 进入第 2 步后调用 `POST /clusters/cluster/inspectNode`, 使用第 1 步的连接信息通过 SSH 扫描节点, 扫描期间显示 `检查中...`, 完成后展示节点 CPU, 内存与 Swap, 硬盘, 系统, 网络延迟与 IPv4/IPv6, TCP 拥塞算法, 时间, 下方提供 `远程安装` 和 `手动安装` 按钮.
+- 节点检查通过 `API` 的 `inspectNode` RPC 执行, 延迟从目标节点测到主控 API 节点的 gRPC 地址, 时间偏差标红, 非 Debian 系统提示推荐使用 Debian.
+- 硬盘首项为 `/` 根目录, 后续项标注挂载路径或 `未挂载`.
+- `手动安装` 跳转到 `/clusters/cluster/node/install?clusterId=<clusterId>&nodeId=<nodeId>`.
+
 ## 文档约定
 
 - 被移除的功能、开关和实现不写入 `AGENTS.md`.

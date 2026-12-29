@@ -120,7 +120,14 @@ func (this *CreateNodeAction) RunPost(params struct {
 }) {
 	params.Must.
 		Field("name", params.Name).
-		Require("请输入节点名称")
+		Require("请输入节点名称").
+		Field("sshHost", params.SshHost).
+		Require("请输入SSH主机地址").
+		Field("sshPort", params.SshPort).
+		Gt(0, "请输入SSH主机端口").
+		Lt(65535, "SSH主机端口需要小于65535").
+		Field("grantId", params.GrantId).
+		Gt(0, "请选择SSH登录认证")
 
 	if len(params.IpAddressesJSON) == 0 {
 		this.Fail("请至少添加一个IP地址")

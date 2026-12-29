@@ -1,7 +1,6 @@
 {$layout}
 {$template "/clusters/cluster/menu"}
 {$template "/left_menu"}
-{$template "/code_editor"}
 
 <div class="right-box">
     <div class="ui steps small fluid">
@@ -79,28 +78,23 @@
                     </div>
                 </td>
             </tr>
+			<tbody>
 			<tr>
-				<td colspan="2">
-					<more-options-indicator></more-options-indicator>
-				</td>
-			</tr>
-			<tbody v-show="moreOptionsVisible">
-			<tr>
-				<td>SSH主机地址</td>
+				<td>SSH主机地址 *</td>
 				<td>
 					<input type="text" name="sshHost" maxlength="64"/>
 					<p class="comment">比如192.168.1.100，用于远程安装节点应用程序。</p>
 				</td>
 			</tr>
 			<tr>
-				<td>SSH主机端口</td>
+				<td>SSH主机端口 *</td>
 				<td>
-					<input type="text" name="sshPort" maxlength="5"/>
+					<input type="text" name="sshPort" maxlength="5" value="22"/>
 					<p class="comment">常见的比如22。</p>
 				</td>
 			</tr>
 			<tr>
-				<td>SSH登录认证</td>
+				<td>SSH登录认证 *</td>
 				<td>
 					<grant-selector :v-node-cluster-id="clusterId"></grant-selector>
 				</td>
@@ -111,95 +105,57 @@
 	</form>
 
     <!-- 安装节点 -->
-    <div v-if="step == 'install'">
-        <div class="ui tabular menu">
-            <a href="" class="item" :class="{active: installMethod == 'remote'}" @click.prevent="switchInstallMethod('remote')">远程安装</a>
-            <a href="" class="item" :class="{active: installMethod == 'manual'}" @click.prevent="switchInstallMethod('manual')">手动安装</a>
+    <div v-show="step == 'install'">
+        <div v-if="isScanningInfo" class="ui message blue">检查中...</div>
+        <div v-else>
+            <p class="ui message red" v-if="scanError.length > 0">{{scanError}}</p>
+            <table class="ui table definition selectable" v-if="scanInfo != null">
+                <tr>
+                    <td class="title">CPU</td>
+                    <td>{{scanInfo.cpu}}</td>
+                </tr>
+                <tr>
+                    <td>内存</td>
+                    <td>{{scanInfo.memory}}</td>
+                </tr>
+                <tr>
+                    <td>硬盘</td>
+                    <td>{{scanInfo.disks}}</td>
+                </tr>
+                <tr>
+                    <td>系统</td>
+                    <td>
+                        {{scanInfo.os}}<span v-if="!scanInfo.isDebian" class="red"> 推荐使用Debian系统</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td>网络</td>
+                    <td>{{scanInfo.network}}</td>
+                </tr>
+                <tr>
+                    <td>TCP拥塞算法</td>
+                    <td>{{scanInfo.tcpCongestion}}</td>
+                </tr>
+                <tr>
+                    <td>时间</td>
+                    <td>
+                        {{scanInfo.time}}<span v-if="scanInfo.timeStatus.length > 0" :class="{red: scanInfo.timeStatusRed}"> ({{scanInfo.timeStatus}})</span>
+                    </td>
+                </tr>
+            </table>
         </div>
-
-        <!-- 远程安装 -->
-        <div v-if="installMethod == 'remote'">
-            <form class="ui form">
-                <table class="ui table definition selectable">
-                    <tr>
-                        <td class="title">SSH主机地址 *</td>
-                        <td>
-                            <input type="text" name="sshHost2" maxlength="64" v-model="sshHost" ref="installSSHHostRef" style="width: 16em" @change="changeSSHHost"/>
-                            <div v-if="node.addresses != null && node.addresses.length > 1" style="margin-top: 1em">
-                                <a href="" class="ui label small basic" v-for="addr in node.addresses" title="点击使用" @click.prevent="selectSSHHost(addr)">{{addr}}</a>
-                            </div>
-                            <p class="comment">比如192.168.1.100，用于远程安装节点应用程序。</p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>SSH主机端口 *</td>
-                        <td>
-                            <input type="text" name="sshPort2" maxlength="5" v-model="sshPort" style="width:5em"/>
-                            <p class="comment"><node-login-suggest-ports ref="nodeLoginSuggestPortsRef" @select="selectLoginPort" @auto-select="autoSelectLoginPort"></node-login-suggest-ports></p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>SSH登录认证 *</td>
-                        <td>
-                            <grant-selector :v-grant="node.grant" :v-node-cluster-id="clusterId" @change="changeGrant"></grant-selector>
-                        </td>
-                    </tr>
-                </table>
-
-
-                <div v-if="installStatus != null && (installStatus.isRunning || installStatus.isFinished)"
-                     class="ui segment installing-box">
-                    <div v-if="installStatus.isRunning" class="blue">安装中...</div>
-                    <div v-if="installStatus.isFinished">
-                        <span v-if="installStatus.isOk" class="green">已安装成功</span>
-                        <span v-if="!installStatus.isOk" class="red">安装过程中发生错误：{{installStatus.error}}</span>
-                    </div>
-                </div>
-
-                <button class="ui primary button" type="button" @click.prevent="install" v-if="!isInstalling">远程安装</button>
-                <button class="ui button disabled" v-if="isInstalling">正在安装</button>
-                <a href="" @click.prevent="finish" v-if="!isInstalling" style="margin-left: 1em; float: right">跳过安装</a>
-            </form>
+        <div v-if="installStatus != null && (installStatus.isRunning || installStatus.isFinished)"
+             class="ui segment installing-box">
+            <div v-if="installStatus.isRunning" class="blue">安装中...</div>
+            <div v-if="installStatus.isFinished">
+                <span v-if="installStatus.isOk" class="green">已安装成功</span>
+                <span v-if="!installStatus.isOk" class="red">安装过程中发生错误：{{installStatus.error}}</span>
+            </div>
         </div>
-
-        <!-- 手动安装 -->
-        <div v-if="installMethod == 'manual'">
-            <div class="row">上传边缘节点程序到服务器并解压，然后在边缘节点安装目录下，复制<code-label>configs/api_node.template.yaml</code-label>为<code-label>configs/api_node.yaml</code-label>，修改文件里面的内容为以下内容：</div>
-            <div class="margin"></div>
-            <source-code-box id="rpc-code" type="text/yaml">rpc.endpoints: [ {{apiEndpoints}} ]
-nodeId: "{{node.uniqueId}}"
-secret: "{{node.secret}}"</source-code-box>
-            <div class="margin"></div>
-            <div class="row">然后再使用<code-label>bin/edge-node start</code-label>命令启动节点。</div>
-            <div class="margin"></div>
-
-            <div v-if="installerFiles != null && installerFiles.length > 0">
-                <h4>边缘节点安装文件下载</h4>
-                <table class="ui table celled">
-                    <thead class="full-width">
-                    <tr>
-                        <th>文件名</th>
-                        <th>操作系统</th>
-                        <th>CPU架构</th>
-                        <th>版本</th>
-                    </tr>
-                    </thead>
-                    <tr v-for="installerFile in installerFiles">
-                        <td>
-                            <a :href="'/clusters/cluster/downloadInstaller?name=' + installerFile.name" target="_blank" style="font-weight: normal">{{installerFile.name}}</a>
-                        </td>
-                        <td>{{installerFile.os}}</td>
-                        <td>{{installerFile.arch}}</td>
-                        <td>v{{installerFile.version}}</td>
-                    </tr>
-                </table>
-            </div>
-
-            <div>
-                <div class="ui divider"></div>
-                <a href="" @click.prevent="finish">安装完成</a>
-                <a href="" @click.prevent="finish" style="float: right">跳过安装</a>
-            </div>
+        <div style="margin-top: 1em">
+            <button class="ui primary button" type="button" @click.prevent="install" v-if="!isInstalling">远程安装</button>
+            <button class="ui button disabled" type="button" v-if="isInstalling">正在安装</button>
+            <button class="ui button" type="button" @click.prevent="manualInstall">手动安装</button>
         </div>
     </div>
 

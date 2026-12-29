@@ -36,6 +36,7 @@ const (
 	NodeService_UpdateNodeStatus_FullMethodName                           = "/pb.NodeService/updateNodeStatus"
 	NodeService_UpdateNodeIsInstalled_FullMethodName                      = "/pb.NodeService/updateNodeIsInstalled"
 	NodeService_InstallNode_FullMethodName                                = "/pb.NodeService/installNode"
+	NodeService_InspectNode_FullMethodName                                = "/pb.NodeService/inspectNode"
 	NodeService_UpgradeNode_FullMethodName                                = "/pb.NodeService/upgradeNode"
 	NodeService_StartNode_FullMethodName                                  = "/pb.NodeService/startNode"
 	NodeService_StopNode_FullMethodName                                   = "/pb.NodeService/stopNode"
@@ -127,6 +128,8 @@ type NodeServiceClient interface {
 	UpdateNodeIsInstalled(ctx context.Context, in *UpdateNodeIsInstalledRequest, opts ...grpc.CallOption) (*RPCSuccess, error)
 	// 安装节点
 	InstallNode(ctx context.Context, in *InstallNodeRequest, opts ...grpc.CallOption) (*InstallNodeResponse, error)
+	// 检查节点信息
+	InspectNode(ctx context.Context, in *InspectNodeRequest, opts ...grpc.CallOption) (*InspectNodeResponse, error)
 	// 升级节点
 	UpgradeNode(ctx context.Context, in *UpgradeNodeRequest, opts ...grpc.CallOption) (*UpgradeNodeResponse, error)
 	// 启动节点
@@ -408,6 +411,15 @@ func (c *nodeServiceClient) UpdateNodeIsInstalled(ctx context.Context, in *Updat
 func (c *nodeServiceClient) InstallNode(ctx context.Context, in *InstallNodeRequest, opts ...grpc.CallOption) (*InstallNodeResponse, error) {
 	out := new(InstallNodeResponse)
 	err := c.cc.Invoke(ctx, NodeService_InstallNode_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) InspectNode(ctx context.Context, in *InspectNodeRequest, opts ...grpc.CallOption) (*InspectNodeResponse, error) {
+	out := new(InspectNodeResponse)
+	err := c.cc.Invoke(ctx, NodeService_InspectNode_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -911,6 +923,8 @@ type NodeServiceServer interface {
 	UpdateNodeIsInstalled(context.Context, *UpdateNodeIsInstalledRequest) (*RPCSuccess, error)
 	// 安装节点
 	InstallNode(context.Context, *InstallNodeRequest) (*InstallNodeResponse, error)
+	// 检查节点信息
+	InspectNode(context.Context, *InspectNodeRequest) (*InspectNodeResponse, error)
 	// 升级节点
 	UpgradeNode(context.Context, *UpgradeNodeRequest) (*UpgradeNodeResponse, error)
 	// 启动节点
@@ -1069,6 +1083,9 @@ func (UnimplementedNodeServiceServer) UpdateNodeIsInstalled(context.Context, *Up
 }
 func (UnimplementedNodeServiceServer) InstallNode(context.Context, *InstallNodeRequest) (*InstallNodeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method InstallNode not implemented")
+}
+func (UnimplementedNodeServiceServer) InspectNode(context.Context, *InspectNodeRequest) (*InspectNodeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method InspectNode not implemented")
 }
 func (UnimplementedNodeServiceServer) UpgradeNode(context.Context, *UpgradeNodeRequest) (*UpgradeNodeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpgradeNode not implemented")
@@ -1545,6 +1562,24 @@ func _NodeService_InstallNode_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(NodeServiceServer).InstallNode(ctx, req.(*InstallNodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_InspectNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InspectNodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).InspectNode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_InspectNode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).InspectNode(ctx, req.(*InspectNodeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2537,6 +2572,10 @@ var NodeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "installNode",
 			Handler:    _NodeService_InstallNode_Handler,
+		},
+		{
+			MethodName: "inspectNode",
+			Handler:    _NodeService_InspectNode_Handler,
 		},
 		{
 			MethodName: "upgradeNode",

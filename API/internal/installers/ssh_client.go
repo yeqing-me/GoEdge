@@ -46,6 +46,11 @@ func (this *SSHClient) Exec(cmd string) (stdout string, stderr string, err error
 		return this.execSudo(cmd, this.sudoPassword)
 	}
 
+	return this.ExecAsUser(cmd)
+}
+
+// ExecAsUser 以当前登录用户执行shell命令
+func (this *SSHClient) ExecAsUser(cmd string) (stdout string, stderr string, err error) {
 	session, err := this.raw.NewSession()
 	if err != nil {
 		return "", "", err

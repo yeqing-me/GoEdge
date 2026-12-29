@@ -65,6 +65,9 @@ service NodeService {
 	// 安装节点
 	rpc installNode (InstallNodeRequest) returns (InstallNodeResponse);
 
+	// 检查节点信息
+	rpc inspectNode (InspectNodeRequest) returns (InspectNodeResponse);
+
 	// 升级节点
 	rpc upgradeNode (UpgradeNodeRequest) returns (UpgradeNodeResponse);
 
@@ -875,4 +878,38 @@ message UpdateNodeIsOnRequest {
 message UpdateNodeBypassMobile{
 	int64 nodeId = 1;
 	int32 bypassMobile = 2;
+}
+
+// 检查节点信息
+message InspectNodeRequest {
+	int64 nodeId = 1; // 节点ID
+}
+
+message InspectNodeResponse {
+	string cpuModel = 1; // CPU型号
+	int32 cpuCores = 2; // CPU核心数
+	uint64 memoryTotal = 3; // 内存总量
+	uint64 swapTotal = 4; // Swap总量
+	repeated InspectNodeDisk disks = 5; // 硬盘信息
+	string osName = 6; // 系统名称
+	string osVersion = 7; // 系统版本
+	string osCodename = 8; // 系统代号
+	string kernelVersion = 9; // 内核版本
+	bool isDebian = 10; // 是否为Debian
+	int32 latencyMs = 11; // 到主控gRPC延迟，-1表示未知
+	bool supportIPv4 = 12; // 是否支持IPv4
+	bool supportIPv6 = 13; // 是否支持IPv6
+	string time = 14; // 节点时间
+	string timezone = 15; // 时区偏移
+	int64 timeOffsetSeconds = 16; // 与主控时间偏差
+	bool timeSynced = 17; // 时间是否已同步
+	bool timeSyncKnown = 18; // 时间同步状态是否已知
+	string tcpCongestionControl = 19; // TCP拥塞控制算法
+}
+
+message InspectNodeDisk {
+	uint64 total = 1; // 总容量
+	uint64 available = 2; // 可用容量
+	string mountPoint = 3; // 挂载点
+	bool mounted = 4; // 是否已挂载
 }

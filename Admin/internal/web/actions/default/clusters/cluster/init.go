@@ -32,6 +32,7 @@ func init() {
 			GetPost("/delete", new(DeleteAction)).
 			GetPost("/createNode", new(CreateNodeAction)).
 			Post("/createNodeInstall", new(CreateNodeInstallAction)).
+			Post("/inspectNode", new(InspectNodeAction)).
 			GetPost("/createBatch", new(CreateBatchAction)).
 			GetPost("/updateNodeSSH", new(UpdateNodeSSHAction)).
 			GetPost("/installManual", new(InstallManualAction)).

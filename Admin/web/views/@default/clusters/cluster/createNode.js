@@ -7,6 +7,14 @@ Tea.context(function () {
 	this.step = "info"
 	this.name = ""
 
+	this.isInstalled = false
+	this.isInstalling = false
+	this.installStatus = null
+
+	this.scanInfo = null
+	this.scanError = ""
+	this.isScanningInfo = false
+
 	this.success = function (resp) {
 		this.node = resp.data.node
 		this.nodeId = this.node.id
@@ -14,14 +22,14 @@ Tea.context(function () {
 		if (this.node.login.params.port > 0) {
 			this.sshPort = this.node.login.params.port
 		}
-		if (this.node.addresses.length > 0) {
+		if (!this.sshHost && this.node.addresses.length > 0) {
 			this.sshHost = this.node.addresses[0]
 		}
+		if (this.node.grant != null) {
+			this.grantId = this.node.grant.id
+		}
 		this.step = "install"
-		this.$delay(function () {
-			this.$refs.installSSHHostRef.focus()
-			this.$refs.nodeLoginSuggestPortsRef.reload(this.sshHost)
-		})
+		this.scanNodeInfo()
 	}
 
 	this.secondaryClusters = []
@@ -49,38 +57,35 @@ Tea.context(function () {
 	}
 
 	/**
+	 * 扫描节点信息
+	 */
+	this.scanNodeInfo = function () {
+		this.scanInfo = null
+		this.scanError = ""
+		this.isScanningInfo = true
+
+		this.$post(".inspectNode")
+			.params({
+				nodeId: this.nodeId
+			})
+			.timeout(60)
+			.success(function (resp) {
+				this.scanInfo = resp.data.info
+			})
+			.fail(function (resp) {
+				this.scanError = resp.message
+			})
+			.error(function (err) {
+				this.scanError = err.message
+			})
+			.done(function () {
+				this.isScanningInfo = false
+			})
+	}
+
+	/**
 	 * 安装
 	 */
-	this.isInstalled = false
-	this.installMethod = "remote" // remote | manual
-	this.isInstalling = false
-
-	this.switchInstallMethod = function (method) {
-		this.installMethod = method
-	}
-
-
-	this.selectSSHHost = function (host) {
-		this.sshHost = host
-		this.changeSSHHost()
-	}
-
-	this.changeSSHHost = function () {
-		if (this.$refs.nodeLoginSuggestPortsRef != null) {
-			this.$refs.nodeLoginSuggestPortsRef.reload(this.sshHost)
-		}
-	}
-
-	this.selectLoginPort = function (port) {
-		this.sshPort = port
-	}
-
-	this.autoSelectLoginPort = function (port) {
-		if (this.sshPort == null || this.sshPort <= 0) {
-			this.sshPort = port
-		}
-	}
-
 	this.install = function () {
 		if (this.node.grant != null) {
 			this.grantId = this.node.grant.id
@@ -106,16 +111,11 @@ Tea.context(function () {
 			})
 	}
 
-	this.changeGrant = function (grant) {
-		if (grant != null) {
-			this.grantId = grant.id
-		} else {
-			this.grantId = 0
-		}
+	this.manualInstall = function () {
+		window.location = "/clusters/cluster/node/install?clusterId=" + this.clusterId + "&nodeId=" + this.nodeId
 	}
 
 	// 刷新状态
-	this.installStatus = null
 	this.reloadStatus = function (nodeId) {
 		let that = this
 
@@ -180,9 +180,11 @@ Tea.context(function () {
 				}
 			})
 			.done(function () {
-				this.$delay(function () {
-					this.reloadStatus(nodeId)
-				}, 1000)
+				if (this.isInstalling) {
+					this.$delay(function () {
+						this.reloadStatus(nodeId)
+					}, 1000)
+				}
 			});
 	}
 
