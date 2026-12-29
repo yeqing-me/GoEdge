@@ -100,47 +100,44 @@ export function ClustersPage() {
         title="节点集群"
         description="管理边缘节点集群、部署节点与同步配置"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
             创建集群
           </Button>
         }
       />
 
-      <LayerCard className="p-4">
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setPage(1)
-            setKeyword(searchInput.trim())
-          }}
-        >
-          <Input
-            placeholder="搜索集群名称..."
-            aria-label="搜索集群名称"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-64"
-          />
-          <Button type="submit" variant="secondary" size="sm">
-            搜索
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Input
+          placeholder="搜索集群名称..."
+          aria-label="搜索集群名称"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-64"
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+        {keyword && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setSearchInput('')
+              setKeyword('')
+              setPage(1)
+            }}
+          >
+            重置
           </Button>
-          {keyword && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearchInput('')
-                setKeyword('')
-                setPage(1)
-              }}
-            >
-              重置
-            </Button>
-          )}
-        </form>
-      </LayerCard>
+        )}
+      </form>
 
       {error && <ErrorBanner message={error} onRetry={() => load(page, keyword)} />}
 
@@ -151,7 +148,7 @@ export function ClustersPage() {
           title="暂无节点集群"
           description="点击右上角创建第一个边缘节点集群。"
           action={
-            <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
               创建集群
             </Button>
           }

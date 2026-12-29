@@ -130,7 +130,7 @@ export function GrantsPage() {
         title="SSH 认证"
         description="管理用于节点检查与远程安装的 SSH 登录凭据"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+          <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
             添加认证
           </Button>
         }

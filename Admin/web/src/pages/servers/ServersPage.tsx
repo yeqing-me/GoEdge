@@ -124,52 +124,50 @@ export function ServersPage() {
         title="网站列表"
         description="管理所有 HTTP/HTTPS/TCP/UDP 代理与网站服务"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
             创建网站
           </Button>
         }
       />
 
-      <LayerCard className="p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label="筛选集群"
-            value={clusterId}
-            onValueChange={(v) => {
-              setClusterId(String(v ?? '0'))
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="筛选集群"
+          value={clusterId}
+          onValueChange={(v) => {
+            setClusterId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[
+            { value: '0', label: '全部集群' },
+            ...clusters.map((c) => ({ value: String(c.id), label: c.name })),
+          ]}
+        />
+        <Select
+          aria-label="筛选分组"
+          value={groupId}
+          onValueChange={(v) => {
+            setGroupId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[
+            { value: '0', label: '全部分组' },
+            ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+          ]}
+        />
+        <div className="min-w-48 flex-1">
+          <Input
+            placeholder="实时搜索网站名称、域名、CNAME..."
+            aria-label="搜索网站"
+            value={keyword}
+            onChange={(e) => {
+              setKeyword(e.target.value)
               setPage(1)
             }}
-            items={[
-              { value: '0', label: '全部集群' },
-              ...clusters.map((c) => ({ value: String(c.id), label: c.name })),
-            ]}
+            className="w-full"
           />
-          <Select
-            aria-label="筛选分组"
-            value={groupId}
-            onValueChange={(v) => {
-              setGroupId(String(v ?? '0'))
-              setPage(1)
-            }}
-            items={[
-              { value: '0', label: '全部分组' },
-              ...groups.map((g) => ({ value: String(g.id), label: g.name })),
-            ]}
-          />
-          <div className="min-w-48 flex-1">
-            <Input
-              placeholder="实时搜索网站名称、域名、CNAME..."
-              aria-label="搜索网站"
-              value={keyword}
-              onChange={(e) => {
-                setKeyword(e.target.value)
-                setPage(1)
-              }}
-              className="w-full"
-            />
-          </div>
         </div>
-      </LayerCard>
+      </div>
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
@@ -181,7 +179,7 @@ export function ServersPage() {
           description={allServers.length === 0 ? '点击右上角创建第一个网站服务。' : '请尝试修改搜索关键词或筛选条件。'}
           action={
             allServers.length === 0 ? (
-              <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
+              <Button variant="primary" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
                 创建网站
               </Button>
             ) : undefined

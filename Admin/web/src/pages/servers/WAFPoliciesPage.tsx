@@ -90,7 +90,7 @@ export function WAFPoliciesPage() {
         title="WAF 防护策略"
         description="管理 Web 应用防火墙规则组与拦截策略"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setOpen(true)}>
             创建 WAF 策略
           </Button>
         }

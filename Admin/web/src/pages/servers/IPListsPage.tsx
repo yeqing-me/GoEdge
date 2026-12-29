@@ -154,7 +154,7 @@ export function IPListsPage() {
         title="IP 名单"
         description="管理公共黑名单、白名单与灰名单及 IP 条目"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
             创建名单
           </Button>
         }
@@ -235,7 +235,7 @@ export function IPListsPage() {
             <Text variant="heading" as="h2">
               {activeList.name} — IP 条目
             </Text>
-            <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setAddIPOpen(true)}>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setAddIPOpen(true)}>
               添加 IP
             </Button>
           </div>

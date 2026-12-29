@@ -87,21 +87,23 @@ export function ServerCreatePage() {
 
       <LayerCard className="p-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {clusters.length !== 1 && (
+            <Select
+              label="部署集群 *"
+              value={clusterId}
+              onValueChange={(v) => setClusterId(String(v ?? ''))}
+              items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
+          )}
           <Select
-            label="部署集群 *"
-            value={clusterId}
-            onValueChange={(v) => setClusterId(String(v ?? ''))}
-            items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
-          />
-          <Select
-            label="服务类型"
+            label="网站类型"
             value={type}
             onValueChange={(v) => setType(String(v ?? 'httpProxy'))}
             items={[
-              { value: 'httpProxy', label: 'HTTP/HTTPS 反向代理' },
-              { value: 'httpWeb', label: 'HTTP/HTTPS 静态站点' },
-              { value: 'tcpProxy', label: 'TCP 代理' },
-              { value: 'udpProxy', label: 'UDP 代理' },
+              { value: 'httpProxy', label: 'CDN加速' },
+              { value: 'tcpProxy', label: 'TCP负载均衡' },
+              { value: 'udpProxy', label: 'UDP负载均衡' },
+              { value: 'httpWeb', label: 'HTTP Web服务' },
             ]}
           />
           <Input

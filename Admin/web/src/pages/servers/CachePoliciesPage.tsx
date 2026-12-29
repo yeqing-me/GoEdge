@@ -94,7 +94,7 @@ export function CachePoliciesPage() {
         title="缓存策略"
         description="管理边缘节点磁盘与内存缓存存储策略"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setOpen(true)}>
             创建缓存策略
           </Button>
         }

@@ -162,7 +162,7 @@ export function DashboardPage() {
         title="仪表盘"
         description="系统运行概览与流量趋势"
         actions={
-          <Button variant="secondary" size="sm" onClick={load}>
+          <Button variant="secondary" onClick={load}>
             刷新
           </Button>
         }

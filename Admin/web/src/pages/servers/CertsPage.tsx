@@ -103,7 +103,7 @@ export function CertsPage() {
         title="SSL 证书"
         description="统一管理 HTTPS 证书、过期提醒与上传部署"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setUploadOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setUploadOpen(true)}>
             上传证书
           </Button>
         }
@@ -139,7 +139,7 @@ export function CertsPage() {
             onChange={(e) => setSearchInput(e.target.value)}
             className="w-56"
           />
-          <Button type="submit" variant="secondary" size="sm">
+          <Button type="submit" variant="secondary">
             搜索
           </Button>
         </form>

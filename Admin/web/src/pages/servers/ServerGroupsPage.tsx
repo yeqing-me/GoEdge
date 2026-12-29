@@ -86,7 +86,7 @@ export function ServerGroupsPage() {
         actions={
           <Button
             variant="primary"
-            size="sm"
+           
             icon={PlusIcon}
             onClick={() => {
               setEditing(null)

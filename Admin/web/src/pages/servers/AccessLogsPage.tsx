@@ -78,49 +78,47 @@ export function AccessLogsPage() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader title="访问日志" description="检索网站 HTTP/HTTPS 实时与历史访问日志" />
 
-      <LayerCard className="p-4">
-        <form
-          className="flex flex-wrap items-center gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            load('')
-          }}
-        >
-          <Input
-            type="date"
-            aria-label="日期"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-            className="w-40"
-          />
-          <Input
-            placeholder="域名"
-            aria-label="域名"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            className="w-44"
-          />
-          <Input
-            placeholder="客户端 IP"
-            aria-label="客户端 IP"
-            value={ip}
-            onChange={(e) => setIp(e.target.value)}
-            className="w-40"
-          />
-          <Input
-            placeholder="关键词"
-            aria-label="关键词"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            className="w-44"
-          />
-          <Switch label="仅错误" checked={hasError} onCheckedChange={setHasError} />
-          <Switch label="仅 WAF" checked={hasWAF} onCheckedChange={setHasWAF} />
-          <Button type="submit" variant="primary" size="sm">
-            查询
-          </Button>
-        </form>
-      </LayerCard>
+      <form
+        className="flex flex-wrap items-center gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          load('')
+        }}
+      >
+        <Input
+          type="date"
+          aria-label="日期"
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+          className="w-40"
+        />
+        <Input
+          placeholder="域名"
+          aria-label="域名"
+          value={domain}
+          onChange={(e) => setDomain(e.target.value)}
+          className="w-44"
+        />
+        <Input
+          placeholder="客户端 IP"
+          aria-label="客户端 IP"
+          value={ip}
+          onChange={(e) => setIp(e.target.value)}
+          className="w-40"
+        />
+        <Input
+          placeholder="关键词"
+          aria-label="关键词"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          className="w-44"
+        />
+        <Switch label="仅错误" checked={hasError} onCheckedChange={setHasError} />
+        <Switch label="仅 WAF" checked={hasWAF} onCheckedChange={setHasWAF} />
+        <Button type="submit" variant="primary">
+          查询
+        </Button>
+      </form>
 
       {error && <ErrorBanner message={error} onRetry={() => load('')} />}
 

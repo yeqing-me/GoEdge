@@ -39,7 +39,7 @@ export function DNSIssuesPage() {
         title="DNS 问题修复"
         description="自动检测集群与网站域名解析配置异常"
         actions={
-          <Button variant="secondary" size="sm" onClick={load}>
+          <Button variant="secondary" onClick={load}>
             重新检测
           </Button>
         }

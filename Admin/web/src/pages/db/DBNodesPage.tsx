@@ -110,7 +110,7 @@ export function DBNodesPage() {
         title="数据库节点"
         description="管理用于存储访问日志的 MySQL 数据库节点"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setOpen(true)}>
             添加数据库节点
           </Button>
         }

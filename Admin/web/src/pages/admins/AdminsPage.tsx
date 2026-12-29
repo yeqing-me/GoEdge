@@ -187,7 +187,7 @@ export function AdminsPage() {
         title="系统用户"
         description="管理后台系统管理员账号、权限模块与 API AccessKey"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+          <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
             创建管理员
           </Button>
         }
@@ -272,7 +272,7 @@ export function AdminsPage() {
                 onChange={(e) => setAkDesc(e.target.value)}
                 className="w-48"
               />
-              <Button variant="primary" size="sm" onClick={createAccessKey}>
+              <Button variant="primary" onClick={createAccessKey}>
                 新增 Key
               </Button>
             </div>

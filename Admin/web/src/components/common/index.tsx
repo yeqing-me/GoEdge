@@ -2,7 +2,6 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Banner } from '@cloudflare/kumo/components/banner'
 import { Button, type ButtonProps } from '@cloudflare/kumo/components/button'
 import { Empty } from '@cloudflare/kumo/components/empty'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { LayerDialog } from '@cloudflare/kumo/components/layer-dialog'
 import { Loader } from '@cloudflare/kumo/components/loader'
 import { Pagination } from '@cloudflare/kumo/components/pagination'
@@ -82,11 +81,7 @@ export function EmptyState({
   description?: string
   action?: ReactNode
 }) {
-  return (
-    <LayerCard className="p-8">
-      <Empty title={title} description={description} contents={action} />
-    </LayerCard>
-  )
+  return <Empty title={title} description={description} contents={action} />
 }
 
 export function StatusBadge({

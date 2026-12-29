@@ -237,7 +237,7 @@ export function ClusterDetailPage() {
         actions={
           <Button
             variant="primary"
-            size="sm"
+           
             icon={PlusIcon}
             onClick={() => navigate(`/clusters/${clusterId}/nodes/create`)}
           >
@@ -269,7 +269,7 @@ export function ClusterDetailPage() {
               action={
                 <Button
                   variant="primary"
-                  size="sm"
+                 
                   icon={PlusIcon}
                   onClick={() => navigate(`/clusters/${clusterId}/nodes/create`)}
                 >
@@ -453,7 +453,7 @@ export function ClusterDetailPage() {
             <Text variant="heading" as="h2">
               节点分组
             </Text>
-            <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setGroupDialogOpen(true)}>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setGroupDialogOpen(true)}>
               新建分组
             </Button>
           </div>

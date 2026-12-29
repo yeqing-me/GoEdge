@@ -88,47 +88,45 @@ export function AuditLogsPage() {
         title="审计日志"
         description="记录管理员与平台用户的系统操作行为"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
+          <Button variant="secondary" onClick={() => setCleanOpen(true)}>
             清理 30 天前日志
           </Button>
         }
       />
 
-      <LayerCard className="p-4">
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Select
+          aria-label="日志级别"
+          value={level}
+          onValueChange={(v) => {
+            setLevel(String(v ?? ''))
             setPage(1)
-            setKeyword(searchInput.trim())
           }}
-        >
-          <Select
-            aria-label="日志级别"
-            value={level}
-            onValueChange={(v) => {
-              setLevel(String(v ?? ''))
-              setPage(1)
-            }}
-            items={[
-              { value: '', label: '全部级别' },
-              { value: 'info', label: '信息' },
-              { value: 'warn', label: '警告' },
-              { value: 'error', label: '错误' },
-            ]}
-          />
-          <Input
-            placeholder="搜索操作描述、IP..."
-            aria-label="搜索审计日志"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-64"
-          />
-          <Button type="submit" variant="secondary" size="sm">
-            搜索
-          </Button>
-        </form>
-      </LayerCard>
+          items={[
+            { value: '', label: '全部级别' },
+            { value: 'info', label: '信息' },
+            { value: 'warn', label: '警告' },
+            { value: 'error', label: '错误' },
+          ]}
+        />
+        <Input
+          placeholder="搜索操作描述、IP..."
+          aria-label="搜索审计日志"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-64"
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
       {notice && <SuccessBanner message={notice} />}

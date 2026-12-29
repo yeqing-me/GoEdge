@@ -150,7 +150,7 @@ export function DNSProvidersPage() {
         title="DNS 服务商"
         description="接入 Cloudflare、阿里云、DNSPod、华为云等 DNS 解析服务商"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
             添加服务商
           </Button>
         }

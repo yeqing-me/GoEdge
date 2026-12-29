@@ -105,7 +105,7 @@ export function RegionsPage() {
         title="区域监控"
         description="按地理位置或机房划分边缘节点区域"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+          <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
             添加区域
           </Button>
         }

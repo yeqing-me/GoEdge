@@ -285,7 +285,7 @@ export function ServerDetailPage() {
             <Text variant="heading" as="h2">
               主要源站列表
             </Text>
-            <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOriginOpen(true)}>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setOriginOpen(true)}>
               添加源站
             </Button>
           </div>

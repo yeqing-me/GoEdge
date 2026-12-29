@@ -53,7 +53,7 @@ export function NodeTasksPage() {
         title="节点同步任务"
         description="查看正在执行或异常的边缘节点配置同步任务"
         actions={
-          <Button variant="secondary" size="sm" onClick={load}>
+          <Button variant="secondary" onClick={load}>
             刷新
           </Button>
         }

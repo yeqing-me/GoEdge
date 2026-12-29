@@ -176,33 +176,31 @@ export function UsersPage() {
         title="平台用户"
         description="管理租户/终端用户账号、状态与 API AccessKey"
         actions={
-          <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
+          <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
             创建用户
           </Button>
         }
       />
 
-      <LayerCard className="p-4">
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setPage(1)
-            setKeyword(searchInput.trim())
-          }}
-        >
-          <Input
-            placeholder="搜索用户名、姓名、邮箱、手机..."
-            aria-label="搜索平台用户"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="w-64"
-          />
-          <Button type="submit" variant="secondary" size="sm">
-            搜索
-          </Button>
-        </form>
-      </LayerCard>
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Input
+          placeholder="搜索用户名、姓名、邮箱、手机..."
+          aria-label="搜索平台用户"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-64"
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
@@ -279,7 +277,7 @@ export function UsersPage() {
                 onChange={(e) => setAkDesc(e.target.value)}
                 className="w-48"
               />
-              <Button variant="primary" size="sm" onClick={createAccessKey}>
+              <Button variant="primary" onClick={createAccessKey}>
                 新增 Key
               </Button>
             </div>

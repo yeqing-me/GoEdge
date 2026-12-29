@@ -61,7 +61,6 @@ export function MessagesPage() {
         actions={
           <Button
             variant="secondary"
-            size="sm"
             disabled={submitting || !data || data.items.length === 0}
             onClick={markAllRead}
           >
