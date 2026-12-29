@@ -7,6 +7,7 @@
 - `Node/`: 边缘节点
 - `Common/`: 公共 Go 模块
 - `firewall-server/`, `toa/`: 辅助组件
+- `dns/`: OpenFlare DNS 组件 (Rust), 保留上游提交历史
 
 ## 构建约定
 
