@@ -34,6 +34,8 @@
 ## 安装向导
 
 - Admin 安装向导通过 `POST /setup/detectDB` 探测本地 MySQL, 仅探测回环地址和本机直连网段内的 `172.20.0.2`, 探测连接和 Ping 设置超时.
+- 根目录 `install-mysql.sh` 从 `dev.mysql.com` 和 `cdn.mysql.com` 下载最新 MySQL Community Server LTS 版本, 安装到 `/usr/local/mysql`, 写入 `/usr/local/mysql/generated-password.txt` 并注册 `mysqld.service`.
+- 安装向导方法一命令使用 `https://raw.githubusercontent.com/yeqing-me/GoEdge/main/install-mysql.sh`; 方法二本机自动安装同样下载最新 MySQL LTS 版本.
 
 ## 文档约定
 

@@ -44,7 +44,7 @@ func (this *DetectDBAction) RunPost(params struct{}) {
 			var username = "root"
 			var passwords = []string{"", "123456", "654321", "Aa_123456", "111111"}
 
-			// 使用 foolish-mysql 安装的MySQL
+			// 使用 install-mysql.sh 安装的MySQL
 			localGeneratedPasswordData, err := os.ReadFile("/usr/local/mysql/generated-password.txt")
 			if err == nil {
 				var localGeneratedPassword = strings.TrimSpace(string(localGeneratedPasswordData))

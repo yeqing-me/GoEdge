@@ -424,47 +424,103 @@ func (this *MySQLInstaller) InstallFromFile(xzFilePath string, targetDir string)
 func (this *MySQLInstaller) Download() (path string, err error) {
 	var client = &http.Client{}
 
-	// check latest version
-	this.log("checking mysql latest version ...")
-	var latestVersion = "8.2.0" // default version
-	var majorVersion = "8.2"
+	// check latest LTS version
+	this.log("checking mysql latest LTS version ...")
+	var latestVersion = ""
 	{
 		req, err := http.NewRequest(http.MethodGet, "https://dev.mysql.com/downloads/mysql/", nil)
 		if err != nil {
 			return "", err
 		}
 
-		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ubuntu Chromium/78.0.3904.108 Chrome/78.0.3904.108 Safari/537.36")
+		req.Header.Set("User-Agent", "Go-http-client/1.1")
 		resp, err := client.Do(req)
 		if err != nil {
-			return "", errors.New("check latest version failed: " + err.Error())
+			return "", errors.New("check latest LTS version failed: " + err.Error())
 		}
-		defer func() {
+
+		if resp.StatusCode != http.StatusOK {
 			_ = resp.Body.Close()
-		}()
+			return "", errors.New("check latest LTS version failed: invalid response code: " + strconv.Itoa(resp.StatusCode))
+		}
 
-		if resp.StatusCode == http.StatusOK {
-			data, err := io.ReadAll(resp.Body)
-			if err != nil {
-				return "", errors.New("read latest version failed: " + err.Error())
-			}
+		data, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			return "", errors.New("read latest LTS version failed: " + err.Error())
+		}
 
-			var reg = regexp.MustCompile(`<h1>MySQL Community Server ([\d.]+) `)
-			var matches = reg.FindSubmatch(data)
-			if len(matches) > 0 {
-				latestVersion = string(matches[1])
-				var matchPieces = strings.Split(latestVersion, ".")
-				if len(matchPieces) >= 2 {
-					majorVersion = strings.Join(matchPieces[:2], ".")
-				}
+		var reg = regexp.MustCompile(`<option[^>]*>[[:space:]]*([0-9]+(?:\.[0-9]+)+)[[:space:]]+LTS[[:space:]]*</option>`)
+		for _, matches := range reg.FindAllSubmatch(data, -1) {
+			var version = string(matches[1])
+			if len(latestVersion) == 0 || stringutil.VersionCompare(latestVersion, version) < 0 {
+				latestVersion = version
 			}
 		}
 	}
-	this.log("found version: v" + latestVersion)
+	if len(latestVersion) == 0 {
+		return "", errors.New("could not find MySQL LTS version")
+	}
+
+	var versionPieces = strings.Split(latestVersion, ".")
+	if len(versionPieces) < 2 {
+		return "", errors.New("invalid MySQL version: " + latestVersion)
+	}
+	var majorVersion = strings.Join(versionPieces[:2], ".")
+	this.log("found latest LTS version: v" + latestVersion)
+
+	var arch = ""
+	switch runtime.GOARCH {
+	case "amd64":
+		arch = "x86_64"
+	case "arm64":
+		arch = "aarch64"
+	default:
+		return "", errors.New("unsupported arch '" + runtime.GOARCH + "'")
+	}
+
+	// find installer file
+	this.log("checking mysql installer file ...")
+	var filename = ""
+	{
+		var url = "https://dev.mysql.com/downloads/mysql/" + majorVersion + ".html?tpl=files&os=2&version=" + majorVersion
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return "", err
+		}
+
+		req.Header.Set("User-Agent", "Go-http-client/1.1")
+		resp, err := client.Do(req)
+		if err != nil {
+			return "", errors.New("check installer file failed: " + err.Error())
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			return "", errors.New("check installer file failed: invalid response code: " + strconv.Itoa(resp.StatusCode))
+		}
+
+		data, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			return "", errors.New("read installer file failed: " + err.Error())
+		}
+
+		var escapedVersion = regexp.QuoteMeta(latestVersion)
+		var reg = regexp.MustCompile(`mysql-` + escapedVersion + `-linux-glibc[0-9.]+-` + arch + `-minimal\.tar\.xz`)
+		filename = string(reg.Find(data))
+		if len(filename) == 0 {
+			reg = regexp.MustCompile(`mysql-` + escapedVersion + `-linux-glibc[0-9.]+-` + arch + `\.tar\.xz`)
+			filename = string(reg.Find(data))
+		}
+	}
+	if len(filename) == 0 {
+		return "", errors.New("could not find MySQL installer file for " + latestVersion + " (" + arch + ")")
+	}
 
 	// download
 	this.log("start downloading ...")
-	var downloadURL = "https://cdn.mysql.com/Downloads/MySQL-" + majorVersion + "/mysql-" + latestVersion + "-linux-glibc2.17-x86_64-minimal.tar.xz"
+	var downloadURL = "https://cdn.mysql.com/Downloads/MySQL-" + majorVersion + "/" + filename
 
 	{
 		this.log("downloading from url '" + downloadURL + "' ...")
