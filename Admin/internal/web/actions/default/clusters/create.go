@@ -80,6 +80,7 @@ func (this *CreateAction) RunPost(params struct {
 	InstallDir          string
 	SystemdServiceIsOn  bool
 	AutoInstallNftables bool
+	AutoEnableBBR       bool
 	AutoSystemTuning    bool
 	AutoTrimDisks       bool
 	MaxConcurrentReads  int32
@@ -152,6 +153,7 @@ func (this *CreateAction) RunPost(params struct {
 		SystemServicesJSON:     systemServicesJSON,
 		GlobalServerConfigJSON: globalServerConfigJSON,
 		AutoInstallNftables:    params.AutoInstallNftables,
+		AutoEnableBBR:          params.AutoEnableBBR,
 		AutoSystemTuning:       params.AutoSystemTuning,
 		AutoTrimDisks:          params.AutoTrimDisks,
 		MaxConcurrentReads:     params.MaxConcurrentReads,

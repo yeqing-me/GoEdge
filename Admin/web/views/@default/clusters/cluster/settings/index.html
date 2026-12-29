@@ -113,6 +113,13 @@
                     </td>
                 </tr>
                 <tr>
+                    <td>自动启用BBR</td>
+                    <td>
+                        <checkbox name="autoEnableBBR" v-model="cluster.autoEnableBBR"></checkbox>
+                        <p class="comment">选中后，表示在Linux系统中自动启用BBR拥塞控制算法并配置FQ队列。</p>
+                    </td>
+                </tr>
+                <tr>
                     <td>自动调节系统参数</td>
                     <td>
                         <checkbox name="autoSystemTuning" v-model="cluster.autoSystemTuning"></checkbox>

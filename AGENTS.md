@@ -49,6 +49,11 @@
 - 节点 SSH 主机地址, 端口和登录认证在节点设置的 SSH 页面维护.
 - `手动安装` 跳转到 `/clusters/cluster/node/install?clusterId=<clusterId>&nodeId=<nodeId>`.
 
+## BBR 配置
+
+- 集群基础设置的 `自动安装nftables` 下方提供 `自动启用BBR`, 默认启用并同步到节点配置.
+- 边缘节点在 Linux 且为 root 时监听配置重载事件, 自动加载 `sch_fq` / `tcp_bbr` 模块并设置 `net.core.default_qdisc=fq` 与 `net.ipv4.tcp_congestion_control=bbr`.
+
 ## 文档约定
 
 - 被移除的功能、开关和实现不写入 `AGENTS.md`.
