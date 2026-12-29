@@ -220,6 +220,36 @@ elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
     link_lib "/usr/lib64/libtinfo.so.5" "/usr/lib64/libtinfo.so."
 fi
 
+ensure_libaio_link() {
+    if [ "$MYSQL_ARCH" = "x86_64" ]; then
+        lib_dirs="/usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu"
+    else
+        lib_dirs="/usr/lib/aarch64-linux-gnu /lib/aarch64-linux-gnu"
+    fi
+    lib_dirs="$lib_dirs /usr/lib64 /usr/lib /lib /usr/local/lib"
+
+    for dir_path in $lib_dirs; do
+        if [ -e "$dir_path/libaio.so.1" ]; then
+            return 0
+        fi
+    done
+
+    for dir_path in $lib_dirs; do
+        if [ -e "$dir_path/libaio.so.1t64" ]; then
+            if ln -s libaio.so.1t64 "$dir_path/libaio.so.1"; then
+                log "link '$dir_path/libaio.so.1t64' to '$dir_path/libaio.so.1'"
+                if command -v ldconfig >/dev/null 2>&1; then
+                    ldconfig >/dev/null 2>&1 || true
+                fi
+            else
+                log "WARN: failed to create link '$dir_path/libaio.so.1'"
+            fi
+            return 0
+        fi
+    done
+}
+ensure_libaio_link
+
 # Create 'mysql' user group
 if ! grep -q '^mysql:' /etc/group 2>/dev/null; then
     log "adding 'mysql' user group ..."

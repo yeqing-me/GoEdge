@@ -174,6 +174,8 @@ func (this *MySQLInstaller) InstallFromFile(xzFilePath string, targetDir string)
 		}
 	}
 
+	this.ensureLibAioLink()
+
 	// create 'mysql' user group
 	this.log("checking 'mysql' user group ...")
 	{
@@ -771,6 +773,48 @@ func (this *MySQLInstaller) lookupUserAdd() (string, error) {
 		}
 	}
 	return "", errors.New("not found")
+}
+
+// ensureLibAioLink creates a compatibility link for systems where libaio is provided as libaio.so.1t64
+func (this *MySQLInstaller) ensureLibAioLink() {
+	var dirs = []string{}
+	switch runtime.GOARCH {
+	case "amd64":
+		dirs = append(dirs, "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu")
+	case "arm64":
+		dirs = append(dirs, "/usr/lib/aarch64-linux-gnu", "/lib/aarch64-linux-gnu")
+	}
+	dirs = append(dirs, "/usr/lib64", "/usr/lib", "/lib", "/usr/local/lib")
+
+	for _, dir := range dirs {
+		_, err := os.Stat(filepath.Join(dir, "libaio.so.1"))
+		if err == nil {
+			return
+		}
+	}
+
+	for _, dir := range dirs {
+		var source = filepath.Join(dir, "libaio.so.1t64")
+		_, err := os.Stat(source)
+		if err != nil {
+			continue
+		}
+
+		var target = filepath.Join(dir, "libaio.so.1")
+		err = os.Symlink("libaio.so.1t64", target)
+		if err != nil {
+			this.log("WARN: link '" + source + "' to '" + target + "' failed: " + err.Error())
+			return
+		}
+		this.log("link '" + source + "' to '" + target + "'")
+
+		ldconfigExe, _ := executils.LookPath("ldconfig")
+		if len(ldconfigExe) > 0 {
+			var cmd = utils.NewTimeoutCmd(10*time.Second, ldconfigExe)
+			_ = cmd.Run()
+		}
+		return
+	}
 }
 
 func (this *MySQLInstaller) findLatestVersionFile(dir string, prefix string) string {

@@ -11,6 +11,7 @@
 - 修复安装向导 MySQL 探测在 Docker 网段地址经代理路由时请求超时的问题.
 - 新增根目录 `install-mysql.sh`, 直接从 MySQL 官网和 CDN 下载最新 LTS 版本并安装到 `/usr/local/mysql`; 安装向导方法一改用仓库脚本, 本机自动安装同步改为最新 LTS 版本.
 - 修复本机自动安装 MySQL 在 Debian 13 等系统上因 `libaio1`/`libncurses5` 包名变化导致依赖安装失败的问题.
+- 修复 Debian 13 上 `libaio1t64` 只提供 `libaio.so.1t64` 导致 MySQL 找不到 `libaio.so.1` 的问题, 自动创建兼容软链接.
 
 ## v0.0.2
 
