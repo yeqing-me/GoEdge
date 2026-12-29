@@ -3,6 +3,7 @@
 ## v0.0.4-rc.1
 
 - 引入 OpenFlare 的 `dns/` 组件, 保留原作者提交记录.
+- README 增加 OpenFlare DNS 致谢与 AGPL-3.0-only 许可说明, 添加 `dns/LICENSE`.
 
 ## v0.0.3
 

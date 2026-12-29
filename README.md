@@ -2,6 +2,11 @@
 
 本项目基于 GoEdge (https://goedge.cloud, Copyright (c) 2020, LiuXiangChao) 二次开发, 原项目采用 BSD 3-Clause 协议, 本仓库修改部分同样遵循 BSD 3-Clause 协议.
 
+## 致谢
+
+- `dns/` 组件基于 [Rain-kl/OpenFlare](https://github.com/Rain-kl/OpenFlare) 的 [`components/dns`](https://github.com/Rain-kl/OpenFlare/tree/main/components/dns) 开发, 保留原作者的提交记录.
+- `dns/` 组件沿用原仓库的 GNU Affero General Public License v3.0 only (AGPL-3.0-only) 协议, 许可文本见 [`dns/LICENSE`](dns/LICENSE).
+
 ## 安装
 
 ### 发布包
