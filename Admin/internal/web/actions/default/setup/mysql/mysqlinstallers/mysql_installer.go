@@ -254,7 +254,7 @@ func (this *MySQLInstaller) InstallFromFile(xzFilePath string, targetDir string)
 
 	// extract
 	this.log("extracting installer file ...")
-	var tmpDir = os.TempDir() + "/goedge-mysql-tmp"
+	var tmpDir = filepath.Join(filepath.Dir(targetDir), ".goedge-mysql-tmp")
 	{
 		_, err := os.Stat(tmpDir)
 		if err == nil {
