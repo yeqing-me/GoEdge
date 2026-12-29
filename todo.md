@@ -29,7 +29,6 @@
 - 节点级别与 Ln 地址保存: `API/internal/db/models/node_dao.go` 中 `level`, `lnAddrs` 保存仍被 `if teaconst.IsPlus` 包裹; `Admin` 的 `CanUpdateLevel` 只允许 1 级, 页面级别字段被 `teaIsPlus` 隐藏.
 - DNS 包含 Ln 节点: `IncludingLnNodes` 配置与 DNS 同步逻辑完整, 但集群 DNS 与更新集群弹窗的复选框被 `teaIsPlus` 隐藏.
 - 域名审核: 后端创建/修改域名审核, 审核接口和 Admin 域名审核页面完整, 但集群全局配置中的"域名审核"区块仍被 `teaIsPlus` 隐藏.
-- 健康检查按 IP 上下线: `health_check_executor.go` 已有 IP 健康计数, 上下线和消息逻辑, 但入口仍被 `if teaconst.IsPlus` 限制.
 - IP 阈值: Admin 阈值组件 `node-ip-address-thresholds-box.js` 与后端 CRUD 完整, 但页面行和提交字段被 `teaIsPlus` /`teaconst.IsPlus` 限制; 自动触发 `FireThresholds` 已移除, 需要重新实现.
 - 节点阈值: `NodeThresholdService` 与 DAO CRUD 完整, 缺少 Admin 页面和 `FireNodeThreshold` 触发逻辑.
 - 智能调度/节点动作: `NodeService` 中相关 RPC 已不在社区实现, `NodeConfig` 仍保留部分字段, 需要完整实现调度, 动作条件与复制功能.
@@ -70,7 +69,6 @@
 - 节点级别与 Ln 地址: 去掉 `node_dao.go` 中 `level`/`lnAddrs` 保存的 `IsPlus` 判断, 放开 `CanUpdateLevel`, 放开 Admin 节点更新页的级别字段.
 - DNS 包含 Ln 节点: 放开集群 DNS 设置与更新集群弹窗的复选框.
 - IP 阈值管理界面: 放开 `nodes/ipAddresses/createPopup.html` 与 `updatePopup.html` 的阈值行, 去掉两个 action 中 `ThresholdsJSON` 的 `IsPlus` 判断.
-- 健康检查按 IP 上下线: 去掉 `health_check_executor.go` 中的 `if teaconst.IsPlus`.
 - 用户登录 API: 去掉 `LoginUser` 开头的 `if !teaconst.IsPlus`, 仅恢复后端登录接口, 用户端页面仍需实现.
 - 小修补: `nodelogutils` 增加脚本标签, `otpQrcode_ext` 读取 UI 产品名, DNS 提供商更新补齐 `dnsla` 分支.
 

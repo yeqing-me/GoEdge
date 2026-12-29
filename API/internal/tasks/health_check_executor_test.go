@@ -6,13 +6,11 @@ package tasks_test
 import (
 	"testing"
 
-	teaconst "github.com/TeaOSLab/EdgeAPI/internal/const"
 	"github.com/TeaOSLab/EdgeAPI/internal/tasks"
 	"github.com/iwind/TeaGo/dbs"
 )
 
 func TestHealthCheckExecutor_Run(t *testing.T) {
-	teaconst.IsPlus = true
 	dbs.NotifyReady()
 
 	var executor = tasks.NewHealthCheckExecutor(42)
