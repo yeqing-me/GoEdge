@@ -4,5 +4,5 @@ package _const
 
 const (
 	IsMain  = true
-	Version = "0.0.4"
+	Version = "0.0.5"
 )
