@@ -24,12 +24,19 @@ func handleUsersList(c *gin.Context) {
 	}
 	var ctx = adminRPCContext(c, rpcClient)
 	var keyword = strings.TrimSpace(c.Query("keyword"))
-	var isVerifying = parseBoolQuery(c, "isVerifying")
+	var isVerifying = parseBoolQuery(c, "isVerifying") || parseBoolQuery(c, "verifying")
+	var mobileIsVerified int32 = -1
+	if c.Query("mobileIsVerified") != "" {
+		mobileIsVerified = parseInt32Query(c, "mobileIsVerified")
+	} else if c.Query("mobileVerified") != "" {
+		mobileIsVerified = parseInt32Query(c, "mobileVerified")
+	}
 	page, size, offset := parsePagination(c, 20)
 
 	countResp, err := rpcClient.UserRPC().CountAllEnabledUsers(ctx, &pb.CountAllEnabledUsersRequest{
-		Keyword:     keyword,
-		IsVerifying: isVerifying,
+		Keyword:          keyword,
+		IsVerifying:      isVerifying,
+		MobileIsVerified: mobileIsVerified,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -39,10 +46,11 @@ func handleUsersList(c *gin.Context) {
 	var items = []gin.H{}
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.UserRPC().ListEnabledUsers(ctx, &pb.ListEnabledUsersRequest{
-			Keyword:     keyword,
-			IsVerifying: isVerifying,
-			Offset:      offset,
-			Size:        size,
+			Keyword:          keyword,
+			IsVerifying:      isVerifying,
+			MobileIsVerified: mobileIsVerified,
+			Offset:           offset,
+			Size:             size,
 		})
 		if err != nil {
 			respondRPCError(c, err)
@@ -53,18 +61,26 @@ func handleUsersList(c *gin.Context) {
 			if u.NodeCluster != nil {
 				clusterName = u.NodeCluster.Name
 			}
+			identitySubmitted := false
+			if idResp, e := rpcClient.UserIdentityRPC().CheckUserIdentityIsSubmitted(ctx, &pb.CheckUserIdentityIsSubmittedRequest{UserId: u.Id}); e == nil && idResp != nil {
+				identitySubmitted = idResp.IsSubmitted
+			}
 			items = append(items, gin.H{
-				"id":          u.Id,
-				"username":    u.Username,
-				"fullname":    u.Fullname,
-				"mobile":      u.Mobile,
-				"email":       u.Email,
-				"remark":      u.Remark,
-				"isOn":        u.IsOn,
-				"isVerified":  u.IsVerified,
-				"isRejected":  u.IsRejected,
-				"clusterName": clusterName,
-				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", u.CreatedAt),
+				"id":                  u.Id,
+				"username":            u.Username,
+				"fullname":            u.Fullname,
+				"mobile":              u.Mobile,
+				"tel":                 u.Tel,
+				"email":               u.Email,
+				"verifiedMobile":      u.VerifiedMobile,
+				"verifiedEmail":       u.VerifiedEmail,
+				"remark":              u.Remark,
+				"isOn":                u.IsOn,
+				"isVerified":          u.IsVerified,
+				"isRejected":          u.IsRejected,
+				"identityIsSubmitted": identitySubmitted,
+				"clusterName":         clusterName,
+				"createdTime":         timeutil.FormatTime("Y-m-d H:i:s", u.CreatedAt),
 			})
 		}
 	}
@@ -81,9 +97,11 @@ func handleUserCreate(c *gin.Context) {
 		Password  string `json:"password"`
 		Fullname  string `json:"fullname"`
 		Mobile    string `json:"mobile"`
+		Tel       string `json:"tel"`
 		Email     string `json:"email"`
 		Remark    string `json:"remark"`
 		ClusterId int64  `json:"clusterId"`
+		OtpOn     bool   `json:"otpOn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -122,6 +140,7 @@ func handleUserCreate(c *gin.Context) {
 		Password:      req.Password,
 		Fullname:      req.Fullname,
 		Mobile:        strings.TrimSpace(req.Mobile),
+		Tel:           strings.TrimSpace(req.Tel),
 		Email:         strings.TrimSpace(req.Email),
 		Remark:        strings.TrimSpace(req.Remark),
 		NodeClusterId: req.ClusterId,
@@ -130,6 +149,12 @@ func handleUserCreate(c *gin.Context) {
 	if err != nil {
 		respondRPCError(c, err)
 		return
+	}
+	if req.OtpOn {
+		if err := updateUserOTPLogin(rpcClient, ctx, resp.UserId, true); err != nil {
+			respondRPCError(c, err)
+			return
+		}
 	}
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "创建平台用户 "+req.Username)
 	respondOK(c, gin.H{"id": resp.UserId})
@@ -164,27 +189,47 @@ func handleUserDetail(c *gin.Context) {
 	if akResp, err := rpcClient.UserAccessKeyRPC().FindAllEnabledUserAccessKeys(ctx, &pb.FindAllEnabledUserAccessKeysRequest{UserId: userId}); err == nil && akResp != nil {
 		for _, k := range akResp.UserAccessKeys {
 			accessKeys = append(accessKeys, gin.H{
-				"id":          k.Id,
-				"uniqueId":    k.UniqueId,
-				"secret":      k.Secret,
-				"description": k.Description,
-				"isOn":        k.IsOn,
+				"id":            k.Id,
+				"uniqueId":      k.UniqueId,
+				"secret":        k.Secret,
+				"description":   k.Description,
+				"isOn":          k.IsOn,
+				"accessedAt":    k.AccessedAt,
+				"accessedTime":  timeutil.FormatTime("Y-m-d H:i:s", k.AccessedAt),
 			})
 		}
 	}
 
+	var otpIsOn = false
+	otpSecret := ""
+	if u.OtpLogin != nil && u.OtpLogin.IsOn {
+		otpIsOn = true
+	}
+	if loginResp, e := rpcClient.LoginRPC().FindEnabledLogin(ctx, &pb.FindEnabledLoginRequest{UserId: userId, Type: "otp"}); e == nil && loginResp.Login != nil && loginResp.Login.IsOn {
+		otpIsOn = true
+		otpSecret = stringValue(parseJSONMap(loginResp.Login.ParamsJSON)["secret"])
+	}
 	respondOK(c, gin.H{
-		"id":          u.Id,
-		"username":    u.Username,
-		"fullname":    u.Fullname,
-		"mobile":      u.Mobile,
-		"email":       u.Email,
-		"remark":      u.Remark,
-		"isOn":        u.IsOn,
-		"isVerified":  u.IsVerified,
-		"clusterId":   clusterId,
-		"createdTime": timeutil.FormatTime("Y-m-d H:i:s", u.CreatedAt),
-		"accessKeys":  accessKeys,
+		"id":             u.Id,
+		"username":       u.Username,
+		"fullname":       u.Fullname,
+		"mobile":         u.Mobile,
+		"tel":            u.Tel,
+		"email":          u.Email,
+		"verifiedEmail":  u.VerifiedEmail,
+		"verifiedMobile": u.VerifiedMobile,
+		"remark":         u.Remark,
+		"isOn":           u.IsOn,
+		"isVerified":     u.IsVerified,
+		"isRejected":     u.IsRejected,
+		"rejectReason":   u.RejectReason,
+		"registeredIP":   u.RegisteredIP,
+		"bandwidthAlgo":  u.BandwidthAlgo,
+		"otpIsOn":        otpIsOn,
+		"otpSecret":      otpSecret,
+		"clusterId":      clusterId,
+		"createdTime":    timeutil.FormatTime("Y-m-d H:i:s", u.CreatedAt),
+		"accessKeys":     accessKeys,
 	})
 }
 
@@ -197,14 +242,17 @@ func handleUserUpdate(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Username  string `json:"username"`
-		Password  string `json:"password"`
-		Fullname  string `json:"fullname"`
-		Mobile    string `json:"mobile"`
-		Email     string `json:"email"`
-		Remark    string `json:"remark"`
-		ClusterId int64  `json:"clusterId"`
-		IsOn      bool   `json:"isOn"`
+		Username      string  `json:"username"`
+		Password      string  `json:"password"`
+		Fullname      string  `json:"fullname"`
+		Mobile        string  `json:"mobile"`
+		Tel           *string `json:"tel"`
+		Email         string  `json:"email"`
+		Remark        string  `json:"remark"`
+		ClusterId     int64   `json:"clusterId"`
+		IsOn          bool    `json:"isOn"`
+		BandwidthAlgo *string `json:"bandwidthAlgo"`
+		OtpOn         *bool   `json:"otpOn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -214,20 +262,48 @@ func handleUserUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.UserRPC().UpdateUser(adminRPCContext(c, rpcClient), &pb.UpdateUserRequest{
+	var ctx = adminRPCContext(c, rpcClient)
+	var tel = ""
+	var bandwidthAlgo = ""
+	if req.Tel == nil || req.BandwidthAlgo == nil {
+		existingResp, err := rpcClient.UserRPC().FindEnabledUser(ctx, &pb.FindEnabledUserRequest{UserId: userId})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		if existingResp.User != nil {
+			tel = existingResp.User.Tel
+			bandwidthAlgo = existingResp.User.BandwidthAlgo
+		}
+	}
+	if req.Tel != nil {
+		tel = strings.TrimSpace(*req.Tel)
+	}
+	if req.BandwidthAlgo != nil {
+		bandwidthAlgo = strings.TrimSpace(*req.BandwidthAlgo)
+	}
+	_, err := rpcClient.UserRPC().UpdateUser(ctx, &pb.UpdateUserRequest{
 		UserId:        userId,
 		Username:      strings.TrimSpace(req.Username),
 		Password:      strings.TrimSpace(req.Password),
 		Fullname:      strings.TrimSpace(req.Fullname),
 		Mobile:        strings.TrimSpace(req.Mobile),
+		Tel:           tel,
 		Email:         strings.TrimSpace(req.Email),
 		Remark:        strings.TrimSpace(req.Remark),
 		NodeClusterId: req.ClusterId,
 		IsOn:          req.IsOn,
+		BandwidthAlgo: bandwidthAlgo,
 	})
 	if err != nil {
 		respondRPCError(c, err)
 		return
+	}
+	if req.OtpOn != nil {
+		if err := updateUserOTPLogin(rpcClient, ctx, userId, *req.OtpOn); err != nil {
+			respondRPCError(c, err)
+			return
+		}
 	}
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "修改平台用户 #"+strconv.FormatInt(userId, 10))
 	respondOK(c, gin.H{"ok": true})
@@ -311,10 +387,12 @@ func handleAdminsList(c *gin.Context) {
 	}
 	var ctx = adminRPCContext(c, rpcClient)
 	var keyword = strings.TrimSpace(c.Query("keyword"))
+	var hasWeakPassword = parseBoolQuery(c, "hasWeakPassword")
 	page, size, offset := parsePagination(c, 20)
 
 	countResp, err := rpcClient.AdminRPC().CountAllEnabledAdmins(ctx, &pb.CountAllEnabledAdminsRequest{
-		Keyword: keyword,
+		Keyword:         keyword,
+		HasWeakPassword: hasWeakPassword,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -324,9 +402,10 @@ func handleAdminsList(c *gin.Context) {
 	var items = []gin.H{}
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.AdminRPC().ListEnabledAdmins(ctx, &pb.ListEnabledAdminsRequest{
-			Keyword: keyword,
-			Offset:  offset,
-			Size:    size,
+			Keyword:         keyword,
+			HasWeakPassword: hasWeakPassword,
+			Offset:          offset,
+			Size:            size,
 		})
 		if err != nil {
 			respondRPCError(c, err)
@@ -337,15 +416,18 @@ func handleAdminsList(c *gin.Context) {
 			for _, m := range a.Modules {
 				modules = append(modules, m.Code)
 			}
+			otpIsOn := a.OtpLogin != nil && a.OtpLogin.IsOn
 			items = append(items, gin.H{
-				"id":          a.Id,
-				"username":    a.Username,
-				"fullname":    a.Fullname,
-				"isSuper":     a.IsSuper,
-				"isOn":        a.IsOn,
-				"canLogin":    a.CanLogin,
-				"modules":     modules,
-				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", a.CreatedAt),
+				"id":              a.Id,
+				"username":        a.Username,
+				"fullname":        a.Fullname,
+				"isSuper":         a.IsSuper,
+				"isOn":            a.IsOn,
+				"canLogin":        a.CanLogin,
+				"modules":         modules,
+				"otpIsOn":         otpIsOn,
+				"hasWeakPassword": a.HasWeakPassword,
+				"createdTime":     timeutil.FormatTime("Y-m-d H:i:s", a.CreatedAt),
 			})
 		}
 	}
@@ -364,6 +446,7 @@ func handleAdminCreate(c *gin.Context) {
 		IsSuper  bool     `json:"isSuper"`
 		CanLogin bool     `json:"canLogin"`
 		Modules  []string `json:"modules"`
+		OtpOn    bool     `json:"otpOn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -415,6 +498,12 @@ func handleAdminCreate(c *gin.Context) {
 		respondRPCError(c, err)
 		return
 	}
+	if req.OtpOn {
+		if err := updateAdminOTPLogin(rpcClient, ctx, resp.AdminId, true); err != nil {
+			respondRPCError(c, err)
+			return
+		}
+	}
 	_ = configloaders.NotifyAdminModuleMappingChange()
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "创建系统管理员 "+req.Username)
 	respondOK(c, gin.H{"id": resp.AdminId})
@@ -436,6 +525,7 @@ func handleAdminUpdate(c *gin.Context) {
 		IsOn     bool     `json:"isOn"`
 		CanLogin bool     `json:"canLogin"`
 		Modules  []string `json:"modules"`
+		OtpOn    *bool    `json:"otpOn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -451,7 +541,8 @@ func handleAdminUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.AdminRPC().UpdateAdmin(adminRPCContext(c, rpcClient), &pb.UpdateAdminRequest{
+	var ctx = adminRPCContext(c, rpcClient)
+	_, err := rpcClient.AdminRPC().UpdateAdmin(ctx, &pb.UpdateAdminRequest{
 		AdminId:     adminId,
 		Username:    strings.TrimSpace(req.Username),
 		Password:    strings.TrimSpace(req.Password),
@@ -464,6 +555,12 @@ func handleAdminUpdate(c *gin.Context) {
 	if err != nil {
 		respondRPCError(c, err)
 		return
+	}
+	if req.OtpOn != nil {
+		if err := updateAdminOTPLogin(rpcClient, ctx, adminId, *req.OtpOn); err != nil {
+			respondRPCError(c, err)
+			return
+		}
 	}
 	_ = configloaders.NotifyAdminModuleMappingChange()
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "修改系统管理员 #"+strconv.FormatInt(adminId, 10))
@@ -510,11 +607,13 @@ func handleAdminAccessKeysList(c *gin.Context) {
 	var items = []gin.H{}
 	for _, k := range resp.UserAccessKeys {
 		items = append(items, gin.H{
-			"id":          k.Id,
-			"uniqueId":    k.UniqueId,
-			"secret":      k.Secret,
-			"description": k.Description,
-			"isOn":        k.IsOn,
+			"id":           k.Id,
+			"uniqueId":     k.UniqueId,
+			"secret":       k.Secret,
+			"description":  k.Description,
+			"isOn":         k.IsOn,
+			"accessedAt":   k.AccessedAt,
+			"accessedTime": timeutil.FormatTime("Y-m-d H:i:s", k.AccessedAt),
 		})
 	}
 	respondOK(c, gin.H{"items": items})

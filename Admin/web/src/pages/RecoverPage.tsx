@@ -61,7 +61,7 @@ export function RecoverPage() {
       setNewHosts({})
       setStep('hosts')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '连接 API 节点失败')
+      setError(err instanceof ApiError ? err.message : '连接 API节点失败')
     } finally {
       setSaving(false)
     }
@@ -83,7 +83,7 @@ export function RecoverPage() {
       })
       setStep('finish')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '修改 API 节点地址失败')
+      setError(err instanceof ApiError ? err.message : '修改 API节点地址失败')
     } finally {
       setSaving(false)
     }
@@ -122,13 +122,13 @@ export function RecoverPage() {
             <div className="flex flex-wrap gap-2">
               <Badge variant={step === 'intro' ? 'primary' : 'secondary'}>1. 介绍</Badge>
               <Badge variant={step === 'api' ? 'primary' : 'secondary'}>2. 新 API 地址</Badge>
-              <Badge variant={step === 'hosts' ? 'primary' : 'secondary'}>3. 修改 API 节点地址</Badge>
+              <Badge variant={step === 'hosts' ? 'primary' : 'secondary'}>3. 修改 API节点地址</Badge>
               <Badge variant={step === 'finish' ? 'primary' : 'secondary'}>4. 完成</Badge>
             </div>
             {error && <ErrorBanner message={error} />}
             {step === 'intro' && (
               <div className="flex flex-col gap-4">
-                <Text size="sm">可以通过恢复模式重新设置系统的 API 节点。</Text>
+                <Text size="sm">可以通过恢复模式重新设置系统的 API节点。</Text>
                 <div>
                   <Button variant="primary" onClick={() => setStep('api')}>
                     开始
@@ -139,7 +139,7 @@ export function RecoverPage() {
             {step === 'api' && (
               <div className="flex flex-col gap-4">
                 <Text variant="secondary" size="sm">
-                  输入一个可用的 API 节点信息:
+                  输入一个可用的 API节点信息:
                 </Text>
                 <Select
                   label="节点协议 *"
@@ -168,7 +168,7 @@ export function RecoverPage() {
               <div className="flex flex-col gap-4">
                 {apiNodeInfo.hosts.length === 0 ? (
                   <Text variant="secondary" size="sm">
-                    没有需要修改的 API 节点地址
+                    没有需要修改的 API节点地址
                   </Text>
                 ) : (
                   <div className="flex flex-col gap-3">

@@ -47,7 +47,8 @@ export function MetricsPage() {
   const [keys, setKeys] = useState('')
   const [period, setPeriod] = useState('30')
   const [periodUnit, setPeriodUnit] = useState('day')
-  const [value, setValue] = useState('count')
+  const [expiresPeriod, setExpiresPeriod] = useState('0')
+  const [value, setValue] = useState('${countRequest}')
   const [isPublic, setIsPublic] = useState(false)
 
   const load = useCallback(
@@ -77,13 +78,14 @@ export function MetricsPage() {
         keys: keys.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
         period: Number(period) || 30,
         periodUnit,
-        expiresPeriod: 0,
+        expiresPeriod: Number(expiresPeriod) || 0,
         value,
         isPublic,
       })
       setCreateOpen(false)
       setName('')
       setKeys('')
+      setExpiresPeriod('0')
       load(1)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '创建统计指标失败')
@@ -196,7 +198,11 @@ export function MetricsPage() {
           label="指标类型"
           value={category}
           onValueChange={(v) => setCategory(String(v ?? 'http'))}
-          items={[{ value: 'http', label: 'HTTP' }]}
+          items={[
+            { value: 'http', label: 'HTTP' },
+            { value: 'tcp', label: 'TCP' },
+            { value: 'udp', label: 'UDP' },
+          ]}
         />
         <Input
           label="统计对象（逗号或换行分隔）*"
@@ -214,19 +220,37 @@ export function MetricsPage() {
               { value: 'minute', label: '分钟' },
               { value: 'hour', label: '小时' },
               { value: 'day', label: '天' },
+              { value: 'week', label: '周' },
+              { value: 'month', label: '月' },
             ]}
           />
         </div>
+        <Input
+          label="数据保留周期（0 表示自动计算）"
+          type="number"
+          value={expiresPeriod}
+          onChange={(e) => setExpiresPeriod(e.target.value)}
+        />
         <Select
           label="统计数值"
           value={value}
-          onValueChange={(v) => setValue(String(v ?? 'count'))}
-          items={[
-            { value: 'count', label: '请求数' },
-            { value: 'bytes', label: '流量' },
-          ]}
+          onValueChange={(v) => setValue(String(v ?? '${countRequest}'))}
+          items={
+            category === 'http'
+              ? [
+                  { value: '${countRequest}', label: '请求数' },
+                  { value: '${countConnection}', label: '连接数' },
+                  { value: '${countTrafficOut}', label: '下行流量' },
+                  { value: '${countTrafficIn}', label: '上行流量' },
+                ]
+              : [
+                  { value: '${countConnection}', label: '连接数' },
+                  { value: '${countTrafficOut}', label: '下行流量' },
+                  { value: '${countTrafficIn}', label: '上行流量' },
+                ]
+          }
         />
-        <Switch label="公开指标" checked={isPublic} onCheckedChange={setIsPublic} />
+        <Switch label="公用（所有集群自动使用此指标）" checked={isPublic} onCheckedChange={setIsPublic} />
       </FormDialog>
 
       <ConfirmDialog

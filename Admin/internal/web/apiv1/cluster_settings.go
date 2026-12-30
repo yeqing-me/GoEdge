@@ -4,18 +4,22 @@ package apiv1
 
 import (
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
 	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
+	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/dns/domains/domainutils"
 	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/nodes/nodeutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/messageconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/ddosconfigs"
 	"github.com/gin-gonic/gin"
+	timeutil "github.com/iwind/TeaGo/utils/time"
 )
 
 func clusterSettingsGet(rpcClient *rpc.RPCClient, c *gin.Context, clusterId int64, section string) (gin.H, bool) {
@@ -147,12 +151,55 @@ func clusterSettingsGet(rpcClient *rpc.RPCClient, c *gin.Context, clusterId int6
 				})
 			}
 		}
+		serversResp, err := rpcClient.ServerRPC().FindAllEnabledServersDNSWithNodeClusterId(ctx, &pb.FindAllEnabledServersDNSWithNodeClusterIdRequest{NodeClusterId: clusterId})
+		if err != nil {
+			respondRPCError(c, err)
+			return nil, false
+		}
+		servers := []gin.H{}
+		for _, server := range serversResp.Servers {
+			isResolved := false
+			if domainId > 0 && len(dnsResp.Name) > 0 && len(server.DnsName) > 0 && len(domainName) > 0 {
+				if checkResp, e := rpcClient.DNSDomainRPC().ExistDNSDomainRecord(ctx, &pb.ExistDNSDomainRecordRequest{
+					DnsDomainId: domainId, Name: server.DnsName, Type: "CNAME", Value: dnsResp.Name + "." + domainName,
+				}); e == nil && checkResp != nil {
+					isResolved = checkResp.IsOk
+				}
+			}
+			servers = append(servers, gin.H{"id": server.Id, "name": server.Name, "dnsName": server.DnsName, "isResolved": isResolved})
+		}
+		var dnsHasChanges = false
+		if chResp, e := rpcClient.NodeClusterRPC().CheckNodeClusterDNSChanges(ctx, &pb.CheckNodeClusterDNSChangesRequest{NodeClusterId: clusterId}); e == nil && chResp != nil {
+			dnsHasChanges = chResp.IsChanged
+		}
+		issues := []gin.H{}
+		if iResp, e := rpcClient.DNSRPC().FindAllDNSIssues(ctx, &pb.FindAllDNSIssuesRequest{NodeClusterId: clusterId}); e == nil && iResp != nil {
+			for _, issue := range iResp.Issues {
+				issues = append(issues, gin.H{"target": issue.Target, "targetId": issue.TargetId, "type": issue.Type, "description": issue.Description, "params": issue.Params, "mustFix": issue.MustFix})
+			}
+		}
+		tasks := []gin.H{}
+		if tResp, e := rpcClient.DNSTaskRPC().FindAllDoingDNSTasks(ctx, &pb.FindAllDoingDNSTasksRequest{NodeClusterId: clusterId}); e == nil && tResp != nil {
+			for _, task := range tResp.DnsTasks {
+				tasks = append(tasks, gin.H{"id": task.Id, "type": task.Type, "isDone": task.IsDone, "isOk": task.IsOk, "error": task.Error, "updatedTime": timeutil.FormatTime("Y-m-d H:i:s", task.UpdatedAt)})
+			}
+		}
+		cnameRecords := dnsResp.CnameRecords
+		if cnameRecords == nil {
+			cnameRecords = []string{}
+		}
 		return gin.H{
-			"dnsName":      dnsResp.Name,
-			"domainName":   domainName,
-			"providerName": providerName,
-			"defaultRoute": dnsResp.DefaultRoute,
-			"records":      records,
+			"dnsName":       dnsResp.Name,
+			"domainId":      domainId,
+			"domainName":    domainName,
+			"providerName":  providerName,
+			"defaultRoute":  dnsResp.DefaultRoute,
+			"cnameRecords":  cnameRecords,
+			"dnsHasChanges": dnsHasChanges,
+			"records":       records,
+			"servers":       servers,
+			"issues":        issues,
+			"tasks":         tasks,
 		}, true
 	case "health":
 		resp, err := rpcClient.NodeClusterRPC().FindNodeClusterHealthCheckConfig(ctx, &pb.FindNodeClusterHealthCheckConfigRequest{NodeClusterId: clusterId})
@@ -281,9 +328,22 @@ func handleClusterSettingsUpdate(c *gin.Context) {
 	case "waf":
 		_, err = rpcClient.NodeClusterRPC().UpdateNodeClusterHTTPFirewallPolicyId(ctx, &pb.UpdateNodeClusterHTTPFirewallPolicyIdRequest{NodeClusterId: clusterId, HttpFirewallPolicyId: int64Number(body["firewallPolicyId"])})
 	case "dns":
+		dnsName := strings.TrimSpace(stringValue(body["dnsName"]))
+		if dnsName != "" {
+			if !domainutils.ValidateDomainFormat(dnsName) {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的DNS子域名")
+				err = errInvalidDNSName
+				break
+			}
+			if checkResp, e := rpcClient.NodeClusterRPC().CheckNodeClusterDNSName(ctx, &pb.CheckNodeClusterDNSNameRequest{NodeClusterId: clusterId, DnsName: dnsName}); e == nil && checkResp != nil && checkResp.IsUsed {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此DNS子域名已经被使用，请换一个再试")
+				err = errInvalidDNSName
+				break
+			}
+		}
 		_, err = rpcClient.NodeClusterRPC().UpdateNodeClusterDNS(ctx, &pb.UpdateNodeClusterDNSRequest{
 			NodeClusterId:       clusterId,
-			DnsName:             strings.TrimSpace(stringValue(body["dnsName"])),
+			DnsName:             dnsName,
 			DnsDomainId:         int64Number(body["domainId"]),
 			NodesAutoSync:       boolValue(body["nodesAutoSync"]),
 			ServersAutoSync:     boolValue(body["serversAutoSync"]),
@@ -328,12 +388,17 @@ func handleClusterSettingsUpdate(c *gin.Context) {
 		return
 	}
 	if err != nil {
+		if err == errInvalidDNSName {
+			return
+		}
 		respondRPCError(c, err)
 		return
 	}
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "修改集群设置("+strconv.FormatInt(clusterId, 10)+"/"+section+")")
 	respondOK(c, gin.H{"ok": true})
 }
+
+var errInvalidDNSName = errors.New("invalid dns name")
 
 func handleClusterMetricToggle(enable bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -519,7 +584,61 @@ func handleClusterHealthRun(c *gin.Context) {
 		respondRPCError(c, err)
 		return
 	}
-	respondOK(c, gin.H{"count": len(resp.Results)})
+	results := []gin.H{}
+	for _, result := range resp.Results {
+		var nodeId int64
+		var nodeName = ""
+		if result.Node != nil {
+			nodeId = result.Node.Id
+			nodeName = result.Node.Name
+		}
+		results = append(results, gin.H{
+			"nodeId": nodeId,
+			"nodeName": nodeName,
+			"nodeAddr": result.NodeAddr,
+			"isOk": result.IsOk,
+			"error": result.Error,
+			"costMs": result.CostMs,
+		})
+	}
+	respondOK(c, gin.H{"count": len(resp.Results), "results": results})
+}
+
+func handleClusterHealthCheckDomain(c *gin.Context) {
+	clusterId, ok := parseInt64Param(c, "clusterId")
+	if !ok {
+		return
+	}
+	body, ok := bindJSONMap(c)
+	if !ok {
+		return
+	}
+	var host = strings.TrimSpace(stringValue(body["host"]))
+	if host == "" || strings.Contains(host, "{") {
+		respondOK(c, gin.H{"isOk": true})
+		return
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil && h != "" {
+		host = h
+	}
+	if net.ParseIP(host) != nil {
+		respondOK(c, gin.H{"isOk": true})
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.ServerRPC().CheckServerNameDuplicationInNodeCluster(adminRPCContext(c, rpcClient), &pb.CheckServerNameDuplicationInNodeClusterRequest{
+		NodeClusterId:   clusterId,
+		ServerNames:     []string{strings.ToLower(host)},
+		SupportWildcard: true,
+	})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"isOk": len(resp.DuplicatedServerNames) > 0})
 }
 
 // ==================== Node Settings ====================
@@ -558,7 +677,7 @@ func handleNodeSettingsGet(c *gin.Context) {
 		if resp.Node.MaxCacheMemoryCapacity != nil {
 			mem = map[string]any{"count": resp.Node.MaxCacheMemoryCapacity.Count, "unit": resp.Node.MaxCacheMemoryCapacity.Unit}
 		}
-		respondOK(c, gin.H{"section": section, "maxCacheDiskCapacity": disk, "maxCacheMemoryCapacity": mem, "cacheDiskDir": resp.Node.CacheDiskDir, "cacheDiskSubDirs": parseJSONMap(resp.Node.CacheDiskSubDirsJSON)})
+		respondOK(c, gin.H{"section": section, "maxCacheDiskCapacity": disk, "maxCacheMemoryCapacity": mem, "cacheDiskDir": resp.Node.CacheDiskDir, "cacheDiskSubDirs": parseJSONList(resp.Node.CacheDiskSubDirsJSON)})
 	case "dns":
 		resp, err := rpcClient.NodeRPC().FindEnabledNodeDNS(ctx, &pb.FindEnabledNodeDNSRequest{NodeId: nodeId, NodeClusterId: clusterId})
 		if err != nil {
@@ -736,10 +855,13 @@ func handleNodeIPUpdate(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Ip        string `json:"ip"`
-		Name      string `json:"name"`
-		CanAccess bool   `json:"canAccess"`
-		IsOn      bool   `json:"isOn"`
+		Ip             string  `json:"ip"`
+		Name           string  `json:"name"`
+		Description    string  `json:"description"`
+		CanAccess      bool    `json:"canAccess"`
+		IsOn           bool    `json:"isOn"`
+		IsUp           bool    `json:"isUp"`
+		NodeClusterIds []int64 `json:"nodeClusterIds"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Ip) == "" {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 IP 地址")
@@ -750,7 +872,8 @@ func handleNodeIPUpdate(c *gin.Context) {
 		return
 	}
 	_, err := rpcClient.NodeIPAddressRPC().UpdateNodeIPAddress(adminRPCContext(c, rpcClient), &pb.UpdateNodeIPAddressRequest{
-		NodeIPAddressId: addressId, Ip: strings.TrimSpace(req.Ip), Name: strings.TrimSpace(req.Name), CanAccess: req.CanAccess, IsOn: req.IsOn, IsUp: true,
+		NodeIPAddressId: addressId, Ip: strings.TrimSpace(req.Ip), Name: strings.TrimSpace(req.Name),
+		CanAccess: req.CanAccess, IsOn: req.IsOn, IsUp: req.IsUp, ClusterIds: req.NodeClusterIds,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -764,7 +887,7 @@ func handleNodeIPUpdate(c *gin.Context) {
 func handleRegionNodesList(c *gin.Context) {
 	regionId, ok := parseInt64Param(c, "regionId")
 	if !ok {
-		return
+		regionId = parseInt64Query(c, "regionId")
 	}
 	rpcClient, ok := getRPC(c)
 	if !ok {

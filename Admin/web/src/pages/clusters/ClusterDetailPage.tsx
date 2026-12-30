@@ -66,6 +66,7 @@ interface NodeItem {
 interface GroupItem {
   id: number
   name: string
+  countNodes?: number
 }
 
 interface GrantOption {
@@ -84,6 +85,11 @@ export function ClusterDetailPage() {
   const [regions, setRegions] = useState<GroupItem[]>([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const [nodeKeyword, setNodeKeyword] = useState('')
+  const [nodeSearchInput, setNodeSearchInput] = useState('')
+  const [nodeGroupId, setNodeGroupId] = useState('0')
+  const [nodeRegionId, setNodeRegionId] = useState('0')
+  const [nodeActiveState, setNodeActiveState] = useState('-1')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -95,6 +101,9 @@ export function ClusterDetailPage() {
   const [grantId, setGrantId] = useState<string>('0')
   const [sshPort, setSshPort] = useState('22')
   const [timeZone, setTimeZone] = useState('Asia/Shanghai')
+  const [nodeMaxThreads, setNodeMaxThreads] = useState('0')
+  const [maxConcurrentReads, setMaxConcurrentReads] = useState('0')
+  const [maxConcurrentWrites, setMaxConcurrentWrites] = useState('0')
   const [autoOpenPorts, setAutoOpenPorts] = useState(true)
   const [autoRemoteStart, setAutoRemoteStart] = useState(true)
   const [autoInstallNftables, setAutoInstallNftables] = useState(true)
@@ -121,7 +130,14 @@ export function ClusterDetailPage() {
     try {
       const [detail, nodePage, groupRes, grantRes, regionRes] = await Promise.all([
         api.get<ClusterDetail>(`/clusters/${clusterId}`),
-        api.get<PagedResult<NodeItem>>(`/clusters/${clusterId}/nodes`, { page, size: pageSize }),
+        api.get<PagedResult<NodeItem>>(`/clusters/${clusterId}/nodes`, {
+          page,
+          size: pageSize,
+          keyword: nodeKeyword,
+          groupId: Number(nodeGroupId) || undefined,
+          regionId: Number(nodeRegionId) || undefined,
+          activeState: nodeActiveState === '-1' ? undefined : Number(nodeActiveState),
+        }),
         api.get<{ items: GroupItem[] }>(`/clusters/${clusterId}/groups`),
         api.get<PagedResult<GrantOption>>('/clusters/grants', { page: 1, size: 100 }),
         api.get<{ items: GroupItem[] }>('/clusters/regions'),
@@ -137,6 +153,9 @@ export function ClusterDetailPage() {
       setGrantId(String(detail.grantId || 0))
       setSshPort(String(detail.sshParams?.port || 22))
       setTimeZone(detail.timeZone || 'Asia/Shanghai')
+      setNodeMaxThreads(String(detail.nodeMaxThreads ?? 0))
+      setMaxConcurrentReads(String(detail.maxConcurrentReads ?? 0))
+      setMaxConcurrentWrites(String(detail.maxConcurrentWrites ?? 0))
       setAutoOpenPorts(detail.autoOpenPorts)
       setAutoRemoteStart(detail.autoRemoteStart)
       setAutoInstallNftables(detail.autoInstallNftables)
@@ -150,7 +169,7 @@ export function ClusterDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [clusterId, page, pageSize])
+  }, [clusterId, page, pageSize, nodeKeyword, nodeGroupId, nodeRegionId, nodeActiveState])
 
   useEffect(() => {
     void loadCluster()
@@ -168,6 +187,9 @@ export function ClusterDetailPage() {
         grantId: Number(grantId) || 0,
         sshPort: Number(sshPort) || 22,
         timeZone,
+        nodeMaxThreads: Number(nodeMaxThreads) || 0,
+        maxConcurrentReads: Number(maxConcurrentReads) || 0,
+        maxConcurrentWrites: Number(maxConcurrentWrites) || 0,
         autoOpenPorts,
         autoRemoteStart,
         autoInstallNftables,
@@ -177,7 +199,7 @@ export function ClusterDetailPage() {
         clockAutoSync,
         clockServer,
       })
-      setNotice('集群基础设置已保存')
+      setNotice('保存成功')
       void loadCluster()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存设置失败')
@@ -238,6 +260,32 @@ export function ClusterDetailPage() {
       void loadCluster()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '删除分组失败')
+    }
+  }
+
+  async function moveGroup(index: number, delta: number) {
+    const target = index + delta
+    if (!clusterId || target < 0 || target >= groups.length) return
+    const next = [...groups]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setGroups(next)
+    try {
+      await api.post(`/clusters/${clusterId}/groups/sort`, { groupIds: next.map((g) => g.id) })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存分组排序失败')
+      void loadCluster()
+    }
+  }
+
+  async function nodeAction(node: NodeItem, action: 'start' | 'stop') {
+    if (!clusterId) return
+    try {
+      await api.post(`/clusters/${clusterId}/nodes/${node.id}/${action}`)
+      setNotice(action === 'start' ? '已发送启动指令' : '已发送停止指令')
+      void loadCluster()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '操作失败')
     }
   }
 
@@ -311,6 +359,56 @@ export function ClusterDetailPage() {
 
       {tab === 'nodes' && (
         <>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setPage(1)
+              setNodeKeyword(nodeSearchInput.trim())
+            }}
+          >
+            <Input
+              placeholder="搜索节点名称..."
+              aria-label="搜索节点"
+              value={nodeSearchInput}
+              onChange={(e) => setNodeSearchInput(e.target.value)}
+              className="w-52"
+            />
+            <Select
+              aria-label="节点分组"
+              value={nodeGroupId}
+              onValueChange={(v) => {
+                setNodeGroupId(String(v ?? '0'))
+                setPage(1)
+              }}
+              items={[{ value: '0', label: '全部分组' }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]}
+            />
+            <Select
+              aria-label="节点区域"
+              value={nodeRegionId}
+              onValueChange={(v) => {
+                setNodeRegionId(String(v ?? '0'))
+                setPage(1)
+              }}
+              items={[{ value: '0', label: '全部区域' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
+            />
+            <Select
+              aria-label="节点状态"
+              value={nodeActiveState}
+              onValueChange={(v) => {
+                setNodeActiveState(String(v ?? '-1'))
+                setPage(1)
+              }}
+              items={[
+                { value: '-1', label: '全部状态' },
+                { value: '1', label: '在线' },
+                { value: '0', label: '离线' },
+              ]}
+            />
+            <Button type="submit" variant="secondary" size="sm">
+              搜索
+            </Button>
+          </form>
           {!nodes || nodes.items.length === 0 ? (
             <EmptyState
               title="暂无边缘节点"
@@ -344,11 +442,12 @@ export function ClusterDetailPage() {
               <Table.Header>
                 <Table.Row>
                   <Table.Head>节点名称</Table.Head>
-                  <Table.Head>IP 地址</Table.Head>
+                  <Table.Head>IP地址</Table.Head>
                   <Table.Head>状态</Table.Head>
                   <Table.Head>CPU / 内存 / 负载</Table.Head>
+                  <Table.Head>分组 / 区域</Table.Head>
                   <Table.Head>版本</Table.Head>
-                  <Table.Head className="w-36">操作</Table.Head>
+                  <Table.Head className="w-56">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
               <Table.Body>
@@ -391,6 +490,11 @@ export function ClusterDetailPage() {
                     </Table.Cell>
                     <Table.Cell>
                       <Text variant="secondary" size="xs">
+                        {[node.groupName, node.regionName].filter(Boolean).join(' / ') || '-'}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
                         {node.version ? `v${node.version}` : '-'}
                       </Text>
                     </Table.Cell>
@@ -402,6 +506,12 @@ export function ClusterDetailPage() {
                           onClick={() => navigate(`/clusters/${clusterId}/nodes/${node.id}`)}
                         >
                           详情
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => void nodeAction(node, 'start')}>
+                          启动
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => void nodeAction(node, 'stop')}>
+                          停止
                         </Button>
                         <IconActionButton
                           label="删除节点"
@@ -430,7 +540,7 @@ export function ClusterDetailPage() {
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
-                label="默认 SSH 认证"
+                label="默认 SSH认证"
                 value={grantId}
                 onValueChange={(val) => setGrantId(String(val ?? '0'))}
                 items={[
@@ -439,13 +549,18 @@ export function ClusterDetailPage() {
                 ]}
               />
               <Input
-                label="默认 SSH 端口"
+                label="默认 SSH端口"
                 type="number"
                 value={sshPort}
                 onChange={(e) => setSshPort(e.target.value)}
               />
             </div>
             <Input label="集群时区" value={timeZone} onChange={(e) => setTimeZone(e.target.value)} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Input label="节点最大线程数（0 为默认）" type="number" value={nodeMaxThreads} onChange={(e) => setNodeMaxThreads(e.target.value)} />
+              <Input label="最大并发读" type="number" value={maxConcurrentReads} onChange={(e) => setMaxConcurrentReads(e.target.value)} />
+              <Input label="最大并发写" type="number" value={maxConcurrentWrites} onChange={(e) => setMaxConcurrentWrites(e.target.value)} />
+            </div>
 
             <div className="flex flex-col gap-3 border-t border-kumo-line pt-4">
               <Switch
@@ -495,7 +610,7 @@ export function ClusterDetailPage() {
 
             <div>
               <Button variant="primary" loading={saving} onClick={saveSettings}>
-                保存设置
+                保存
               </Button>
             </div>
           </div>
@@ -529,15 +644,25 @@ export function ClusterDetailPage() {
               <Table.Header>
                 <Table.Row>
                   <Table.Head>分组名称</Table.Head>
-                  <Table.Head className="w-24">操作</Table.Head>
+                  <Table.Head>节点数</Table.Head>
+                  <Table.Head className="w-40">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
               <Table.Body>
-                {groups.map((g) => (
+                {groups.map((g, index) => (
                   <Table.Row key={g.id}>
                     <Table.Cell>{g.name}</Table.Cell>
                     <Table.Cell>
+                      <Badge variant="secondary">{g.countNodes ?? 0}</Badge>
+                    </Table.Cell>
+                    <Table.Cell>
                       <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => void moveGroup(index, -1)}>
+                          上移
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={index === groups.length - 1} onClick={() => void moveGroup(index, 1)}>
+                          下移
+                        </Button>
                         <IconActionButton
                           label="修改分组"
                           icon={PencilSimpleIcon}

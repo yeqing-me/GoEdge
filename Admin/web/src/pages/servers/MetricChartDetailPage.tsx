@@ -287,6 +287,7 @@ export function MetricChartDetailPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [showTestData, setShowTestData] = useState(false)
 
   const load = useCallback(async () => {
     if (!itemId || !chartId) return
@@ -336,7 +337,7 @@ export function MetricChartDetailPage() {
         ignoreEmptyKeys,
         ignoredKeys: ignoredKeys.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean),
       })
-      setNotice('图表已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -344,6 +345,18 @@ export function MetricChartDetailPage() {
       setSaving(false)
     }
   }
+
+  const testStats: MetricStat[] = Array.from({ length: 12 }, (_, index) => {
+    const hour = String(index + 1).padStart(2, '0')
+    const keys = ['example.com', '/static/app.js', '/api/data']
+    return {
+      id: -(index + 1),
+      time: `2026-01-01 ${hour}:00`,
+      keys: [keys[index % keys.length], `object-${(index % 4) + 1}`],
+      value: Math.round(1000 + Math.sin(index / 2) * 300 + index * 60),
+      ratio: 0,
+    }
+  })
 
   const base = `/servers/metrics/${itemId}/charts/${chartId}`
   const groups: SideNavGroup[] = [
@@ -462,10 +475,20 @@ export function MetricChartDetailPage() {
             </div>
           )}
           <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
-            <Text variant="heading" as="h3">
-              数据图表
-            </Text>
-            <ChartVisualization chart={chart} stats={stats} />
+            <div className="flex items-center justify-between">
+              <Text variant="heading" as="h3">
+                数据图表
+              </Text>
+              <Button variant="secondary" size="sm" onClick={() => setShowTestData((value) => !value)}>
+                {showTestData ? '显示实际数据' : '显示测试数据'}
+              </Button>
+            </div>
+            {showTestData && (
+              <Text variant="secondary" size="sm">
+                图中数据均为测试数据.
+              </Text>
+            )}
+            <ChartVisualization chart={chart} stats={showTestData ? testStats : stats} />
           </section>
         </div>
       )}

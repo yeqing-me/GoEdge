@@ -258,7 +258,7 @@ export function ServerDomainsPage() {
       await addCertToHttps(certId)
       setBindDomain(null)
       setBindCertId('')
-      setNotice('SSL 证书已绑定')
+      setNotice('SSL证书已绑定')
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '绑定证书失败')
@@ -336,7 +336,7 @@ export function ServerDomainsPage() {
               接入地址
             </Text>
             <Text variant="secondary" size="sm">
-              到域名的 DNS 服务商，为下面每个域名添加一条记录指向这个地址，解析生效后开始加速
+              到域名的 DNS服务商，为下面每个域名添加一条记录指向这个地址，解析生效后开始加速
             </Text>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -440,7 +440,7 @@ export function ServerDomainsPage() {
                     />
                   </Table.Head>
                   <Table.Head>域名</Table.Head>
-                  <Table.Head>SSL 证书</Table.Head>
+                  <Table.Head>SSL证书</Table.Head>
                   <Table.Head>DNS 生效状态</Table.Head>
                   <Table.Head className="w-24">操作</Table.Head>
                 </Table.Row>
@@ -629,7 +629,7 @@ export function ServerDomainsPage() {
       <FormDialog
         open={bindDomain !== null}
         onOpenChange={(open) => !open && setBindDomain(null)}
-        title="绑定 SSL 证书"
+        title="绑定 SSL证书"
         description={bindDomain ? `为域名「${bindDomain}」绑定已有证书` : undefined}
         submitText="绑定"
         loading={saving}
@@ -641,7 +641,7 @@ export function ServerDomainsPage() {
           </Text>
         ) : (
           <Select
-            label="SSL 证书"
+            label="SSL证书"
             value={bindCertId}
             onValueChange={(value) => setBindCertId(String(value ?? ''))}
             items={certs.map((cert) => ({ value: String(cert.id), label: cert.name }))}

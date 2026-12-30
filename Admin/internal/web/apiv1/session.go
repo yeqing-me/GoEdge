@@ -61,6 +61,17 @@ func requireAuth() gin.HandlerFunc {
 				return
 			}
 		}
+		var skipRegionCheck = c.Request.URL.Path == Prefix+"/auth/me" || c.Request.URL.Path == Prefix+"/auth/validate"
+		if !skipRegionCheck && securityConfig != nil && securityConfig.CheckClientRegion {
+			var oldRegion = values["@region"]
+			if len(oldRegion) > 0 {
+				var currentRegion = loginutils.LookupIPRegion(loginutils.RemoteIPFromRequest(c.Request))
+				if currentRegion != oldRegion {
+					respondError(c, http.StatusUnauthorized, "region_changed", "客户端区域已发生变化，请重新验证")
+					return
+				}
+			}
+		}
 
 		if !configloaders.CheckAdmin(adminId) {
 			deleteSession(sid)

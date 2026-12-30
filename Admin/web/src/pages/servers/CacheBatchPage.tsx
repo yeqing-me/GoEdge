@@ -42,6 +42,7 @@ export function CacheBatchPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [failKeys, setFailKeys] = useState<{ key: string; reason: number }[]>([])
 
   const loadTasks = useCallback(
     (p = page) => {
@@ -71,12 +72,18 @@ export function CacheBatchPage() {
     setSubmitting(true)
     setError('')
     setNotice('')
+    setFailKeys([])
     try {
-      await api.post('/servers/cache-tasks', {
+      const res = await api.post<{ submitted?: boolean; failKeys?: { key: string; reason: number }[] }>('/servers/cache-tasks', {
         type: tab === 'fetch' ? 'fetch' : 'purge',
         keyType: tab === 'fetch' ? 'key' : keyType,
         keys,
       })
+      if (res.submitted === false) {
+        setFailKeys(res.failKeys ?? [])
+        setError(`有 ${res.failKeys?.length ?? 0} 个 URL 无法完成操作，请删除后重试`)
+        return
+      }
       setUrlsText('')
       setNotice(tab === 'fetch' ? '预热任务已提交' : '刷新任务已提交')
       loadTasks(1)
@@ -140,6 +147,15 @@ export function CacheBatchPage() {
                 {tab === 'fetch' ? '提交预热任务' : '提交刷新任务'}
               </Button>
             </div>
+            {failKeys.length > 0 && (
+              <div className="flex flex-col gap-1">
+                {failKeys.map((item) => (
+                  <Text key={item.key} variant="error" size="sm">
+                    {item.key}: 无法处理 (原因代码 {item.reason})
+                  </Text>
+                ))}
+              </div>
+            )}
           </div>
         </LayerCard>
       )}

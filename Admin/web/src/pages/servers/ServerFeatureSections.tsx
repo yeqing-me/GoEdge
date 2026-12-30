@@ -92,7 +92,7 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         fastcgiIds: list.map((item) => item.id),
       })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 FastCGI 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载 FastCGI设置失败')
     } finally {
       setLoading(false)
     }
@@ -108,10 +108,10 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
     setNotice('')
     try {
       await api.put(`${baseUrl}/settings/fastcgi`, { fastcgi: ref })
-      setNotice('FastCGI 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存 FastCGI 设置失败')
+      setError(err instanceof ApiError ? err.message : '保存 FastCGI设置失败')
     } finally {
       setSaving(false)
     }
@@ -164,16 +164,16 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         const created = normalizeFastcgi(res.fastcgi)
         setConfigs((prev) => [...prev, created])
         setRef((prev) => ({ ...prev, fastcgiIds: [...prev.fastcgiIds, created.id] }))
-        setNotice('FastCGI 服务已创建，保存设置后生效')
+        setNotice('FastCGI服务已创建，保存设置后生效')
       } else {
         const res = await api.put<{ fastcgi: unknown }>(`/servers/fastcgi-configs/${editingId}`, payload)
         const updated = normalizeFastcgi(res.fastcgi)
         setConfigs((prev) => prev.map((item) => (item.id === editingId ? updated : item)))
-        setNotice('FastCGI 服务已更新，保存设置后生效')
+        setNotice('FastCGI服务已更新，保存设置后生效')
       }
       setDialogOpen(false)
     } catch (err) {
-      setDialogError(err instanceof ApiError ? err.message : '保存 FastCGI 服务失败')
+      setDialogError(err instanceof ApiError ? err.message : '保存 FastCGI服务失败')
     } finally {
       setSaving(false)
     }
@@ -188,7 +188,7 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
   return (
     <div className="flex flex-col gap-5">
       <Text variant="heading" size="lg" as="h2">
-        FastCGI
+        Fastcgi
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
@@ -198,14 +198,14 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         {ref.isOn && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Text size="sm">FastCGI 服务</Text>
+              <Text size="sm">Fastcgi服务</Text>
               <Button variant="secondary" size="sm" icon={PlusIcon} onClick={openCreate}>
-                添加 FastCGI 服务
+                添加Fastcgi服务
               </Button>
             </div>
             {configs.length === 0 ? (
               <Text variant="secondary" size="sm">
-                尚未添加 FastCGI 服务
+                尚未添加Fastcgi服务
               </Text>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -213,8 +213,8 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
                   <Badge key={config.id} variant={config.isOn ? 'secondary' : 'secondary'}>
                     <span className="inline-flex items-center gap-1.5">
                       {config.address}
-                      <IconActionButton label="修改 FastCGI 服务" icon={PencilSimpleIcon} onClick={() => openEdit(config)} />
-                      <IconActionButton label="移除 FastCGI 服务" icon={XIcon} onClick={() => removeConfig(config.id)} />
+                      <IconActionButton label="修改Fastcgi服务" icon={PencilSimpleIcon} onClick={() => openEdit(config)} />
+                      <IconActionButton label="移除Fastcgi服务" icon={XIcon} onClick={() => removeConfig(config.id)} />
                     </span>
                   </Badge>
                 ))}
@@ -224,7 +224,7 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         )}
         <div>
           <Button variant="primary" loading={saving} onClick={() => void saveRef()}>
-            保存设置
+            保存
           </Button>
         </div>
       </div>
@@ -232,13 +232,13 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
       <FormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editingId === null ? '添加 Fastcgi 服务' : '修改 Fastcgi 服务'}
+        title={editingId === null ? '添加Fastcgi服务' : '修改Fastcgi服务'}
         loading={saving}
         size="lg"
         onSubmit={submitConfig}
       >
         {dialogError && <ErrorBanner message={dialogError} />}
-        <Input label="Fastcgi 地址 *" placeholder="比如 127.0.0.1:9000" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <Input label="Fastcgi地址 *" placeholder="比如 127.0.0.1:9000" value={address} onChange={(e) => setAddress(e.target.value)} />
         <div className="flex flex-col gap-2">
           <Text size="sm">自定义参数集</Text>
           {params.map((param, index) => (
@@ -279,7 +279,7 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         <Input label="读取超时时间（秒）" type="number" value={readTimeout} onChange={(e) => setReadTimeout(e.target.value)} />
         <Input label="连接池尺寸" type="number" value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
         <Input label="PATH_INFO 匹配" value={pathInfoPattern} onChange={(e) => setPathInfoPattern(e.target.value)} />
-        <Switch label="启用当前 Fastcgi" checked={addressIsOn} onCheckedChange={setAddressIsOn} />
+        <Switch label="启用当前Fastcgi" checked={addressIsOn} onCheckedChange={setAddressIsOn} />
       </FormDialog>
     </div>
   )
@@ -342,7 +342,7 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
         requestOrigin: String(cfgValue.requestOrigin ?? ''),
       })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 WebSocket 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载 WebSocket设置失败')
     } finally {
       setLoading(false)
     }
@@ -361,10 +361,10 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
         websocketRef: ref,
         websocketConfig: config,
       })
-      setNotice('WebSocket 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存 WebSocket 设置失败')
+      setError(err instanceof ApiError ? err.message : '保存 WebSocket设置失败')
     } finally {
       setSaving(false)
     }
@@ -390,13 +390,13 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
   return (
     <div className="flex flex-col gap-5">
       <Text variant="heading" size="lg" as="h2">
-        WebSocket
+        Websocket
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
         <Switch label="优先于上级配置" checked={ref.isPrior} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
-        <Switch label="启用 WebSocket" checked={ref.isOn} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
+        <Switch label="启用Websocket" checked={ref.isOn} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
         {ref.isOn && (
           <>
             <Switch
@@ -464,7 +464,7 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
         )}
         <div>
           <Button variant="primary" loading={saving} onClick={() => void save()}>
-            保存设置
+            保存
           </Button>
         </div>
       </div>

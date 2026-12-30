@@ -1,6 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
+import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
@@ -25,10 +26,16 @@ interface UserItem {
   username: string
   fullname: string
   mobile: string
+  tel?: string
   email: string
+  verifiedMobile?: string
+  verifiedEmail?: string
   remark: string
   isOn: boolean
   isVerified: boolean
+  isRejected?: boolean
+  identityIsSubmitted?: boolean
+  clusterId?: number
   clusterName: string
   createdTime: string
 }
@@ -48,6 +55,9 @@ export function UsersPage() {
   const [pageSize, setPageSize] = useState(20)
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
+  const [verifying, setVerifying] = useState(false)
+  const [mobileIsVerified, setMobileIsVerified] = useState('-1')
+  const [clusters, setClusters] = useState<{ id: number; name: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -55,10 +65,14 @@ export function UsersPage() {
   const [editing, setEditing] = useState<UserItem | null>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [password2, setPassword2] = useState('')
   const [fullname, setFullname] = useState('')
   const [mobile, setMobile] = useState('')
+  const [tel, setTel] = useState('')
   const [email, setEmail] = useState('')
   const [remark, setRemark] = useState('')
+  const [clusterId, setClusterId] = useState('0')
+  const [otpOn, setOtpOn] = useState(false)
   const [isOn, setIsOn] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null)
@@ -72,26 +86,43 @@ export function UsersPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<UserItem>>('/users', { page: p, size: pageSize, keyword })
+        .get<PagedResult<UserItem>>('/users', {
+          page: p,
+          size: pageSize,
+          keyword,
+          isVerifying: verifying || undefined,
+          mobileIsVerified: mobileIsVerified === '-1' ? undefined : Number(mobileIsVerified),
+        })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载平台用户失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize, keyword],
+    [page, pageSize, keyword, verifying, mobileIsVerified],
   )
 
   useEffect(() => {
     load(page)
   }, [page, load])
 
+  useEffect(() => {
+    api
+      .get<PagedResult<{ id: number; name: string }>>('/clusters/options', { page: 1, size: 200 })
+      .then((res) => setClusters(res.items ?? []))
+      .catch(() => {})
+  }, [])
+
   function openCreate() {
     setEditing(null)
     setUsername('')
     setPassword('')
+    setPassword2('')
     setFullname('')
     setMobile('')
+    setTel('')
     setEmail('')
     setRemark('')
+    setClusterId('0')
+    setOtpOn(false)
     setIsOn(true)
     setDialogOpen(true)
   }
@@ -102,8 +133,11 @@ export function UsersPage() {
     setPassword('')
     setFullname(u.fullname)
     setMobile(u.mobile)
+    setTel(u.tel || '')
     setEmail(u.email)
     setRemark(u.remark)
+    setClusterId(String(u.clusterId || 0))
+    setOtpOn(false)
     setIsOn(u.isOn)
     setDialogOpen(true)
   }
@@ -112,7 +146,12 @@ export function UsersPage() {
     setSaving(true)
     setError('')
     try {
-      const payload = { username, password, fullname, mobile, email, remark, isOn }
+      if (!editing && password !== password2) {
+        setError('两次输入的密码不一致')
+        setSaving(false)
+        return
+      }
+      const payload = { username, password, fullname, mobile, tel, email, remark, clusterId: Number(clusterId) || 0, otpOn, isOn }
       if (editing) {
         await api.put(`/users/${editing.id}`, payload)
       } else {
@@ -175,7 +214,7 @@ export function UsersPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="平台用户"
+        title="用户列表"
         description="管理租户/终端用户账号、状态与 API AccessKey"
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
@@ -193,11 +232,36 @@ export function UsersPage() {
         }}
       >
         <Input
-          placeholder="搜索用户名、姓名、邮箱、手机..."
+          placeholder="用户名、全名、手机号..."
           aria-label="搜索平台用户"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="w-64"
+        />
+        <Select
+          aria-label="审核状态"
+          value={verifying ? '1' : '0'}
+          onValueChange={(v) => {
+            setVerifying(String(v) === '1')
+            setPage(1)
+          }}
+          items={[
+            { value: '0', label: '全部用户' },
+            { value: '1', label: '待审核' },
+          ]}
+        />
+        <Select
+          aria-label="手机号绑定状态"
+          value={mobileIsVerified}
+          onValueChange={(v) => {
+            setMobileIsVerified(String(v ?? '-1'))
+            setPage(1)
+          }}
+          items={[
+            { value: '-1', label: '手机号绑定状态' },
+            { value: '1', label: '已绑定' },
+            { value: '0', label: '未绑定' },
+          ]}
         />
         <Button type="submit" variant="secondary">
           搜索
@@ -209,7 +273,7 @@ export function UsersPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无平台用户" />
+        <EmptyState title="暂无用户" />
       ) : (
         <Table
           footer={
@@ -227,11 +291,13 @@ export function UsersPage() {
         >
           <Table.Header>
             <Table.Row>
-              <Table.Head>用户名 / 姓名</Table.Head>
-              <Table.Head>联系方式</Table.Head>
-              <Table.Head>所属集群</Table.Head>
+              <Table.Head>用户名</Table.Head>
+              <Table.Head>全名</Table.Head>
+              <Table.Head>关联集群</Table.Head>
+              <Table.Head>绑定手机号</Table.Head>
+              <Table.Head>联系手机号</Table.Head>
+              <Table.Head>注册时间</Table.Head>
               <Table.Head>状态</Table.Head>
-              <Table.Head>创建时间</Table.Head>
               <Table.Head className="w-36">操作</Table.Head>
             </Table.Row>
           </Table.Header>
@@ -243,26 +309,26 @@ export function UsersPage() {
                 onClick={() => navigate(`/users/${u.id}`)}
               >
                 <Table.Cell>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1">
                     <Text size="sm">{u.username}</Text>
-                    <Text variant="secondary" size="xs">
-                      {u.fullname}
-                    </Text>
+                    <div className="flex flex-wrap gap-1">
+                      {!u.isVerified && <Badge variant="error">信息未审核</Badge>}
+                      {u.isRejected && <Badge variant="error">信息已拒绝</Badge>}
+                      {u.identityIsSubmitted && <Badge variant="beta">实名未审核</Badge>}
+                    </div>
                   </div>
                 </Table.Cell>
-                <Table.Cell>
-                  <Text variant="secondary" size="xs">
-                    {[u.mobile, u.email].filter(Boolean).join(' / ') || '-'}
-                  </Text>
-                </Table.Cell>
+                <Table.Cell>{u.fullname || '-'}</Table.Cell>
                 <Table.Cell>{u.clusterName || '-'}</Table.Cell>
-                <Table.Cell>
-                  <StatusBadge active={u.isOn} />
-                </Table.Cell>
+                <Table.Cell>{u.verifiedMobile || '-'}</Table.Cell>
+                <Table.Cell>{u.mobile || '-'}</Table.Cell>
                 <Table.Cell>
                   <Text variant="secondary" size="xs">
                     {u.createdTime}
                   </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={u.isOn} />
                 </Table.Cell>
                 <Table.Cell onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-1">
@@ -336,28 +402,52 @@ export function UsersPage() {
       <FormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editing ? '修改平台用户' : '创建平台用户'}
+        title={editing ? '修改用户' : '创建用户'}
         loading={saving}
         onSubmit={save}
       >
-        <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
-        <Input
-          label={editing ? '登录密码（留空不修改）' : '登录密码 *'}
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <Text variant="secondary" size="xs">用户名只能是英文、数字、下划线的组合。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input
+            label={editing ? '密码（留空不修改）' : '密码 *'}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {editing && <Text variant="secondary" size="xs">留空表示不修改。</Text>}
+        </div>
+        {!editing && <Input label="确认密码 *" type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} />}
+        <div className="flex flex-col gap-1">
+          <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
+          <Text variant="secondary" size="xs">用户姓名或者公司名称等等。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="关联集群"
+            value={clusterId}
+            onValueChange={(v) => setClusterId(String(v ?? '0'))}
+            items={[{ value: '0', label: '不指定' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
+          />
+          <Text variant="secondary" size="xs">用户发布的网站会自动部署到此集群。</Text>
+        </div>
         <Input label="手机号" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+        <Input label="联系电话" value={tel} onChange={(e) => setTel(e.target.value)} />
         <Input label="电子邮箱" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Switch label="启用OTP" checked={otpOn} onCheckedChange={setOtpOn} />
+          <Text variant="secondary" size="xs">启用OTP认证后，在用户登录的时候需要同时填写OTP动态密码。</Text>
+        </div>
         <Input label="备注" value={remark} onChange={(e) => setRemark(e.target.value)} />
-        {editing && <Switch label="启用账号" checked={isOn} onCheckedChange={setIsOn} />}
+        {editing && <Switch label="启用当前用户" checked={isOn} onCheckedChange={setIsOn} />}
       </FormDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="删除平台用户"
+        title="删除用户"
         description={`确定要删除用户「${deleteTarget?.username ?? ''}」吗？`}
         confirmText="删除"
         loading={saving}

@@ -26,6 +26,9 @@ interface CertDetail {
   keyData: string
   dnsNames: string[]
   commonNames: string[]
+  topIssuer?: string
+  userId?: number
+  userName?: string
   isCA: boolean
   isACME: boolean
   beginTime: string
@@ -160,13 +163,22 @@ export function CertDetailPage() {
         </div>
         <div className="flex flex-col gap-1">
           <Text variant="secondary" size="xs">
+            所属用户 / 顶级发行组织
+          </Text>
+          <Text size="sm">
+            {cert.userId ? cert.userName || `用户 #${cert.userId}` : '管理员'}
+            {cert.topIssuer ? ` · ${cert.topIssuer}` : ''}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Text variant="secondary" size="xs">
             关联网站
           </Text>
           <Text size="sm">{cert.servers.length}</Text>
         </div>
         <div className="flex flex-col gap-1">
           <Text variant="secondary" size="xs">
-            关联 API 节点
+            关联 API节点
           </Text>
           <Text size="sm">{cert.countAPINodes}</Text>
         </div>
@@ -232,7 +244,25 @@ export function CertDetailPage() {
           <Switch label="启用证书" checked={isOn} onCheckedChange={setIsOn} />
           <Switch label="CA 证书（无需私钥）" checked={isCA} onCheckedChange={setIsCA} />
           <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!certData}
+                onClick={() => window.open(`/api/v1/servers/certs/${cert.id}/download/cert?inline=1`, '_blank')}
+              >
+                查看证书
+              </Button>
+              {!isCA && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!keyData}
+                  onClick={() => window.open(`/api/v1/servers/certs/${cert.id}/download/key?inline=1`, '_blank')}
+                >
+                  查看私钥
+                </Button>
+              )}
               <Button variant="secondary" size="sm" disabled={!certData} onClick={() => downloadText(`${cert.name}.crt`, certData)}>
                 下载证书
               </Button>

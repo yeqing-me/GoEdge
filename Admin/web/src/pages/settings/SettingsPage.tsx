@@ -2,19 +2,33 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
+import { FileUploadField } from '@/components/FileUploadField'
+import { OptionSelector } from '@/components/OptionSelector'
 import { ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
+
+interface TimeZoneLocation {
+  name: string
+  offset: string
+  group: string
+}
 
 interface UIConfig {
   productName: string
   adminSystemName: string
   showVersion: boolean
   version: string
-  showOpenSourceInfo: boolean
+  showFinance: boolean
+  faviconFileId: number
+  logoFileId: number
+  defaultPageSize: number
+  timeZone: string
+  dnsResolver: { type: string }
 }
 
 interface SecurityConfig {
@@ -71,8 +85,14 @@ export function SettingsPage() {
     adminSystemName: '',
     showVersion: true,
     version: '',
-    showOpenSourceInfo: true,
+    showFinance: false,
+    faviconFileId: 0,
+    logoFileId: 0,
+    defaultPageSize: 10,
+    timeZone: 'Asia/Shanghai',
+    dnsResolver: { type: 'default' },
   })
+  const [timeZoneLocations, setTimeZoneLocations] = useState<TimeZoneLocation[]>([])
   const [sec, setSec] = useState<SecurityConfig>({
     frame: 'SAMEORIGIN',
     allowCountryIds: [],
@@ -110,7 +130,22 @@ export function SettingsPage() {
         api.get<SecurityConfig>('/settings/security'),
         api.get<UpdatesConfig>('/settings/updates'),
       ])
-      if (uiRes.status === 'fulfilled') setUi(uiRes.value)
+      if (uiRes.status === 'fulfilled') {
+        const value = uiRes.value as UIConfig & { timeZoneLocations?: TimeZoneLocation[] }
+        setUi({
+          productName: value.productName || '',
+          adminSystemName: value.adminSystemName || '',
+          showVersion: Boolean(value.showVersion),
+          version: value.version || '',
+          showFinance: Boolean(value.showFinance),
+          faviconFileId: Number(value.faviconFileId) || 0,
+          logoFileId: Number(value.logoFileId) || 0,
+          defaultPageSize: Number(value.defaultPageSize) || 10,
+          timeZone: value.timeZone || 'Asia/Shanghai',
+          dnsResolver: { type: value.dnsResolver?.type || 'default' },
+        })
+        setTimeZoneLocations(Array.isArray(value.timeZoneLocations) ? value.timeZoneLocations : [])
+      }
       if (secRes.status === 'fulfilled') {
         setSec({
           frame: secRes.value.frame || '',
@@ -146,7 +181,7 @@ export function SettingsPage() {
     setNotice('')
     try {
       await api.put('/settings/ui', ui)
-      setNotice('界面设置已保存')
+      setNotice('保存成功')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
@@ -160,7 +195,7 @@ export function SettingsPage() {
     setNotice('')
     try {
       await api.put('/settings/security', sec)
-      setNotice('安全设置已保存')
+      setNotice('保存成功')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
@@ -177,7 +212,7 @@ export function SettingsPage() {
         autoCheck: updates.autoCheck,
         ignoredVersion: updates.ignoredVersion,
       })
-      setNotice('更新检查设置已保存')
+      setNotice('保存成功')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
@@ -271,29 +306,103 @@ export function SettingsPage() {
       {tab === 'ui' && (
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
-            <Input
-              label="产品名称"
-              value={ui.productName}
-              onChange={(e) => setUi({ ...ui, productName: e.target.value })}
+            <div className="flex flex-col gap-1">
+              <Input
+                label="产品名称 *"
+                value={ui.productName}
+                onChange={(e) => setUi({ ...ui, productName: e.target.value })}
+              />
+              <Text variant="secondary" size="xs">{'可以使用变量 ${product.name} 在网页里展示此名称，建议仅包含英文和数字字符。'}</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="管理员系统名称 *"
+                value={ui.adminSystemName}
+                onChange={(e) => setUi({ ...ui, adminSystemName: e.target.value })}
+              />
+              <Text variant="secondary" size="xs">当前管理系统界面上显示的名称。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="定制版本号"
+                value={ui.version}
+                onChange={(e) => setUi({ ...ui, version: e.target.value })}
+              />
+              <Text variant="secondary" size="xs">定制自己的版本号，留空表示使用系统自带的版本号。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="显示版本号"
+                checked={ui.showVersion}
+                onCheckedChange={(v) => setUi({ ...ui, showVersion: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，在界面中显示系统版本号。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="显示财务相关功能"
+                checked={ui.showFinance}
+                onCheckedChange={(v) => setUi({ ...ui, showFinance: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，表示在菜单中显示财务管理功能。</Text>
+            </div>
+            <FileUploadField
+              label="浏览器图标"
+              accept=".png,image/png"
+              fileId={ui.faviconFileId}
+              previewUrl={ui.faviconFileId ? `/api/v1/ui/image/${ui.faviconFileId}` : undefined}
+              onUploaded={(file) => setUi({ ...ui, faviconFileId: file.fileId })}
+              onClear={() => setUi({ ...ui, faviconFileId: 0 })}
             />
-            <Input
-              label="管理系统标题"
-              value={ui.adminSystemName}
-              onChange={(e) => setUi({ ...ui, adminSystemName: e.target.value })}
+            <FileUploadField
+              label="Logo"
+              accept=".png,image/png"
+              fileId={ui.logoFileId}
+              previewUrl={ui.logoFileId ? `/api/v1/ui/image/${ui.logoFileId}` : undefined}
+              onUploaded={(file) => setUi({ ...ui, logoFileId: file.fileId })}
+              onClear={() => setUi({ ...ui, logoFileId: 0 })}
             />
-            <Input
-              label="自定义版本号（留空显示实际版本）"
-              value={ui.version}
-              onChange={(e) => setUi({ ...ui, version: e.target.value })}
-            />
-            <Switch
-              label="显示版本号"
-              checked={ui.showVersion}
-              onCheckedChange={(v) => setUi({ ...ui, showVersion: v })}
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                label="每页显示数"
+                type="number"
+                value={String(ui.defaultPageSize)}
+                onChange={(e) => setUi({ ...ui, defaultPageSize: Number(e.target.value) || 10 })}
+              />
+              <Text variant="secondary" size="xs">在有分页的地方每页显示数量；不能超过100。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="时区"
+                value={ui.timeZone}
+                onValueChange={(v) => setUi({ ...ui, timeZone: String(v ?? 'Asia/Shanghai') })}
+                items={
+                  timeZoneLocations.length > 0
+                    ? timeZoneLocations.map((item) => ({
+                        value: item.name,
+                        label: `${item.name} (${item.offset})`,
+                      }))
+                    : [{ value: 'Asia/Shanghai', label: 'Asia/Shanghai (+08:00)' }]
+                }
+              />
+              <Text variant="secondary" size="xs">当前管理系统显示时间使用的时区。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="使用的DNS解析库"
+                value={ui.dnsResolver.type}
+                onValueChange={(v) => setUi({ ...ui, dnsResolver: { type: String(v ?? 'default') } })}
+                items={[
+                  { value: 'default', label: '默认' },
+                  { value: 'cgo', label: 'CGO' },
+                  { value: 'goNative', label: 'Go原生' },
+                ]}
+              />
+              <Text variant="secondary" size="xs">当前管理系统使用的DNS解析库；修改此项配置后，需要重启管理系统进程才会生效；通常不需要修改；如要修改，请在专家指导下进行。</Text>
+            </div>
             <div>
               <Button variant="primary" loading={saving} onClick={saveUI}>
-                保存界面设置
+                保存
               </Button>
             </div>
           </div>
@@ -303,38 +412,23 @@ export function SettingsPage() {
       {tab === 'security' && (
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
+            <Text variant="secondary" size="xs">当前安全设置只适用于管理系统，对用户网站没有任何影响。</Text>
             <Input
-              label="X-Frame-Options（留空表示不限制，或 SAMEORIGIN）"
+              label="Frame嵌套条件"
               value={sec.frame}
               onChange={(e) => setSec({ ...sec, frame: e.target.value })}
             />
-            <Textarea
-              label="允许访问的国家/地区 ID（逗号或换行分隔）"
-              rows={2}
-              value={sec.allowCountryIds.join(', ')}
-              onChange={(e) =>
-                setSec({
-                  ...sec,
-                  allowCountryIds: e.target.value
-                    .split(/[\s,]+/)
-                    .map((s) => Number(s))
-                    .filter((n) => Number.isFinite(n) && n > 0),
-                })
-              }
+            <OptionSelector
+              kind="countries"
+              label="允许访问的国家和地区"
+              value={sec.allowCountryIds}
+              onChange={(next) => setSec({ ...sec, allowCountryIds: next })}
             />
-            <Textarea
-              label="允许访问的省份 ID（逗号或换行分隔）"
-              rows={2}
-              value={sec.allowProvinceIds.join(', ')}
-              onChange={(e) =>
-                setSec({
-                  ...sec,
-                  allowProvinceIds: e.target.value
-                    .split(/[\s,]+/)
-                    .map((s) => Number(s))
-                    .filter((n) => Number.isFinite(n) && n > 0),
-                })
-              }
+            <OptionSelector
+              kind="provinces"
+              label="允许访问的省份（中国）"
+              value={sec.allowProvinceIds}
+              onChange={(next) => setSec({ ...sec, allowProvinceIds: next })}
             />
             <Textarea
               label="允许访问的 IP（每行一个，支持 CIDR）"
@@ -356,13 +450,13 @@ export function SettingsPage() {
               onCheckedChange={(v) => setSec({ ...sec, allowLocal: v })}
             />
             <Switch
-              label="允许登录时勾选「记住登录」"
+              label="允许记住登录"
               checked={sec.allowRememberLogin}
               onCheckedChange={(v) => setSec({ ...sec, allowRememberLogin: v })}
             />
             <div className="flex items-end gap-2">
               <Input
-                label="自定义客户端 IP 报头（空格分隔）"
+                label="自定义客户端IP报头"
                 className="flex-1"
                 value={sec.clientIPHeaderNames}
                 onChange={(e) => setSec({ ...sec, clientIPHeaderNames: e.target.value })}
@@ -376,7 +470,7 @@ export function SettingsPage() {
               </Button>
             </div>
             <Switch
-              label="仅从自定义报头中获取 IP"
+              label="仅从自定义报头中获取IP"
               checked={sec.clientIPHeaderOnly}
               onCheckedChange={(v) => setSec({ ...sec, clientIPHeaderOnly: v })}
             />
@@ -391,7 +485,7 @@ export function SettingsPage() {
               onCheckedChange={(v) => setSec({ ...sec, denySpiders: v })}
             />
             <Textarea
-              label="允许访问的域名（每行一个）"
+              label="允许访问的域名"
               rows={2}
               value={sec.allowDomains.join('\n')}
               onChange={(e) =>
@@ -416,7 +510,7 @@ export function SettingsPage() {
             />
             <div>
               <Button variant="primary" loading={saving} onClick={saveSecurity}>
-                保存安全设置
+                保存
               </Button>
             </div>
           </div>

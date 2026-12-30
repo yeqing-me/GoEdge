@@ -66,10 +66,10 @@ describe('ServerSiteLayout', () => {
     expect(screen.queryByText('CDN加速')).toBeNull()
 
     // 概述独立在基本分组之前
-    const overviewLink = screen.getByRole('link', { name: '概述' })
+    const overviewLink = screen.getByRole('link', { name: '看板' })
     const domainsLink = screen.getByRole('link', { name: '域名与接入' })
     const basicToggle = screen.getByRole('button', { name: '基本' })
-    expect(screen.queryByRole('button', { name: '概述' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '看板' })).toBeNull()
     expect(
       overviewLink.compareDocumentPosition(domainsLink) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
@@ -78,7 +78,7 @@ describe('ServerSiteLayout', () => {
     ).toBeTruthy()
 
     // 当前路由所在的母菜单默认展开, 其他母菜单保持折叠
-    expect(screen.getByText('基础设置')).toBeTruthy()
+    expect(screen.getByText('基本信息')).toBeTruthy()
     const trafficToggle = screen.getByRole('button', { name: '流量与协议' })
     expect(trafficToggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('HTTP').closest('[aria-hidden="true"]')).toBeTruthy()

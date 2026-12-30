@@ -41,7 +41,7 @@ export function DNSClustersPage() {
       api
         .get<PagedResult<DNSClusterItem>>('/dns/clusters', { page: p, size: pageSize })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 DNS 集群失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 DNS集群失败'))
         .finally(() => setLoading(false))
     },
     [page, pageSize],
@@ -57,7 +57,7 @@ export function DNSClustersPage() {
     setNotice('')
     try {
       await api.post(`/dns/clusters/${clusterId}/sync`)
-      setNotice('DNS 解析记录同步已触发')
+      setNotice('DNS解析记录同步已触发')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '同步失败')
     } finally {
@@ -67,7 +67,7 @@ export function DNSClustersPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="DNS 集群" description="查看边缘节点集群绑定的 DNS 域名与服务商，支持一键同步解析记录" />
+      <PageHeader title="DNS集群" description="查看边缘节点集群绑定的 DNS域名与服务商，支持一键同步解析记录" />
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
       {notice && <SuccessBanner message={notice} />}
@@ -75,7 +75,7 @@ export function DNSClustersPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 DNS 集群" />
+        <EmptyState title="暂无 DNS集群" />
       ) : (
         <Table
           footer={
@@ -95,7 +95,7 @@ export function DNSClustersPage() {
             <Table.Row>
               <Table.Head>集群名称</Table.Head>
               <Table.Head>子域名</Table.Head>
-              <Table.Head>DNS 服务商</Table.Head>
+              <Table.Head>DNS服务商</Table.Head>
               <Table.Head className="w-36">操作</Table.Head>
             </Table.Row>
           </Table.Header>

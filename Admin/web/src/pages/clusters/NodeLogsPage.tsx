@@ -26,6 +26,10 @@ interface NodeLogItem {
   isFixed: boolean
   isRead: boolean
   nodeId: number
+  nodeName?: string
+  clusterName?: string
+  serverId?: number
+  serverName?: string
   count: number
   createdTime: string
 }
@@ -39,6 +43,11 @@ export function NodeLogsPage() {
   const [pageSize, setPageSize] = useState(20)
   const [logType, setLogType] = useState('')
   const [level, setLevel] = useState('')
+  const [tag, setTag] = useState('')
+  const [clusterId, setClusterId] = useState('0')
+  const [nodeFilterId, setNodeFilterId] = useState('0')
+  const [clusters, setClusters] = useState<{ id: number; name: string }[]>([])
+  const [nodes, setNodes] = useState<{ id: number; name: string }[]>([])
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [dayFrom, setDayFrom] = useState('')
@@ -62,18 +71,34 @@ export function NodeLogsPage() {
           keyword: keyword || undefined,
           dayFrom: dayFrom || undefined,
           dayTo: dayTo || undefined,
-          nodeId: nodeId || undefined,
+          tag: tag || undefined,
+          clusterId: Number(clusterId) || undefined,
+          nodeId: nodeId || (Number(nodeFilterId) || undefined),
         })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载节点日志失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize, logType, level, keyword, dayFrom, dayTo, nodeId],
+    [page, pageSize, logType, level, keyword, dayFrom, dayTo, tag, clusterId, nodeId, nodeFilterId],
   )
 
   useEffect(() => {
     load(page)
   }, [page, load])
+
+  useEffect(() => {
+    api.get<PagedResult<{ id: number; name: string }>>('/clusters', { page: 1, size: 200 }).then((res) => setClusters(res.items)).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const cid = Number(clusterId) || 0
+    if (!cid) {
+      setNodes([])
+      setNodeFilterId('0')
+      return
+    }
+    api.get<{ items: { id: number; name: string }[] }>(`/clusters/${cid}/node-options`).then((res) => setNodes(res.items ?? [])).catch(() => setNodes([]))
+  }, [clusterId])
 
   async function postAction(url: string, body: Record<string, unknown>, message: string) {
     setSaving(true)
@@ -127,9 +152,11 @@ export function NodeLogsPage() {
         keyword,
         level,
         type: logType,
+        tag,
         dayFrom,
         dayTo,
-        nodeId: nodeId ? Number(nodeId) : 0,
+        clusterId: Number(clusterId) || 0,
+        nodeId: nodeId ? Number(nodeId) : Number(nodeFilterId) || 0,
       })
       setDeleteOpen(false)
       setNotice('已删除匹配的运行日志')
@@ -144,7 +171,7 @@ export function NodeLogsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="节点运行日志"
+        title="节点日志"
         description="查看边缘节点上报的错误、警告和运行日志"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -210,6 +237,34 @@ export function NodeLogsPage() {
           ]}
         />
         <Input
+          placeholder="日志标签，如 NODE..."
+          aria-label="日志标签"
+          value={tag}
+          onChange={(e) => {
+            setTag(e.target.value)
+            setPage(1)
+          }}
+          className="w-36"
+        />
+        <Select
+          aria-label="日志集群"
+          value={clusterId}
+          onValueChange={(v) => {
+            setClusterId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部集群' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
+        />
+        <Select
+          aria-label="日志节点"
+          value={nodeFilterId}
+          onValueChange={(v) => {
+            setNodeFilterId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部节点' }, ...nodes.map((n) => ({ value: String(n.id), label: n.name }))]}
+        />
+        <Input
           placeholder="搜索日志关键词..."
           aria-label="搜索日志关键词"
           value={searchInput}
@@ -267,6 +322,7 @@ export function NodeLogsPage() {
             <Table.Row>
               <Table.Head className="w-24">级别</Table.Head>
               <Table.Head className="w-32">标签</Table.Head>
+              <Table.Head>集群 / 节点 / 网站</Table.Head>
               <Table.Head>日志描述</Table.Head>
               <Table.Head className="w-20">次数</Table.Head>
               <Table.Head className="w-44">时间</Table.Head>
@@ -282,6 +338,11 @@ export function NodeLogsPage() {
                 <Table.Cell>
                   <Text variant="secondary" size="xs">
                     {item.tag || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {[item.clusterName, item.nodeName, item.serverName].filter(Boolean).join(' / ') || '-'}
                   </Text>
                 </Table.Cell>
                 <Table.Cell>

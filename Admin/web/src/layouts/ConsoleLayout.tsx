@@ -13,6 +13,7 @@ import {
   Globe as GlobeIcon,
   Earth as GlobeSimpleIcon,
   Info as InfoIcon,
+  Languages as LanguagesIcon,
   ListChecks as ListChecksIcon,
   ShieldCheck as ShieldCheckIcon,
   LogOut as SignOutIcon,
@@ -147,22 +148,44 @@ export function ConsoleLayout() {
       })
       .catch(() => {})
 
+    let timer: number | undefined
+    const schedule = (delay: number) => {
+      timer = window.setTimeout(fetchBadges, delay)
+    }
     const fetchBadges = () => {
+      if (cancelled) return
       api
         .get<BadgeSummary>('/messages/badge')
         .then((res) => {
-          if (!cancelled) setBadges(res)
+          if (cancelled) return
+          setBadges(res)
+          const dots = '••• '
+          if (res.unreadMessages > 0) {
+            if (!document.title.startsWith(dots)) document.title = dots + document.title
+          } else if (document.title.startsWith(dots)) {
+            document.title = document.title.substring(dots.length)
+          }
+          schedule(res.unreadMessages > 0 ? 30000 : 6000)
         })
-        .catch(() => {})
+        .catch(() => {
+          schedule(30000)
+        })
     }
 
     fetchBadges()
-    const timer = window.setInterval(fetchBadges, 30000)
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      if (timer !== undefined) window.clearTimeout(timer)
+      if (document.title.startsWith('••• ')) document.title = document.title.substring(4)
     }
   }, [])
+
+  async function switchLang() {
+    try {
+      await api.post('/settings/lang/switch')
+      window.location.reload()
+    } catch {}
+  }
 
   const canAccess = (module: string) => {
     if (!admin) return false
@@ -175,25 +198,25 @@ export function ConsoleLayout() {
       {
         code: 'dashboard',
         module: 'dashboard',
-        label: '仪表盘',
+        label: '数据看板',
         path: '/dashboard',
         icon: GaugeIcon,
       },
       {
         code: 'servers',
         module: 'server',
-        label: '网站服务',
+        label: '网站列表',
         path: '/servers',
         icon: GlobeIcon,
         subItems: [
           { label: '网站列表', path: '/servers' },
           { label: '访问日志', path: '/servers/logs' },
-          { label: 'SSL 证书', path: '/servers/certs' },
+          { label: '证书管理', path: '/servers/certs' },
           { label: '网站分组', path: '/servers/groups' },
           { label: '缓存策略', path: '/servers/components/cache' },
-          { label: '刷新/预热', path: '/servers/components/cache/batch' },
-          { label: 'WAF 策略', path: '/servers/components/waf' },
-          { label: 'IP 名单', path: '/servers/iplists', badge: badges?.unreadIPItems },
+          { label: '刷新预热', path: '/servers/components/cache/batch' },
+          { label: 'WAF策略', path: '/servers/components/waf' },
+          { label: 'IP名单', path: '/servers/iplists', badge: badges?.unreadIPItems },
           { label: '统计指标', path: '/servers/metrics' },
         ],
       },
@@ -204,10 +227,10 @@ export function ConsoleLayout() {
         path: '/clusters',
         icon: CloudIcon,
         subItems: [
-          { label: '节点集群', path: '/clusters' },
-          { label: '运行日志', path: '/clusters/logs', badge: badges?.unreadNodeLogs },
-          { label: '区域监控', path: '/clusters/regions' },
-          { label: 'SSH 认证', path: '/clusters/grants' },
+          { label: '集群列表', path: '/clusters' },
+          { label: '节点日志', path: '/clusters/logs', badge: badges?.unreadNodeLogs },
+          { label: '区域设置', path: '/clusters/regions' },
+          { label: '节点SSH', path: '/clusters/grants' },
           { label: '同步任务', path: '/clusters/tasks' },
         ],
       },
@@ -218,8 +241,8 @@ export function ConsoleLayout() {
         path: '/dns',
         icon: GlobeSimpleIcon,
         subItems: [
-          { label: 'DNS 集群', path: '/dns' },
-          { label: 'DNS 服务商', path: '/dns/providers' },
+          { label: '集群列表', path: '/dns' },
+          { label: 'DNS服务商', path: '/dns/providers' },
           { label: '问题修复', path: '/dns/issues' },
           { label: '同步任务', path: '/dns/tasks' },
         ],
@@ -241,7 +264,7 @@ export function ConsoleLayout() {
       {
         code: 'log',
         module: 'log',
-        label: '审计日志',
+        label: '日志审计',
         path: '/log',
         icon: ClockCounterClockwiseIcon,
         subItems: [
@@ -464,8 +487,8 @@ export function ConsoleLayout() {
               <Button
                 variant="ghost"
                 icon={GlobeSimpleIcon}
-                aria-label="DNS 任务"
-                title={badges.hasErrorDNSTasks ? 'DNS 任务 (异常)' : 'DNS 任务'}
+                aria-label="DNS任务"
+                title={badges.hasErrorDNSTasks ? 'DNS任务 (异常)' : 'DNS任务'}
                 className={`size-8 justify-center p-0 ${isPathActive('/dns/tasks') ? 'bg-kumo-tint' : ''}`}
                 onClick={() => navigate('/dns/tasks')}
               />
@@ -478,6 +501,15 @@ export function ConsoleLayout() {
               title={badges && badges.unreadMessages > 0 ? `消息 (${badges.unreadMessages > 99 ? '99+' : badges.unreadMessages})` : '消息'}
               className={`size-8 justify-center p-0 ${isPathActive('/messages') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/messages')}
+            />
+
+            <Button
+              variant="ghost"
+              icon={LanguagesIcon}
+              aria-label="切换语言"
+              title="切换语言"
+              className="size-8 justify-center p-0"
+              onClick={() => void switchLang()}
             />
 
             <ThemeColorPicker

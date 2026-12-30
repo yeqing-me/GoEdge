@@ -21,7 +21,9 @@ import {
 import { useEffect, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
-import type { DashboardData, TrafficStatItem } from '@/api/types'
+import type { DashboardData, MetricChartData, TrafficStatItem } from '@/api/types'
+import { useAuth } from '@/auth/AuthContext'
+import { IPBoxDialog } from '@/components/IPBoxDialog'
 import { ErrorBanner, LoadingState, PageHeader } from '@/components/common'
 import { formatBytes, formatNumber } from '@/lib/format'
 
@@ -70,6 +72,7 @@ function TrafficTrendCard({ stats, title }: { stats: TrafficStatItem[]; title: s
   const totalBytes = stats.reduce((acc, s) => acc + s.bytes, 0)
   const totalRequests = stats.reduce((acc, s) => acc + s.countRequests, 0)
   const totalCached = stats.reduce((acc, s) => acc + s.cachedBytes, 0)
+  const totalAttack = stats.reduce((acc, s) => acc + (s.attackBytes || 0), 0)
   const cacheRate = totalBytes > 0 ? ((totalCached / totalBytes) * 100).toFixed(1) : '0.0'
 
   return (
@@ -88,6 +91,9 @@ function TrafficTrendCard({ stats, title }: { stats: TrafficStatItem[]; title: s
           <Text variant="secondary" size="xs">
             缓存命中率：{cacheRate}%
           </Text>
+          <Text variant="secondary" size="xs">
+            拦截攻击流量：{formatBytes(totalAttack)}
+          </Text>
         </div>
       </div>
 
@@ -105,7 +111,7 @@ function TrafficTrendCard({ stats, title }: { stats: TrafficStatItem[]; title: s
                 <div
                   key={`${item.day}-${item.hour ?? idx}`}
                   className="group flex min-w-5 flex-1 flex-col items-center gap-1"
-                  title={`${item.day} ${item.hour ?? ''}\n流量: ${formatBytes(item.bytes)}\n缓存: ${formatBytes(item.cachedBytes)}\n请求: ${formatNumber(item.countRequests)}`}
+                  title={`${item.day} ${item.hour ?? ''}\n流量: ${formatBytes(item.bytes)}\n缓存: ${formatBytes(item.cachedBytes)}\n拦截攻击流量: ${formatBytes(item.attackBytes || 0)}\n请求: ${formatNumber(item.countRequests)}`}
                 >
                   <div className="flex h-32 w-full items-end justify-center">
                     <div
@@ -133,14 +139,109 @@ function TrafficTrendCard({ stats, title }: { stats: TrafficStatItem[]; title: s
   )
 }
 
+function formatMetricValue(value: number, valueType: string) {
+  if (valueType === 'byte') return formatBytes(value)
+  if (valueType === 'count') return formatNumber(value)
+  return String(value)
+}
+
+function MetricChartCard({
+  data,
+  onIPClick,
+}: {
+  data: MetricChartData
+  onIPClick: (ip: string) => void
+}) {
+  const stats = [...(data.stats ?? [])].sort((a, b) => b.value - a.value).slice(0, data.chart.maxItems > 0 ? data.chart.maxItems : 10)
+  const maxValue = Math.max(...stats.map((stat) => stat.value), 1)
+  const ipIndex = data.item.keys?.indexOf('${remoteAddr}') ?? -1
+  return (
+    <LayerCard className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Text variant="heading" as="h3">
+          {data.item.name}
+          {data.chart.name ? ` · ${data.chart.name}` : ''}
+        </Text>
+        <Text variant="secondary" size="xs">
+          {data.item.valueTypeName}
+        </Text>
+      </div>
+      {stats.length === 0 ? (
+        <Text variant="secondary" size="sm">
+          暂无数据
+        </Text>
+      ) : data.chart.type === 'table' ? (
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>对象</Table.Head>
+              <Table.Head>数值</Table.Head>
+              <Table.Head>占比</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {stats.map((stat, index) => {
+              const key = stat.keys?.[0] ?? '-'
+              const ip = ipIndex >= 0 ? stat.keys?.[ipIndex] : ''
+              return (
+                <Table.Row key={`${key}-${index}`}>
+                  <Table.Cell>
+                    {ip ? (
+                      <button type="button" className="text-kumo-brand hover:underline" onClick={() => onIPClick(ip)}>
+                        {key}
+                      </button>
+                    ) : (
+                      key
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>{formatMetricValue(stat.value, data.item.valueType)}</Table.Cell>
+                  <Table.Cell>{stat.total > 0 ? `${((stat.value / stat.total) * 100).toFixed(2)}%` : '-'}</Table.Cell>
+                </Table.Row>
+              )
+            })}
+          </Table.Body>
+        </Table>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {stats.map((stat, index) => {
+            const key = stat.keys?.[0] ?? '-'
+            const ip = ipIndex >= 0 ? stat.keys?.[ipIndex] : ''
+            return (
+              <div key={`${key}-${index}`} className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  {ip ? (
+                    <button type="button" className="truncate text-kumo-brand hover:underline" onClick={() => onIPClick(ip)}>
+                      {key}
+                    </button>
+                  ) : (
+                    <span className="truncate text-kumo-default">{key}</span>
+                  )}
+                  <span className="shrink-0 text-kumo-subtle">{formatMetricValue(stat.value, data.item.valueType)}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-kumo-recessed">
+                  <div className="h-full rounded-full bg-kumo-brand" style={{ width: `${Math.max(2, (stat.value / maxValue) * 100)}%` }} />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </LayerCard>
+  )
+}
+
 export function DashboardPage() {
   const navigate = useNavigate()
+  const { admin } = useAuth()
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [chartTab, setChartTab] = useState('hourly')
   const [restartingLocalAPI, setRestartingLocalAPI] = useState(false)
   const [restartError, setRestartError] = useState('')
+  const [ipBoxIP, setIpBoxIP] = useState<string | null>(null)
+  const [dismissed, setDismissed] = useState<Record<string, boolean>>({})
+  const dismiss = (key: string) => setDismissed((prev) => ({ ...prev, [key]: true }))
 
   const load = () => {
     setLoading(true)
@@ -172,7 +273,7 @@ export function DashboardPage() {
         setRestartingLocalAPI(false)
       }, 5000)
     } catch (err) {
-      setRestartError(err instanceof ApiError ? err.message : '重启本地 API 节点失败')
+      setRestartError(err instanceof ApiError ? err.message : '重启本地 API节点失败')
       setRestartingLocalAPI(false)
     }
   }
@@ -180,6 +281,23 @@ export function DashboardPage() {
   useEffect(() => {
     load()
   }, [])
+
+  useEffect(() => {
+    if (!admin || admin.isSuper || admin.modules.includes('dashboard')) return
+    const first = admin.modules[0]
+    const routes: Record<string, string> = {
+      server: '/servers',
+      node: '/clusters',
+      dns: '/dns',
+      user: '/users',
+      admin: '/admins',
+      log: '/log',
+      setting: '/settings',
+    }
+    if (first && routes[first]) {
+      navigate(routes[first], { replace: true })
+    }
+  }, [admin, navigate])
 
   const maxDomainBytes = Math.max(...(data?.topDomainStats.map((d) => d.bytes) ?? [1]), 1)
 
@@ -201,8 +319,34 @@ export function DashboardPage() {
         <ErrorBanner message={error} onRetry={load} />
       ) : data ? (
         <>
-          {data.diskUsageWarning && (
-            <Banner variant="error" icon={<WarningCircleIcon />} description={data.diskUsageWarning} />
+          {data.diskUsageWarning && !dismissed.disk && (
+            <Banner
+              variant="error"
+              icon={<WarningCircleIcon />}
+              description={data.diskUsageWarning}
+              action={
+                <Button variant="ghost" size="sm" onClick={() => dismiss('disk')}>
+                  关闭
+                </Button>
+              }
+            />
+          )}
+
+          {data.defaultNodeClusterId > 0 && data.countNodes === 0 && (
+            <Banner
+              variant="default"
+              icon={<WarningCircleIcon />}
+              description="还没有在集群中添加节点，添加节点后才可部署网站。"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate(`/clusters/${data.defaultNodeClusterId}/nodes/create`)}
+                >
+                  去添加节点
+                </Button>
+              }
+            />
           )}
 
           {data.xffPrompt && (
@@ -223,28 +367,38 @@ export function DashboardPage() {
             />
           )}
 
-          {data.countWeakAdmins > 0 && (
+          {data.countWeakAdmins > 0 && !dismissed.weak && (
             <Banner
               variant="default"
               icon={<WarningCircleIcon />}
               description={`检测到 ${data.countWeakAdmins} 个管理员账号存在弱密码风险，请及时修改密码。`}
               action={
-                <Button variant="secondary" size="sm" onClick={() => navigate('/admins')}>
-                  前往查看
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/admins?hasWeakPassword=1')}>
+                    前往查看
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => dismiss('weak')}>
+                    关闭
+                  </Button>
+                </div>
               }
             />
           )}
 
-          {data.newVersion && data.newVersion !== data.currentVersion && (
+          {data.newVersion && data.newVersion !== data.currentVersion && !dismissed.version && (
             <Banner
               variant="default"
               icon={<ArrowUpRightIcon />}
               description={`发现新版本 v${data.newVersion}（当前版本 v${data.currentVersion}）`}
               action={
-                <Button variant="secondary" size="sm" onClick={() => navigate('/settings/updates')}>
-                  版本更新
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/settings/updates')}>
+                    版本更新
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => dismiss('version')}>
+                    关闭
+                  </Button>
+                </div>
               }
             />
           )}
@@ -253,33 +407,38 @@ export function DashboardPage() {
             <Banner variant="error" icon={<WarningCircleIcon />} description={restartError} />
           )}
 
-          {data.localLowerVersionAPINode && (
+          {data.localLowerVersionAPINode && !dismissed.localAPI && (
             <Banner
               variant="error"
               icon={<WarningCircleIcon />}
               description={
                 restartingLocalAPI
-                  ? '正在尝试重启本地 API 节点...'
+                  ? '正在尝试重启本地 API节点...'
                   : data.localLowerVersionAPINode.runtimeVersion === data.localLowerVersionAPINode.fileVersion
-                    ? `升级提醒：发现一个正在使用的本地 API 节点版本需要升级，文件位置：${data.localLowerVersionAPINode.exePath}，当前版本：v${data.localLowerVersionAPINode.runtimeVersion}。`
-                    : `升级提醒：本地 API 节点文件已经更新，但需要重启后生效，文件位置：${data.localLowerVersionAPINode.exePath}。`
+                    ? `升级提醒：发现一个正在使用的本地 API节点版本需要升级，文件位置：${data.localLowerVersionAPINode.exePath}，当前版本：v${data.localLowerVersionAPINode.runtimeVersion}。`
+                    : `升级提醒：本地 API节点文件已经更新，但需要重启后生效，文件位置：${data.localLowerVersionAPINode.exePath}。`
               }
               action={
-                data.localLowerVersionAPINode.runtimeVersion !== data.localLowerVersionAPINode.fileVersion ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={restartingLocalAPI}
-                    onClick={() => void restartLocalAPINode(data.localLowerVersionAPINode?.exePath || '')}
-                  >
-                    帮我重启
+                <div className="flex items-center gap-2">
+                  {data.localLowerVersionAPINode.runtimeVersion !== data.localLowerVersionAPINode.fileVersion && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={restartingLocalAPI}
+                      onClick={() => void restartLocalAPINode(data.localLowerVersionAPINode?.exePath || '')}
+                    >
+                      帮我重启
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => dismiss('localAPI')}>
+                    关闭
                   </Button>
-                ) : undefined
+                </div>
               }
             />
           )}
 
-          {(data.nodeUpgradeInfo.count > 0 || data.apiNodeUpgradeInfo.count > 0) && (
+          {(data.nodeUpgradeInfo.count > 0 || data.apiNodeUpgradeInfo.count > 0) && !dismissed.nodeUpgrade && (
             <Banner
               variant="default"
               description={[
@@ -287,18 +446,23 @@ export function DashboardPage() {
                   ? `${data.nodeUpgradeInfo.count} 个边缘节点可升级至 v${data.nodeUpgradeInfo.version}`
                   : '',
                 data.apiNodeUpgradeInfo.count > 0
-                  ? `${data.apiNodeUpgradeInfo.count} 个 API 节点可升级至 v${data.apiNodeUpgradeInfo.version}`
+                  ? `${data.apiNodeUpgradeInfo.count} 个 API节点可升级至 v${data.apiNodeUpgradeInfo.version}`
                   : '',
               ]
                 .filter(Boolean)
                 .join('；')}
+              action={
+                <Button variant="ghost" size="sm" onClick={() => dismiss('nodeUpgrade')}>
+                  关闭
+                </Button>
+              }
             />
           )}
 
           <Grid variant="3up" gap="sm">
             <GridItem>
               <StatCard
-                label="网站服务"
+                label="网站列表"
                 value={formatNumber(data.countServers)}
                 hint={data.countAuditingServers > 0 ? `待审核 ${data.countAuditingServers}` : undefined}
                 icon={GlobeIcon}
@@ -333,7 +497,7 @@ export function DashboardPage() {
             </GridItem>
             <GridItem>
               <StatCard
-                label="API 节点"
+                label="API节点"
                 value={formatNumber(data.countAPINodes)}
                 offlineCount={data.countOfflineAPINodes}
                 icon={GaugeIcon}
@@ -421,8 +585,29 @@ export function DashboardPage() {
               </Table>
             )}
           </section>
+
+          {(data.metricCharts ?? []).filter((chart) => chart.chart?.isOn !== false).length > 0 && (
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <StackIcon className="size-4 text-kumo-subtle" />
+                <Text variant="heading" as="h2">
+                  统计指标
+                </Text>
+              </div>
+              <Grid variant="2up" gap="sm">
+                {(data.metricCharts ?? [])
+                  .filter((chart) => chart.chart?.isOn !== false)
+                  .map((chart) => (
+                    <GridItem key={chart.chart.id}>
+                      <MetricChartCard data={chart} onIPClick={setIpBoxIP} />
+                    </GridItem>
+                  ))}
+              </Grid>
+            </section>
+          )}
         </>
       ) : null}
+      <IPBoxDialog ip={ipBoxIP ?? ''} open={ipBoxIP !== null} onOpenChange={(open) => !open && setIpBoxIP(null)} />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
 	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
 	"github.com/TeaOSLab/EdgeAdmin/internal/setup"
@@ -25,11 +26,12 @@ import (
 )
 
 type adminInfo struct {
-	Id       int64    `json:"id"`
-	Fullname string   `json:"fullname"`
-	Username string   `json:"username"`
-	IsSuper  bool     `json:"isSuper"`
-	Modules  []string `json:"modules"`
+	Id            int64    `json:"id"`
+	Fullname      string   `json:"fullname"`
+	Username      string   `json:"username"`
+	IsSuper       bool     `json:"isSuper"`
+	Modules       []string `json:"modules"`
+	RegionChanged bool     `json:"regionChanged,omitempty"`
 }
 
 type loginRequest struct {
@@ -219,7 +221,37 @@ func handleMe(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, errorCodeUnauthorized, "请先登录")
 		return
 	}
+	if securityConfig, _ := configloaders.LoadSecurityConfig(); securityConfig != nil && securityConfig.CheckClientRegion {
+		var sid = c.GetString(contextKeySessionSID)
+		var values = readSessionValues(sid)
+		var oldRegion = values["@region"]
+		var currentRegion = loginutils.LookupIPRegion(loginutils.RemoteIPFromRequest(c.Request))
+		if len(oldRegion) > 0 && currentRegion != oldRegion {
+			admin.RegionChanged = true
+		}
+	}
 	respondOK(c, admin)
+}
+
+func handleAuthValidate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	var sid = c.GetString(contextKeySessionSID)
+	if len(sid) == 0 {
+		respondError(c, http.StatusUnauthorized, errorCodeUnauthorized, "请先登录")
+		return
+	}
+	var ip = loginutils.RemoteIPFromRequest(c.Request)
+	var region = loginutils.LookupIPRegion(ip)
+	if err := writeSessionValues(sid, map[string]string{
+		"@ip":     ip,
+		"@region": region,
+	}); err != nil {
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "更新登录状态失败")
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
 }
 
 func completeLogin(c *gin.Context, rpcClient *rpc.RPCClient, adminId int64, remember bool, logCode langs.MessageCode, logArgs []any) (*adminInfo, error) {
@@ -230,6 +262,7 @@ func completeLogin(c *gin.Context, rpcClient *rpc.RPCClient, adminId int64, reme
 		"adminId":      strconv.FormatInt(adminId, 10),
 		"@fingerprint": fingerprint,
 		"@ip":          ip,
+		"@region":      loginutils.LookupIPRegion(ip),
 		"@localSid":    rands.HexString(32),
 	})
 	if err != nil {

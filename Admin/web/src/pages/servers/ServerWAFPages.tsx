@@ -20,18 +20,22 @@ function useServerWAFPolicyId(serverId: string) {
     api
       .get<{ policyId?: number; firewallPolicyId?: number }>(`/servers/${serverId}/waf-policy`)
       .then((res) => setPolicyId(Number(res.policyId ?? res.firewallPolicyId) || 0))
-      .catch((err) => setError(err instanceof ApiError ? err.message : '加载网站 WAF 策略失败'))
+      .catch((err) => setError(err instanceof ApiError ? err.message : '加载网站 WAF策略失败'))
       .finally(() => setLoading(false))
   }, [serverId])
   return { policyId, loading, error }
 }
 
-export function ServerWAFPolicyPage({ section }: { section: 'groups' | 'ipadmin' }) {
+export function ServerWAFPolicyPage({
+  section,
+}: {
+  section: 'overview' | 'groups' | 'ipadmin' | 'logs' | 'transfer'
+}) {
   const { serverId = '' } = useParams()
   const { policyId, loading, error } = useServerWAFPolicyId(serverId)
   if (loading) return <LoadingState />
   if (error) return <ErrorBanner message={error} />
-  if (policyId <= 0) return <ErrorBanner message="未配置 WAF 策略" />
+  if (policyId <= 0) return <ErrorBanner message="未配置 WAF策略" />
   return <WAFPolicyDetailPage policyIdOverride={String(policyId)} sectionOverride={section} serverContext={serverId} />
 }
 
@@ -47,12 +51,12 @@ export function ServerWAFIPListPage() {
     api
       .get<{ listId?: number }>(`/servers/${serverId}/waf-ip-lists/${type}`)
       .then((res) => setListId(Number(res.listId) || 0))
-      .catch((err) => setError(err instanceof ApiError ? err.message : '加载网站 WAF IP 名单失败'))
+      .catch((err) => setError(err instanceof ApiError ? err.message : '加载网站 WAF IP名单失败'))
       .finally(() => setLoading(false))
   }, [serverId, type])
   if (loading) return <LoadingState />
   if (error) return <ErrorBanner message={error} />
-  if (listId <= 0) return <ErrorBanner message="无法创建 IP 名单" />
+  if (listId <= 0) return <ErrorBanner message="无法创建 IP名单" />
   return <Navigate to={`/servers/iplists/${listId}`} replace />
 }
 
@@ -61,7 +65,7 @@ export function ServerWAFGroupDetailPage() {
   const { policyId, loading, error } = useServerWAFPolicyId(serverId)
   if (loading) return <LoadingState />
   if (error) return <ErrorBanner message={error} />
-  if (policyId <= 0) return <ErrorBanner message="未配置 WAF 策略" />
+  if (policyId <= 0) return <ErrorBanner message="未配置 WAF策略" />
   return (
     <WAFGroupDetailPage
       policyIdOverride={String(policyId)}
@@ -93,7 +97,7 @@ export function ServerWAFSection({ serverId }: { serverId: string }) {
       setPolicyId(Number(policy.policyId) || 0)
       setPolicyName(String(policy.policyName || ''))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 WAF 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载 WAF设置失败')
     } finally {
       setLoading(false)
     }
@@ -109,7 +113,7 @@ export function ServerWAFSection({ serverId }: { serverId: string }) {
     setNotice('')
     try {
       await api.put(`/servers/${serverId}/settings/waf`, { value: config })
-      setNotice('WAF 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -131,16 +135,16 @@ export function ServerWAFSection({ serverId }: { serverId: string }) {
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'isPrior', label: '优先于集群策略', type: 'switch' },
-            { path: 'isOn', label: '启用 WAF', type: 'switch' },
-            { path: 'firewallPolicyId', label: 'WAF 策略 ID', type: 'number' },
-            { path: 'ignoreGlobalRules', label: '忽略系统全局规则', type: 'switch' },
+            { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
+            { path: 'isOn', label: '启用Web防火墙', type: 'switch', description: '选中后，表示启用当前网站的WAF功能。' },
+            { path: 'firewallPolicyId', label: '全局WAF策略', type: 'number', description: '当前网站所在集群的设置。' },
+            { path: 'ignoreGlobalRules', label: '启用系统全局规则', type: 'switch', description: '选中后，表示使用系统全局WAF策略中定义的规则。' },
           ]}
         />
       </div>
       <div>
         <Button variant="primary" loading={saving} onClick={() => void save()}>
-          保存 WAF 设置
+          保存
         </Button>
       </div>
       {policyId > 0 && (
@@ -153,7 +157,7 @@ export function ServerWAFSection({ serverId }: { serverId: string }) {
               规则分组
             </Button>
             <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/${serverId}/waf/ipadmin`)}>
-              IP 管理
+              IP管理
             </Button>
             <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/${serverId}/waf/ip-lists/white`)}>
               白名单

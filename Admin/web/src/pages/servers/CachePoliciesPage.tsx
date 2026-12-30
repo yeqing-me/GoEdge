@@ -25,13 +25,21 @@ interface CachePolicyItem {
   name: string
   description: string
   type: string
+  typeName?: string
   isOn: boolean
   capacity: string
+  memoryCapacity?: string
+  countClusters?: number
 }
 
 export function CachePoliciesPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<CachePolicyItem> | null>(null)
+  const [clusters, setClusters] = useState<{ id: number; name: string }[]>([])
+  const [clusterId, setClusterId] = useState('0')
+  const [storageType, setStorageType] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
@@ -49,17 +57,30 @@ export function CachePoliciesPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<CachePolicyItem>>('/servers/cache-policies', { page: p, size: pageSize })
+        .get<PagedResult<CachePolicyItem>>('/servers/cache-policies', {
+          page: p,
+          size: pageSize,
+          clusterId: Number(clusterId) || undefined,
+          storageType: storageType || undefined,
+          keyword,
+        })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载缓存策略失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize],
+    [page, pageSize, clusterId, storageType, keyword],
   )
 
   useEffect(() => {
     load(page)
   }, [page, load])
+
+  useEffect(() => {
+    api
+      .get<PagedResult<{ id: number; name: string }>>('/clusters', { page: 1, size: 200 })
+      .then((res) => setClusters(res.items))
+      .catch(() => {})
+  }, [])
 
   async function handleCreate() {
     setSaving(true)
@@ -104,6 +125,63 @@ export function CachePoliciesPage() {
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Select
+          aria-label="集群"
+          value={clusterId}
+          onValueChange={(v) => {
+            setClusterId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部集群' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
+        />
+        <Select
+          aria-label="存储类型"
+          value={storageType}
+          onValueChange={(v) => {
+            setStorageType(String(v ?? ''))
+            setPage(1)
+          }}
+          items={[
+            { value: '', label: '全部存储类型' },
+            { value: 'file', label: '文件磁盘缓存' },
+            { value: 'memory', label: '内存缓存' },
+          ]}
+        />
+        <Input
+          placeholder="搜索策略名称..."
+          aria-label="搜索策略名称"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-56"
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+        {(keyword || clusterId !== '0' || storageType) && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setKeyword('')
+              setSearchInput('')
+              setClusterId('0')
+              setStorageType('')
+              setPage(1)
+            }}
+          >
+            清除条件
+          </Button>
+        )}
+      </form>
+
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
@@ -128,6 +206,7 @@ export function CachePoliciesPage() {
               <Table.Head>策略名称</Table.Head>
               <Table.Head>存储类型</Table.Head>
               <Table.Head>容量限制</Table.Head>
+              <Table.Head>集群数</Table.Head>
               <Table.Head>状态</Table.Head>
               <Table.Head className="w-24">操作</Table.Head>
             </Table.Row>
@@ -150,9 +229,21 @@ export function CachePoliciesPage() {
                   </div>
                 </Table.Cell>
                 <Table.Cell>
-                  <Badge variant="secondary">{item.type === 'memory' ? '内存' : '文件磁盘'}</Badge>
+                  <Badge variant="secondary">{item.typeName || (item.type === 'memory' ? '内存' : '文件磁盘')}</Badge>
                 </Table.Cell>
-                <Table.Cell>{item.capacity || '默认'}</Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-col gap-0.5">
+                    <Text size="sm">{item.capacity || '不限'}</Text>
+                    {item.type === 'file' && item.memoryCapacity && (
+                      <Text variant="secondary" size="xs">
+                        内存：{item.memoryCapacity}
+                      </Text>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{item.countClusters ?? 0}</Badge>
+                </Table.Cell>
                 <Table.Cell>
                   <StatusBadge active={item.isOn} />
                 </Table.Cell>

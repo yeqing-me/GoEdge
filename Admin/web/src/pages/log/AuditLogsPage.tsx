@@ -25,6 +25,7 @@ interface AuditLogItem {
   description: string
   userName: string
   ip: string
+  region?: string
   action: string
   createdTime: string
 }
@@ -45,6 +46,7 @@ export function AuditLogsPage() {
   const [notice, setNotice] = useState('')
   const [cleanOpen, setCleanOpen] = useState(false)
   const [cleaning, setCleaning] = useState(false)
+  const [logConfig, setLogConfig] = useState<{ canDelete?: boolean; canClean?: boolean }>({})
 
   const load = useCallback(
     (p = page) => {
@@ -61,7 +63,7 @@ export function AuditLogsPage() {
           keyword,
         })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载审计日志失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载日志审计失败'))
         .finally(() => setLoading(false))
     },
     [page, pageSize, level, dayFrom, dayTo, userType, keyword],
@@ -71,13 +73,20 @@ export function AuditLogsPage() {
     load(page)
   }, [page, load])
 
+  useEffect(() => {
+    api
+      .get<{ canDelete?: boolean; canClean?: boolean }>('/logs/settings')
+      .then(setLogConfig)
+      .catch(() => {})
+  }, [])
+
   async function cleanOldLogs() {
     setCleaning(true)
     setError('')
     try {
       await api.post('/logs/clean', { days: 30 })
       setCleanOpen(false)
-      setNotice('已清理 30 天前的审计日志')
+      setNotice('已清理 30 天前的日志审计')
       load(1)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '清理失败')
@@ -98,7 +107,7 @@ export function AuditLogsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="审计日志"
+        title="日志审计"
         description="记录管理员与平台用户的系统操作行为"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -108,9 +117,11 @@ export function AuditLogsPage() {
             <Button variant="secondary" size="sm" onClick={() => navigate('/log/clean')}>
               清理日志
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
-              清理 30 天前日志
-            </Button>
+            {logConfig.canClean !== false && (
+              <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
+                清理 30 天前日志
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -181,7 +192,7 @@ export function AuditLogsPage() {
         />
         <Input
           placeholder="搜索操作描述、IP..."
-          aria-label="搜索审计日志"
+          aria-label="搜索日志审计"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="w-64"
@@ -189,6 +200,23 @@ export function AuditLogsPage() {
         <Button type="submit" variant="secondary">
           搜索
         </Button>
+        {(dayFrom || dayTo || keyword || level || userType || searchInput) && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setDayFrom('')
+              setDayTo('')
+              setLevel('')
+              setUserType('')
+              setKeyword('')
+              setSearchInput('')
+              setPage(1)
+            }}
+          >
+            清除条件
+          </Button>
+        )}
       </form>
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
@@ -197,7 +225,7 @@ export function AuditLogsPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无审计日志" />
+        <EmptyState title="暂无日志审计" />
       ) : (
         <Table
           footer={
@@ -218,9 +246,9 @@ export function AuditLogsPage() {
               <Table.Head className="w-20">级别</Table.Head>
               <Table.Head className="w-32">操作者</Table.Head>
               <Table.Head>操作内容</Table.Head>
-              <Table.Head className="w-36">来源 IP</Table.Head>
+              <Table.Head className="w-48">来源 IP / 区域</Table.Head>
               <Table.Head className="w-44">时间</Table.Head>
-              <Table.Head className="w-16">操作</Table.Head>
+              {logConfig.canDelete !== false && <Table.Head className="w-16">操作</Table.Head>}
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -241,6 +269,7 @@ export function AuditLogsPage() {
                 <Table.Cell>
                   <Text variant="secondary" size="xs">
                     {item.ip || '-'}
+                    {item.region ? ` (${item.region})` : ''}
                   </Text>
                 </Table.Cell>
                 <Table.Cell>
@@ -248,9 +277,11 @@ export function AuditLogsPage() {
                     {item.createdTime}
                   </Text>
                 </Table.Cell>
-                <Table.Cell>
-                  <IconActionButton label="删除日志" icon={TrashIcon} onClick={() => deleteLog(item.id)} />
-                </Table.Cell>
+                {logConfig.canDelete !== false && (
+                  <Table.Cell>
+                    <IconActionButton label="删除日志" icon={TrashIcon} onClick={() => deleteLog(item.id)} />
+                  </Table.Cell>
+                )}
               </Table.Row>
             ))}
           </Table.Body>
@@ -260,8 +291,8 @@ export function AuditLogsPage() {
       <ConfirmDialog
         open={cleanOpen}
         onOpenChange={setCleanOpen}
-        title="清理审计日志"
-        description="确定要永久删除 30 天前的所有审计日志吗？"
+        title="清理日志审计"
+        description="确定要永久删除 30 天前的所有日志审计吗？"
         confirmText="清理"
         loading={cleaning}
         onConfirm={cleanOldLogs}

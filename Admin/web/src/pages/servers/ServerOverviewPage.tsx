@@ -23,7 +23,7 @@ export function ServerOverviewPage() {
             概述
           </Text>
           <Text variant="secondary" size="sm">
-            {server.description || '网站服务运行状态与核心配置摘要'}
+            {server.description || '网站列表运行状态与核心配置摘要'}
           </Text>
         </div>
         <StatusBadge active={server.isOn} />

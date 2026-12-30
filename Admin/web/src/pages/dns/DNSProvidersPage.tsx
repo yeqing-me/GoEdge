@@ -1,8 +1,9 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input, Textarea } from '@cloudflare/kumo/components/input'
+import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Table } from '@/components/common/Table'
+import { DNSProviderParamsEditor, validateDNSProviderParams } from '@/components/DNSProviderParamsEditor'
 import { Text } from '@cloudflare/kumo/components/text'
 import { RotateCw as ArrowClockwiseIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -26,7 +27,9 @@ interface ProviderItem {
   name: string
   type: string
   typeName: string
+  minTTL?: number
   countDomains: number
+  countClusters?: number
   dataUpdatedTime: string
 }
 
@@ -53,10 +56,15 @@ export function DNSProvidersPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
+  const [keyword, setKeyword] = useState('')
+  const [keywordInput, setKeywordInput] = useState('')
+  const [domainFilter, setDomainFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState('')
   const [type, setType] = useState('')
-  const [paramsText, setParamsText] = useState('{}')
+  const [minTTL, setMinTTL] = useState('600')
+  const [params, setParams] = useState<Record<string, unknown>>({})
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ProviderItem | null>(null)
 
@@ -78,12 +86,18 @@ export function DNSProvidersPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<ProviderItem>>('/dns/providers', { page: p, size: pageSize })
+        .get<PagedResult<ProviderItem>>('/dns/providers', {
+          page: p,
+          size: pageSize,
+          keyword,
+          domain: domainFilter || undefined,
+          type: typeFilter || undefined,
+        })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 DNS 服务商失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 DNS服务商失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize],
+    [page, pageSize, keyword, domainFilter, typeFilter],
   )
 
   useEffect(() => {
@@ -115,21 +129,26 @@ export function DNSProvidersPage() {
     setSaving(true)
     setError('')
     try {
-      let apiParams: Record<string, unknown> = {}
-      if (paramsText.trim()) {
-        apiParams = JSON.parse(paramsText) as Record<string, unknown>
+      const validationError = validateDNSProviderParams(type, params)
+      if (validationError) {
+        setError(validationError)
+        setSaving(false)
+        return
       }
-      await api.post('/dns/providers', { name, type, apiParams })
+      await api.post('/dns/providers', { name, type, minTTL: Number(minTTL) || 600, apiParams: params })
       setCreateOpen(false)
       setName('')
-      setParamsText('{}')
+      setParams({})
+      setMinTTL('600')
       load(1)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '创建服务商失败（请检查 JSON 参数格式）')
+      setError(err instanceof ApiError ? err.message : '创建服务商失败')
     } finally {
       setSaving(false)
     }
   }
+
+  const selectedType = types.find((t) => t.code === type)
 
   async function handleDelete() {
     if (!deleteTarget) return
@@ -149,8 +168,8 @@ export function DNSProvidersPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="DNS 服务商"
-        description="接入 Cloudflare、阿里云、DNSPod、华为云等 DNS 解析服务商"
+        title="DNS服务商"
+        description="接入 Cloudflare、阿里云、DNSPod、华为云等 DNS解析服务商"
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
             添加服务商
@@ -158,13 +177,52 @@ export function DNSProvidersPage() {
         }
       />
 
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(keywordInput.trim())
+        }}
+      >
+        <Input
+          placeholder="搜索服务商名称..."
+          aria-label="搜索 DNS服务商"
+          value={keywordInput}
+          onChange={(e) => setKeywordInput(e.target.value)}
+          className="w-48"
+        />
+        <Input
+          placeholder="按域名搜索..."
+          aria-label="按域名搜索"
+          value={domainFilter}
+          onChange={(e) => {
+            setDomainFilter(e.target.value)
+            setPage(1)
+          }}
+          className="w-48"
+        />
+        <Select
+          aria-label="服务商类型"
+          value={typeFilter || '0'}
+          onValueChange={(v) => {
+            setTypeFilter(String(v) === '0' ? '' : String(v ?? ''))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部类型' }, ...types.map((t) => ({ value: t.code, label: t.name }))]}
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
+
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
       {notice && <SuccessBanner message={notice} />}
 
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 DNS 服务商" />
+        <EmptyState title="暂无 DNS服务商" />
       ) : (
         <Table
           footer={
@@ -184,7 +242,8 @@ export function DNSProvidersPage() {
             <Table.Row>
               <Table.Head>名称</Table.Head>
               <Table.Head>类型</Table.Head>
-              <Table.Head>域名数</Table.Head>
+              <Table.Head>域名数 / 集群数</Table.Head>
+              <Table.Head>最小 TTL</Table.Head>
               <Table.Head>更新时间</Table.Head>
               <Table.Head className="w-48">操作</Table.Head>
             </Table.Row>
@@ -202,7 +261,8 @@ export function DNSProvidersPage() {
                 <Table.Cell>
                   <Badge variant="secondary">{p.typeName || p.type}</Badge>
                 </Table.Cell>
-                <Table.Cell>{p.countDomains}</Table.Cell>
+                <Table.Cell>{p.countDomains} / {p.countClusters ?? 0}</Table.Cell>
+                <Table.Cell>{p.minTTL || 600}s</Table.Cell>
                 <Table.Cell>
                   <Text variant="secondary" size="xs">
                     {p.dataUpdatedTime || '-'}
@@ -270,27 +330,30 @@ export function DNSProvidersPage() {
         </section>
       )}
 
-      <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="添加 DNS 服务商" loading={saving} onSubmit={handleCreate}>
-        <Input label="服务商名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+      <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="添加 DNS服务商" loading={saving} onSubmit={handleCreate}>
+        <Input label="账号说明 *" value={name} onChange={(e) => setName(e.target.value)} />
         <Select
-          label="服务商类型 *"
+          label="服务商厂家 *"
           value={type}
           onValueChange={(v) => setType(String(v ?? ''))}
           items={types.map((t) => ({ value: t.code, label: t.name }))}
         />
-        <Textarea
-          label="API 参数 (JSON)"
-          rows={5}
-          placeholder='{"apiKey": "...", "email": "..."}'
-          value={paramsText}
-          onChange={(e) => setParamsText(e.target.value)}
-        />
+        {selectedType?.description && (
+          <Text variant="secondary" size="xs">
+            {selectedType.description}
+          </Text>
+        )}
+        <div className="flex flex-col gap-1">
+          <Input label="最小TTL（秒）" type="number" value={minTTL} onChange={(e) => setMinTTL(e.target.value)} />
+          <Text variant="secondary" size="xs">生成的DNS时可以使用的最小TTL，请根据你选择的服务商和你在服务商中的账号等级进行填写；不填写或者0表示默认。</Text>
+        </div>
+        <DNSProviderParamsEditor type={type} value={params} onChange={setParams} />
       </FormDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="删除 DNS 服务商"
+        title="删除 DNS服务商"
         description={`确定要删除服务商「${deleteTarget?.name ?? ''}」吗？`}
         confirmText="删除"
         loading={saving}

@@ -11,6 +11,8 @@ import { ApiError, api } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
 import { CondsEditor, type RequestCondsConfig } from '@/components/CondsEditor'
 import { GenericConfigSection } from '@/components/GenericConfigSection'
+import { HeadersPolicyEditor } from '@/components/HeadersPolicyEditor'
+import { ReverseProxyOriginsEditor } from '@/components/ReverseProxyOriginsEditor'
 import { ErrorBanner, LoadingState, SuccessBanner } from '@/components/common'
 import { SERVER_SECTION_META } from './ServerSettingsPage'
 import { WebAccessSection, WebPagesSection } from './WebAccessPagesSections'
@@ -84,7 +86,7 @@ function LocationBasic({ serverId, locationId, onSaved }: { serverId: string; lo
         conds: data.conds ?? null,
         domains: data.domains ?? [],
       })
-      setNotice('路由规则已保存')
+      setNotice('保存成功')
       onSaved()
       void load()
     } catch (err) {
@@ -186,7 +188,7 @@ function LocationReverseProxy({ serverId, locationId }: { serverId: string; loca
         reverseProxyRef: ref,
         reverseProxy: config,
       })
-      setNotice('反向代理设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -200,6 +202,7 @@ function LocationReverseProxy({ serverId, locationId }: { serverId: string; loca
     <div className="flex flex-col gap-4">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
+      <ReverseProxyOriginsEditor reverseProxyId={Number(config.id) || 0} protocol="http" />
       <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
         <Switch label="优先使用此路由的源站配置" checked={Boolean(ref.isPrior)} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
         <Switch label="启用该源站配置" checked={Boolean(ref.isOn)} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
@@ -218,15 +221,48 @@ function LocationReverseProxy({ serverId, locationId }: { serverId: string; loca
               ],
             },
             { path: 'requestHost', label: '自定义回源 Host' },
+            { path: 'requestHostExcludingPort', label: '回源 Host 不含端口', type: 'switch' },
             { path: 'requestURI', label: '回源 URI' },
             { path: 'stripPrefix', label: '去除路径前缀' },
+            {
+              path: 'scheduling.code',
+              label: '调度算法',
+              type: 'select',
+              options: [
+                { value: 'random', label: '随机' },
+                { value: 'roundRobin', label: '轮询' },
+                { value: 'hash', label: 'Hash' },
+                { value: 'sticky', label: 'Sticky' },
+              ],
+            },
+            { path: 'scheduling.options.key', label: 'Hash 计算变量', placeholder: '${remoteAddr}' },
+            {
+              path: 'scheduling.options.type',
+              label: 'Sticky 类型',
+              type: 'select',
+              options: [
+                { value: 'cookie', label: 'Cookie' },
+                { value: 'argument', label: 'URL 参数' },
+                { value: 'header', label: 'Header' },
+              ],
+            },
+            { path: 'scheduling.options.param', label: 'Sticky 参数名' },
             { path: 'autoFlush', label: '自动刷新', type: 'switch' },
             { path: 'followRedirects', label: '回源跟随重定向', type: 'switch' },
+            { path: 'retry50X', label: '50x 重试', type: 'switch' },
+            { path: 'retry40X', label: '40x 重试', type: 'switch' },
+            { path: 'maxFails', label: '最多失败次数', type: 'number' },
+            { path: 'maxConns', label: '最大并发连接数', type: 'number' },
+            { path: 'maxIdleConns', label: '最大空闲连接数', type: 'number' },
+            { path: 'connTimeout.count', label: '连接超时时间', type: 'number' },
+            { path: 'readTimeout.count', label: '读取超时时间', type: 'number' },
+            { path: 'idleTimeout.count', label: '空闲连接超时时间', type: 'number' },
+            { path: 'addHeaders', label: '附加请求头', type: 'stringList' },
           ]}
         />
         <div>
           <Button variant="primary" loading={saving} onClick={save}>
-            保存设置
+            保存
           </Button>
         </div>
       </div>
@@ -283,20 +319,7 @@ export function LocationSettingsPage() {
       ) : section === 'pages' ? (
         <WebPagesSection baseUrl={`/servers/${serverId}/locations/${locationId}`} isLocation />
       ) : section === 'headers' ? (
-        <GenericConfigSection
-          title="HTTP Headers"
-          getUrl={`/servers/${serverId}/locations/${locationId}/settings/headers`}
-          putUrl={`/servers/${serverId}/locations/${locationId}/settings/headers`}
-          fields={[]}
-          loadConfig={(data) => ({
-            request: parseObject(parseObject(data.request).ref),
-            response: parseObject(parseObject(data.response).ref),
-          })}
-          buildBody={(config) => ({
-            request: { ref: parseObject(config.request) },
-            response: { ref: parseObject(config.response) },
-          })}
-        />
+        <HeadersPolicyEditor baseUrl={`/servers/${serverId}/locations/${locationId}`} />
       ) : section === 'http' ? (
         <GenericConfigSection
           title="HTTP"

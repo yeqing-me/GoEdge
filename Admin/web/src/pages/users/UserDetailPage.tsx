@@ -26,13 +26,22 @@ interface UserDetail {
   username: string
   fullname: string
   mobile: string
+  tel?: string
   email: string
+  verifiedEmail?: string
+  verifiedMobile?: string
   remark: string
   isOn: boolean
   isVerified: boolean
+  isRejected?: boolean
+  rejectReason?: string
+  registeredIP?: string
+  bandwidthAlgo?: string
+  otpIsOn?: boolean
+  otpSecret?: string
   clusterId: number
   createdTime: string
-  accessKeys: { id: number; uniqueId: string; secret: string; description: string; isOn: boolean }[]
+  accessKeys: { id: number; uniqueId: string; secret: string; description: string; isOn: boolean; accessedTime?: string }[]
 }
 
 interface FeatureItem {
@@ -59,8 +68,11 @@ export function UserDetailPage() {
   const [password, setPassword] = useState('')
   const [fullname, setFullname] = useState('')
   const [mobile, setMobile] = useState('')
+  const [tel, setTel] = useState('')
   const [email, setEmail] = useState('')
   const [remark, setRemark] = useState('')
+  const [bandwidthAlgo, setBandwidthAlgo] = useState('')
+  const [otpOn, setOtpOn] = useState(false)
   const [clusterId, setClusterId] = useState('0')
   const [isOn, setIsOn] = useState(true)
 
@@ -82,8 +94,11 @@ export function UserDetailPage() {
         setUsername(detail.username)
         setFullname(detail.fullname)
         setMobile(detail.mobile || '')
+        setTel(detail.tel || '')
         setEmail(detail.email || '')
         setRemark(detail.remark || '')
+        setBandwidthAlgo(detail.bandwidthAlgo || '')
+        setOtpOn(Boolean(detail.otpIsOn))
         setClusterId(String(detail.clusterId || 0))
         setIsOn(detail.isOn)
       }
@@ -114,9 +129,21 @@ export function UserDetailPage() {
     setError('')
     setNotice('')
     try {
-      await api.put(`/users/${userId}`, { username, password, fullname, mobile, email, remark, clusterId: Number(clusterId) || 0, isOn })
+      await api.put(`/users/${userId}`, {
+        username,
+        password,
+        fullname,
+        mobile,
+        tel,
+        email,
+        remark,
+        bandwidthAlgo,
+        otpOn,
+        clusterId: Number(clusterId) || 0,
+        isOn,
+      })
       setPassword('')
-      setNotice('用户信息已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存用户信息失败')
@@ -130,7 +157,7 @@ export function UserDetailPage() {
     setNotice('')
     try {
       await api.put(`/users/${userId}/features`, { codes: features.filter((f) => f.isOn).map((f) => f.code) })
-      setNotice('功能权限已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -233,7 +260,7 @@ export function UserDetailPage() {
               用户概述
             </Text>
             <div className="flex gap-2">
-              {!user.isVerified && (
+              {(!user.isVerified || user.isRejected) && (
                 <Button variant="secondary" size="sm" onClick={() => setVerifyOpen(true)}>
                   审核用户
                 </Button>
@@ -273,9 +300,33 @@ export function UserDetailPage() {
             </div>
             <div className="flex flex-col gap-1">
               <Text variant="secondary" size="xs">
-                手机
+                手机 / 绑定手机
               </Text>
-              <Text size="sm">{user.mobile || '-'}</Text>
+              <Text size="sm">{[user.mobile, user.verifiedMobile].filter(Boolean).join(' / ') || '-'}</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Text variant="secondary" size="xs">
+                绑定邮箱
+              </Text>
+              <Text size="sm">{user.verifiedEmail || '-'}</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Text variant="secondary" size="xs">
+                联系电话
+              </Text>
+              <Text size="sm">{user.tel || '-'}</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Text variant="secondary" size="xs">
+                带宽算法
+              </Text>
+              <Text size="sm">{user.bandwidthAlgo || '-'}</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Text variant="secondary" size="xs">
+                注册 IP
+              </Text>
+              <Text size="sm">{user.registeredIP || '-'}</Text>
             </div>
             <div className="flex flex-col gap-1">
               <Text variant="secondary" size="xs">
@@ -283,7 +334,42 @@ export function UserDetailPage() {
               </Text>
               <Text size="sm">{user.createdTime}</Text>
             </div>
+            {user.isRejected && (
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">
+                  拒绝原因
+                </Text>
+                <Text size="sm">{user.rejectReason || '-'}</Text>
+              </div>
+            )}
           </div>
+          {user.otpIsOn && (
+            <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+              <Text variant="heading" as="h3">
+                OTP 认证
+              </Text>
+              <div className="flex flex-wrap items-start gap-4">
+                <img
+                  src={`/api/v1/users/${userId}/otp-qrcode`}
+                  alt="OTP 二维码"
+                  className="size-48 rounded border border-kumo-line bg-white p-2"
+                />
+                <div className="flex flex-col gap-2">
+                  <Text variant="secondary" size="sm">
+                    使用验证器应用扫描二维码，或下载二维码图片。
+                  </Text>
+                  {user.otpSecret && (
+                    <Text size="sm">
+                      密钥：{user.otpSecret}
+                    </Text>
+                  )}
+                  <a className="text-sm font-medium text-kumo-brand hover:underline" href={`/api/v1/users/${userId}/otp-qrcode?download=1`}>
+                    下载二维码
+                  </a>
+                </div>
+              </div>
+            </section>
+          )}
           {user.remark && (
             <div className="flex flex-col gap-1 border-t border-kumo-line pt-5">
               <Text variant="secondary" size="xs">
@@ -311,25 +397,58 @@ export function UserDetailPage() {
       {section === 'update' && (
         <div className="flex flex-col gap-5">
           <Text variant="heading" size="lg" as="h2">
-            修改用户资料
+            修改用户
           </Text>
           <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-            <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-            <Input label="新密码（留空不修改）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
-            <Input label="邮箱" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Input label="手机" value={mobile} onChange={(e) => setMobile(e.target.value)} />
-            <Input label="备注" value={remark} onChange={(e) => setRemark(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+              <Text variant="secondary" size="xs">用户名只能是英文、数字、下划线的组合。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Text variant="secondary" size="xs">留空表示不修改。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="全名 *" value={fullname} onChange={(e) => setFullname(e.target.value)} />
+              <Text variant="secondary" size="xs">用户姓名或者公司名称等等。</Text>
+            </div>
             <Select
-              label="所属集群"
+              label="关联集群"
               value={clusterId}
               onValueChange={(v) => setClusterId(String(v ?? '0'))}
               items={[{ value: '0', label: '不指定' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
             />
-            <Switch label="启用用户" checked={isOn} onCheckedChange={setIsOn} />
+            <Text variant="secondary" size="xs">用户发布的网站会自动部署到此集群，修改此选项会同步修改当前用户下的所有网站，但不影响和套餐绑定的服务。</Text>
+            <Input label="手机号" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+            <Input label="联系电话" value={tel} onChange={(e) => setTel(e.target.value)} />
+            <Input label="电子邮箱" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Switch label="启用OTP" checked={otpOn} onCheckedChange={setOtpOn} />
+              <Text variant="secondary" size="xs">启用OTP认证后，在用户登录的时候需要同时填写OTP动态密码。</Text>
+            </div>
+            <Input label="备注" value={remark} onChange={(e) => setRemark(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="带宽算法"
+                value={bandwidthAlgo}
+                onValueChange={(v) => setBandwidthAlgo(String(v ?? ''))}
+                items={[
+                  { value: '', label: '[使用默认]' },
+                  { value: 'secondly', label: '峰值带宽' },
+                  { value: 'avg', label: '平均带宽' },
+                ]}
+              />
+              {bandwidthAlgo === 'secondly' && (
+                <Text variant="secondary" size="xs">按在计时时间段内（5分钟）最高带宽峰值计算，比如5分钟内最高的某个时间点带宽为100Mbps，那么就认为此时间段内的峰值带宽为100Mbps。</Text>
+              )}
+              {bandwidthAlgo === 'avg' && (
+                <Text variant="secondary" size="xs">按在计时时间段内（5分钟）平均带宽计算，即此时间段内的总流量除以时间段的秒数；通常平均带宽算法要比峰值带宽要少很多。</Text>
+              )}
+            </div>
+            <Switch label="启用当前用户" checked={isOn} onCheckedChange={setIsOn} />
             <div>
               <Button variant="primary" loading={saving} onClick={saveUser}>
-                保存修改
+                保存
               </Button>
             </div>
           </div>

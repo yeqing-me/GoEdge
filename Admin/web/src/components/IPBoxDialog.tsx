@@ -1,9 +1,11 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
+import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
+import { DateTimeInput } from '@/components/DateTimeInput'
 import { ErrorBanner, FormDialog, LoadingState } from '@/components/common'
 
 interface IPBoxList {
@@ -52,6 +54,11 @@ export function IPBoxDialog({
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [expiredAt, setExpiredAt] = useState(() => Math.floor(Date.now() / 1000) + 86400)
+
+  useEffect(() => {
+    if (open) setExpiredAt(Math.floor(Date.now() / 1000) + 86400)
+  }, [open, ip])
 
   const load = useCallback(async () => {
     if (!open || !ip) return
@@ -77,7 +84,7 @@ export function IPBoxDialog({
       await api.post('/servers/ipbox/add', {
         listId,
         ip,
-        expiredAt: Math.floor(Date.now() / 1000) + 86400,
+        expiredAt,
       })
       void load()
     } catch (err) {
@@ -108,7 +115,11 @@ export function IPBoxDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={`IP 信息 · ${ip}`}
+      title={
+        <span className="inline-flex items-center gap-2">
+          IP 信息 · <ClipboardText text={ip} size="sm" />
+        </span>
+      }
       submitText="关闭"
       size="lg"
       onSubmit={() => onOpenChange(false)}
@@ -176,8 +187,9 @@ export function IPBoxDialog({
           {availableBlackLists.length > 0 && (
             <div className="flex flex-col gap-2">
               <Text variant="heading" as="h3">
-                加入公共黑名单（24 小时）
+                加入公共黑名单
               </Text>
+              <DateTimeInput label="过期时间" value={expiredAt} onChange={setExpiredAt} />
               <div className="flex flex-wrap gap-2">
                 {availableBlackLists.map((list) => (
                   <Button

@@ -1,9 +1,11 @@
 import { Loader } from '@cloudflare/kumo/components/loader'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { api } from '@/api/client'
 import { useAuth } from '@/auth/AuthContext'
 import { ConsoleLayout } from '@/layouts/ConsoleLayout'
 import { LoginPage } from '@/pages/LoginPage'
+import { RegionValidatePage } from '@/pages/RegionValidatePage'
 import { SettingsTabsLayout } from '@/pages/settings/SettingsTopTabs'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -12,6 +14,12 @@ const AboutPage = lazy(() => import('@/pages/AboutPage').then((m) => ({ default:
 const SetupPage = lazy(() => import('@/pages/SetupPage').then((m) => ({ default: m.SetupPage })))
 const SetupConfirmPage = lazy(() => import('@/pages/SetupConfirmPage').then((m) => ({ default: m.SetupConfirmPage })))
 const RecoverPage = lazy(() => import('@/pages/RecoverPage').then((m) => ({ default: m.RecoverPage })))
+const InitPasswordPage = lazy(() =>
+  import('@/pages/InitPasswordPage').then((m) => ({ default: m.InitPasswordPage })),
+)
+const LoginTicketPage = lazy(() =>
+  import('@/pages/LoginTicketPage').then((m) => ({ default: m.LoginTicketPage })),
+)
 
 // Clusters & Nodes
 const ClustersPage = lazy(() => import('@/pages/clusters/ClustersPage').then((m) => ({ default: m.ClustersPage })))
@@ -47,7 +55,7 @@ const ServerSettingsPage = lazy(() =>
   import('@/pages/servers/ServerSettingsPage').then((m) => ({ default: m.ServerSettingsPage })),
 )
 const ServerWAFPolicyPage = lazy(() =>
-  import('@/pages/servers/ServerWAFPages').then((m) => ({ default: () => <m.ServerWAFPolicyPage section="groups" /> })),
+  import('@/pages/servers/ServerWAFPages').then((m) => ({ default: m.ServerWAFPolicyPage })),
 )
 const ServerWAFIPAdminPage = lazy(() =>
   import('@/pages/servers/ServerWAFPages').then((m) => ({ default: () => <m.ServerWAFPolicyPage section="ipadmin" /> })),
@@ -151,6 +159,9 @@ const NodeSettingsPage = lazy(() =>
 const RegionNodesPage = lazy(() =>
   import('@/pages/clusters/ClusterExtrasPages').then((m) => ({ default: m.RegionNodesPage })),
 )
+const GlobalNodesPage = lazy(() =>
+  import('@/pages/clusters/ClusterExtrasPages').then((m) => ({ default: m.GlobalNodesPage })),
+)
 const GrantDetailPage = lazy(() =>
   import('@/pages/clusters/ClusterExtrasPages').then((m) => ({ default: m.GrantDetailPage })),
 )
@@ -239,6 +250,40 @@ function PageFallback() {
   )
 }
 
+function RootRedirect() {
+  const { admin, loading } = useAuth()
+  const [statusLoading, setStatusLoading] = useState(true)
+  const [target, setTarget] = useState('/login')
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get<import('@/api/types').SystemStatus>('/system/status')
+      .then((status) => {
+        if (cancelled) return
+        if (!status.configured) setTarget('/setup')
+        else if (status.newInstalled) setTarget('/setup/confirm')
+        else if (status.recoverMode) setTarget('/recover')
+        else if (status.needInitPassword) setTarget('/initPassword')
+        else setTarget(admin ? '/dashboard' : '/login')
+      })
+      .catch(() => {
+        if (!cancelled) setTarget(admin ? '/dashboard' : '/login')
+      })
+      .finally(() => {
+        if (!cancelled) setStatusLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [admin])
+
+  if (loading || statusLoading) {
+    return <PageFallback />
+  }
+  return <Navigate to={target} replace />
+}
+
 function RequireAuth() {
   const { admin, loading } = useAuth()
 
@@ -253,6 +298,9 @@ function RequireAuth() {
   if (!admin) {
     return <Navigate to="/login" replace />
   }
+  if (admin.regionChanged) {
+    return <RegionValidatePage />
+  }
 
   return <Outlet />
 }
@@ -260,7 +308,24 @@ function RequireAuth() {
 export function App() {
   return (
     <Routes>
+      <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/login/ticket"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <LoginTicketPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/initPassword"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <InitPasswordPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/setup"
         element={
@@ -329,7 +394,24 @@ export function App() {
             <Route path="/servers/metrics/:itemId/charts/:chartId" element={<MetricChartDetailPage />} />
             <Route path="/servers/metrics/:itemId/charts/:chartId/:section" element={<MetricChartDetailPage />} />
             <Route path="/servers/metrics/:itemId/:section" element={<MetricDetailPage />} />
-            <Route path="/servers/:serverId/waf/groups" element={<ServerWAFPolicyPage />} />
+            <Route
+              path="/servers/:serverId/waf"
+              element={
+                <ServerWAFPolicyPage
+                  section="overview"
+                />
+              }
+            />
+            <Route
+              path="/servers/:serverId/waf/logs"
+              element={<ServerWAFPolicyPage section="logs" />}
+            />
+            <Route
+              path="/servers/:serverId/waf/transfer"
+              element={<ServerWAFPolicyPage section="transfer" />}
+            />
+            <Route path="/servers/:serverId/waf/groups" element={<ServerWAFPolicyPage section="groups" />} />
+            <Route path="/servers/:serverId/waf/overview" element={<ServerWAFPolicyPage section="overview" />} />
             <Route path="/servers/:serverId/waf/groups/:wafGroupId" element={<ServerWAFGroupDetailPage />} />
             <Route path="/servers/:serverId/waf/ipadmin" element={<ServerWAFIPAdminPage />} />
             <Route path="/servers/:serverId/waf/ipadmin/:ipSection" element={<ServerWAFIPAdminPage />} />
@@ -339,6 +421,7 @@ export function App() {
               <Route path="domains" element={<ServerDomainsPage />} />
               <Route path="settings" element={<ServerSettingsPage />} />
               <Route path="settings/:section" element={<ServerSettingsPage />} />
+              <Route path="settings/compression/:sub" element={<ServerSettingsPage />} />
               <Route path="logs" element={<AccessLogsPage />} />
               <Route path="stats" element={<ServerStatsPage />} />
               <Route path="stats/:section" element={<ServerStatsPage />} />
@@ -349,7 +432,10 @@ export function App() {
             {/* Clusters & Nodes */}
             <Route path="/clusters" element={<ClustersPage />} />
             <Route path="/clusters/logs" element={<NodeLogsPage />} />
+            <Route path="/clusters/nodes" element={<GlobalNodesPage />} />
+            <Route path="/clusters/createNode" element={<NodeCreateWizardPage />} />
             <Route path="/clusters/regions" element={<RegionsPage />} />
+            <Route path="/clusters/regions/nodes" element={<RegionNodesPage />} />
             <Route path="/clusters/regions/:regionId/nodes" element={<RegionNodesPage />} />
             <Route path="/clusters/grants" element={<GrantsPage />} />
             <Route path="/clusters/grants/:grantId" element={<GrantDetailPage />} />

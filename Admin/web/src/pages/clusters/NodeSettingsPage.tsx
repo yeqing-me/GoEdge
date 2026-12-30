@@ -43,7 +43,7 @@ function SshSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
       setPort(String(detail.ssh.port || 22))
       setGrantId(String(detail.ssh.grantId || 0))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 SSH 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载 SSH设置失败')
     } finally {
       setLoading(false)
     }
@@ -64,7 +64,7 @@ function SshSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
         port: Number(port) || 22,
         grantId: Number(grantId) || 0,
       })
-      setNotice('SSH 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -77,22 +77,22 @@ function SshSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
   return (
     <div className="flex flex-col gap-5">
       <Text variant="heading" size="lg" as="h2">
-        SSH 设置
+        SSH设置
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-        <Input label="SSH 主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
-        <Input label="SSH 端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+        <Input label="SSH主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
+        <Input label="SSH端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
         <Select
-          label="SSH 登录认证"
+          label="SSH登录认证"
           value={grantId}
           onValueChange={(v) => setGrantId(String(v ?? '0'))}
           items={[{ value: '0', label: '请选择' }, ...grants.map((g) => ({ value: String(g.id), label: g.name }))]}
         />
         <div>
           <Button variant="primary" loading={saving} onClick={save}>
-            保存 SSH 设置
+            保存
           </Button>
         </div>
       </div>
@@ -132,7 +132,7 @@ function CacheSection({ clusterId, nodeId }: { clusterId: string; nodeId: string
     setNotice('')
     try {
       await api.put(`/clusters/${clusterId}/nodes/${nodeId}/settings/cache`, config)
-      setNotice('缓存设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -153,7 +153,7 @@ function CacheSection({ clusterId, nodeId }: { clusterId: string; nodeId: string
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'maxCacheDiskCapacity.count', label: '最大磁盘缓存容量', type: 'number' },
+            { path: 'maxCacheDiskCapacity.count', label: '缓存硬盘容量', type: 'number', description: '缓存所在硬盘的最大用量，超出此用量或硬盘接近用尽时，将会自动尝试清理旧数据，0表示不限制。' },
             {
               path: 'maxCacheDiskCapacity.unit',
               label: '磁盘容量单位',
@@ -164,7 +164,7 @@ function CacheSection({ clusterId, nodeId }: { clusterId: string; nodeId: string
                 { value: 'tb', label: 'TB' },
               ],
             },
-            { path: 'maxCacheMemoryCapacity.count', label: '最大内存缓存容量', type: 'number' },
+            { path: 'maxCacheMemoryCapacity.count', label: '缓存内存容量', type: 'number', description: '缓存能使用的内存的最大容量，0表示不限制。' },
             {
               path: 'maxCacheMemoryCapacity.unit',
               label: '内存容量单位',
@@ -174,14 +174,60 @@ function CacheSection({ clusterId, nodeId }: { clusterId: string; nodeId: string
                 { value: 'mb', label: 'MB' },
               ],
             },
-            { path: 'cacheDiskDir', label: '缓存目录' },
+            { path: 'cacheDiskDir', label: '硬盘缓存主目录', description: '存放文件缓存的主目录，通常填写绝对路径。不填则表示使用集群缓存策略中定义的目录。' },
           ]}
           jsonRows={8}
         />
+        <div className="mt-4 flex max-w-xl flex-col gap-2">
+          <div className="flex flex-col gap-1"><Text size="sm">其他硬盘缓存目录</Text><Text variant="secondary" size="xs">除了主目录外，可以在这里添加别的可用于缓存的目录；缓存目录有变更时（添加、删除或修改）需要手动将这些缓存目录清空。</Text></div>
+          {(Array.isArray(config.cacheDiskSubDirs) ? (config.cacheDiskSubDirs as JsonObject[]) : []).map((item, index) => (
+            <div key={index} className="flex items-center gap-2">
+              <Input
+                aria-label="附加缓存目录"
+                value={String(item.path ?? '')}
+                onChange={(e) => {
+                  const list = [...(Array.isArray(config.cacheDiskSubDirs) ? (config.cacheDiskSubDirs as JsonObject[]) : [])]
+                  list[index] = { ...list[index], path: e.target.value }
+                  setConfig({ ...config, cacheDiskSubDirs: list })
+                }}
+                className="flex-1"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const list = (Array.isArray(config.cacheDiskSubDirs) ? (config.cacheDiskSubDirs as JsonObject[]) : []).filter(
+                    (_, i) => i !== index,
+                  )
+                  setConfig({ ...config, cacheDiskSubDirs: list })
+                }}
+              >
+                删除
+              </Button>
+            </div>
+          ))}
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  cacheDiskSubDirs: [
+                    ...(Array.isArray(config.cacheDiskSubDirs) ? (config.cacheDiskSubDirs as JsonObject[]) : []),
+                    { path: '' },
+                  ],
+                })
+              }
+            >
+              添加目录
+            </Button>
+          </div>
+        </div>
       </div>
       <div>
         <Button variant="primary" loading={saving} onClick={save}>
-          保存设置
+          保存
         </Button>
       </div>
     </div>
@@ -207,7 +253,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
         routesAll: data.routesAll ?? [],
       })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载节点 DNS 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载节点 DNS设置失败')
     } finally {
       setLoading(false)
     }
@@ -226,7 +272,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
         dnsDomainId: config.dnsDomainId,
         routes: config.routes,
       })
-      setNotice('DNS 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -237,7 +283,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
   async function syncDomain() {
     const domainId = Number(config.dnsDomainId) || 0
     if (domainId <= 0) {
-      setError('请先填写 DNS 域名 ID')
+      setError('请先填写 DNS域名 ID')
       return
     }
     setSaving(true)
@@ -252,7 +298,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
         setNotice('从服务商获取线路成功')
         void load()
       } else {
-        setError(res.error || (res.shouldFix ? '需要先修复 DNS 域名问题' : '同步线路失败'))
+        setError(res.error || (res.shouldFix ? '需要先修复 DNS域名问题' : '同步线路失败'))
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '同步线路失败')
@@ -266,7 +312,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
   return (
     <div className="flex flex-col gap-5">
       <Text variant="heading" size="lg" as="h2">
-        DNS 设置
+        DNS设置
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
@@ -275,9 +321,9 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'ipAddr', label: 'DNS 解析 IP' },
-            { path: 'dnsDomainId', label: 'DNS 域名 ID', type: 'number' },
-            { path: 'routes', label: '解析线路代码（每行一个）', type: 'stringList' },
+            { path: 'ipAddr', label: 'IP地址' },
+            { path: 'dnsDomainId', label: 'DNS域名 ID', type: 'number' },
+            { path: 'routes', label: 'DNS线路', type: 'stringList', description: '当前节点对应的DNS线路，可用线路是根据集群设置的域名获取的，注意DNS服务商可能对这些线路有其他限制。' },
           ]}
           jsonRows={8}
         />
@@ -294,7 +340,7 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
       </div>
       <div className="flex gap-2">
         <Button variant="primary" loading={saving} onClick={save}>
-          保存设置
+          保存
         </Button>
         <Button variant="secondary" loading={saving} onClick={() => void syncDomain()}>
           同步线路
@@ -348,7 +394,7 @@ function GenericNodeSection({
         `/clusters/${clusterId}/nodes/${nodeId}/settings/${section}`,
         configKey === '__root' ? config : { [configKey]: config },
       )
-      setNotice('设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -369,7 +415,7 @@ function GenericNodeSection({
       </div>
       <div>
         <Button variant="primary" loading={saving} onClick={save}>
-          保存设置
+          保存
         </Button>
       </div>
     </div>
@@ -394,10 +440,10 @@ export function NodeSettingsPage() {
     {
       title: '节点设置',
       items: [
-        { label: 'SSH 设置', to: `${base}/ssh` },
+        { label: 'SSH设置', to: `${base}/ssh` },
         { label: '缓存设置', to: `${base}/cache` },
-        { label: 'DNS 设置', to: `${base}/dns` },
-        { label: 'DDoS 防护', to: `${base}/ddosProtection` },
+        { label: 'DNS设置', to: `${base}/dns` },
+        { label: 'DDoS防护', to: `${base}/ddosProtection` },
         { label: '系统设置', to: `${base}/system` },
       ],
     },
@@ -430,8 +476,16 @@ export function NodeSettingsPage() {
           clusterId={clusterId}
           nodeId={nodeId}
           section="ddosProtection"
-          title="DDoS 防护"
-          fields={[]}
+          title="DDoS防护"
+          fields={[
+            { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
+            { path: 'tcp.isOn', label: '启用DDoS防护', type: 'switch', description: '功能说明：此功能为试验性质，目前仅能防御简单的DDoS攻击，试验期间建议仅在被攻击时启用，仅支持已安装 nftables v0.9 以上的Linux系统。' },
+            { path: 'tcp.maxConnectionsPerIP', label: '单IP最大连接数', type: 'number', description: '单个IP可以连接到节点的TCP最大连接数。如果为0，则默认为系统默认值。' },
+            { path: 'tcp.maxConnectionsPerIPPerMinute', label: '单IP每分钟新建连接数', type: 'number', description: '单个IP每分钟可以创建TCP新连接的数量。' },
+            { path: 'tcp.maxConnections', label: '单节点TCP最大连接数', type: 'number', description: '单个节点可以接受的TCP最大连接数。如果为0，则默认为系统默认值。' },
+            { path: 'tcp.maxConnectionsPerMinute', label: '单节点每分钟新建连接数', type: 'number' },
+            { path: 'tcp.maxConnectionsPerIPPerSecond', label: '单IP每秒新建连接数', type: 'number', description: '单个IP每秒钟可以创建TCP新连接的数量。' },
+          ]}
         />
       )}
       {section === 'system' && (
@@ -442,8 +496,20 @@ export function NodeSettingsPage() {
           title="系统设置"
           configKey="__root"
           fields={[
-            { path: 'maxCPU', label: '最大 CPU 线程数（0 为不限制）', type: 'number' },
-            { path: 'bypassMobile', label: 'Bypass Mobile', type: 'number' },
+            { path: 'maxCPU', label: 'CPU线程数', type: 'number', description: '当前节点可以使用的最多的CPU线程数，如果为0则默认为总的CPU线程数。' },
+            { path: 'bypassMobile', label: 'BYPASS 移动', type: 'number', description: '选中后，可优化移动网络访问成功率，对于正常站点，会增加访问延迟，节点需安装nftables。' },
+            {
+              path: 'dnsResolver.type',
+              label: 'DNS解析器类型',
+              type: 'select',
+              options: [
+                { value: 'default', label: '默认' },
+                { value: 'cgo', label: 'CGO' },
+                { value: 'goNative', label: 'Go 原生' },
+              ],
+            },
+            { path: 'dnsResolver.timeoutSeconds', label: 'DNS解析超时（秒）', type: 'number' },
+            { path: 'apiNodeAddrs', label: 'API节点地址', type: 'json', rows: 5, description: '当前节点单独使用的API节点设置。' },
           ]}
         />
       )}
@@ -453,7 +519,7 @@ export function NodeSettingsPage() {
             未找到页面
           </Text>
           <Button variant="secondary" onClick={() => navigate(`${base}/ssh`)}>
-            返回 SSH 设置
+            返回 SSH设置
           </Button>
         </div>
       )}

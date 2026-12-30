@@ -18,8 +18,9 @@ interface OptionItem {
 }
 
 export function NodeCreateWizardPage() {
-  const { clusterId } = useParams()
+  const { clusterId: routeClusterId } = useParams()
   const navigate = useNavigate()
+  const [clusterId, setClusterId] = useState(routeClusterId || '')
 
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [name, setName] = useState('')
@@ -29,7 +30,13 @@ export function NodeCreateWizardPage() {
   const [grantId, setGrantId] = useState('')
   const [groupId, setGroupId] = useState('0')
   const [regionId, setRegionId] = useState('0')
+  const [dnsRoutesText, setDnsRoutesText] = useState('')
+  const [level, setLevel] = useState('0')
+  const [secondaryClusterIds, setSecondaryClusterIds] = useState<number[]>([])
+  const [lnAddrsText, setLnAddrsText] = useState('')
+  const [enableIPLists, setEnableIPLists] = useState(false)
 
+  const [clusters, setClusters] = useState<OptionItem[]>([])
   const [grants, setGrants] = useState<OptionItem[]>([])
   const [groups, setGroups] = useState<OptionItem[]>([])
   const [regions, setRegions] = useState<OptionItem[]>([])
@@ -45,21 +52,31 @@ export function NodeCreateWizardPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!clusterId) return
     Promise.all([
       api.get<PagedResult<OptionItem>>('/clusters/grants', { page: 1, size: 100 }),
-      api.get<{ items: OptionItem[] }>(`/clusters/${clusterId}/groups`),
       api.get<{ items: OptionItem[] }>('/clusters/regions'),
+      api.get<{ items: OptionItem[] }>('/clusters/options'),
     ])
-      .then(([g, gr, r]) => {
+      .then(([g, r, cs]) => {
         setGrants(g.items)
-        setGroups(gr.items)
         setRegions(r.items)
+        setClusters(cs.items ?? [])
         if (g.items.length > 0) {
           setGrantId(String(g.items[0].id))
         }
       })
       .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (!clusterId) {
+      setGroups([])
+      return
+    }
+    api
+      .get<{ items: OptionItem[] }>(`/clusters/${clusterId}/groups`)
+      .then((res) => setGroups(res.items))
+      .catch(() => setGroups([]))
   }, [clusterId])
 
   async function runInspect(nodeId: number) {
@@ -80,6 +97,10 @@ export function NodeCreateWizardPage() {
     e.preventDefault()
     if (!clusterId) return
     setError('')
+    if (!clusterId) {
+      setError('请选择所属集群')
+      return
+    }
     setSubmitting(true)
     try {
       const ipAddresses = ipText
@@ -94,6 +115,17 @@ export function NodeCreateWizardPage() {
         grantId: Number(grantId) || 0,
         groupId: Number(groupId) || 0,
         regionId: Number(regionId) || 0,
+        dnsRoutes: dnsRoutesText
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        secondaryClusterIds,
+        level: Number(level) || 0,
+        lnAddrs: lnAddrsText
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        enableIPLists,
       })
       setCreatedNodeId(res.nodeId)
       setStep(2)
@@ -128,7 +160,7 @@ export function NodeCreateWizardPage() {
         if (status.isOk) {
           setStep(3)
         } else {
-          setError(status.error || '远程安装失败，请检查 SSH 连接或改用手动安装')
+          setError(status.error || '远程安装失败，请检查 SSH连接或改用手动安装')
         }
       }
       window.setTimeout(() => void poll(), 1500)
@@ -142,8 +174,8 @@ export function NodeCreateWizardPage() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <PageHeader
         back={
-          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/clusters/${clusterId}`)}>
-            返回集群
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(clusterId ? `/clusters/${clusterId}` : '/clusters/nodes')}>
+            {clusterId ? '返回集群' : '返回所有节点'}
           </Button>
         }
         title="创建节点"
@@ -167,6 +199,15 @@ export function NodeCreateWizardPage() {
       {step === 1 && (
         <LayerCard className="p-6">
           <form onSubmit={handleStep1Submit} className="flex flex-col gap-4">
+            {!routeClusterId && (
+              <Select
+                label="所属集群 *"
+                placeholder="请选择集群"
+                value={clusterId}
+                onValueChange={(val) => setClusterId(String(val ?? ''))}
+                items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+            )}
             <Input
               label="节点名称 *"
               placeholder="例如：华东-边缘节点-01"
@@ -175,21 +216,21 @@ export function NodeCreateWizardPage() {
               required
             />
             <Input
-              label="节点 IP 地址（多个用逗号分隔，留空默认使用 SSH 主机地址）"
+              label="节点 IP地址（多个用逗号分隔，留空默认使用 SSH主机地址）"
               placeholder="例如：1.2.3.4"
               value={ipText}
               onChange={(e) => setIpText(e.target.value)}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
-                label="SSH 主机地址 *"
+                label="SSH主机地址 *"
                 placeholder="例如：1.2.3.4"
                 value={sshHost}
                 onChange={(e) => setSshHost(e.target.value)}
                 required
               />
               <Input
-                label="SSH 端口 *"
+                label="SSH端口 *"
                 type="number"
                 value={sshPort}
                 onChange={(e) => setSshPort(e.target.value)}
@@ -198,8 +239,8 @@ export function NodeCreateWizardPage() {
             </div>
 
             <Select
-              label="SSH 登录认证 *"
-              placeholder="请选择 SSH 认证"
+              label="SSH登录认证 *"
+              placeholder="请选择 SSH认证"
               value={grantId}
               onValueChange={(val) => setGrantId(String(val ?? ''))}
               items={grants.map((g) => ({ value: String(g.id), label: g.name }))}
@@ -207,7 +248,7 @@ export function NodeCreateWizardPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
-                label="节点分组（可选）"
+                label="所属分组"
                 value={groupId}
                 onValueChange={(val) => setGroupId(String(val ?? '0'))}
                 items={[
@@ -216,7 +257,7 @@ export function NodeCreateWizardPage() {
                 ]}
               />
               <Select
-                label="所在区域（可选）"
+                label="所属区域"
                 value={regionId}
                 onValueChange={(val) => setRegionId(String(val ?? '0'))}
                 items={[
@@ -225,6 +266,53 @@ export function NodeCreateWizardPage() {
                 ]}
               />
             </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Select
+                label="节点级别"
+                value={level}
+                onValueChange={(val) => setLevel(String(val ?? '0'))}
+                items={[
+                  { value: '0', label: '默认' },
+                  { value: '1', label: 'L1 一级节点' },
+                  { value: '2', label: 'L2 二级节点' },
+                ]}
+              />
+              <Input
+                label="DNS线路（逗号分隔）"
+                placeholder="例如：ct, cu"
+                value={dnsRoutesText}
+                onChange={(e) => setDnsRoutesText(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Text size="sm">从集群（可选）</Text>
+              <div className="flex flex-wrap gap-2">
+                {clusters
+                  .filter((c) => String(c.id) !== clusterId)
+                  .map((c) => (
+                    <label key={c.id} className="flex items-center gap-1.5 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={secondaryClusterIds.includes(c.id)}
+                        onChange={(e) =>
+                          setSecondaryClusterIds((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)))
+                        }
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+              </div>
+            </div>
+            <Input
+              label="Ln节点访问地址（逗号分隔）"
+              value={lnAddrsText}
+              onChange={(e) => setLnAddrsText(e.target.value)}
+            />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={enableIPLists} onChange={(e) => setEnableIPLists(e.target.checked)} />
+              同步 IP名单
+            </label>
 
             <div className="pt-2">
               <Button type="submit" variant="primary" loading={submitting}>

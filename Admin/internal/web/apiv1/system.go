@@ -5,13 +5,17 @@ package apiv1
 import (
 	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	teaconst "github.com/TeaOSLab/EdgeAdmin/internal/const"
+	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
 	"github.com/TeaOSLab/EdgeAdmin/internal/setup"
+	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
+	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
 	"github.com/gin-gonic/gin"
 )
 
 type systemStatusResponse struct {
 	Configured         bool   `json:"configured"`
 	NewInstalled       bool   `json:"newInstalled"`
+	NeedInitPassword   bool   `json:"needInitPassword"`
 	DemoMode           bool   `json:"demoMode"`
 	RecoverMode        bool   `json:"recoverMode"`
 	Version            string `json:"version"`
@@ -51,6 +55,14 @@ func handleSystemStatus(c *gin.Context) {
 	securityConfig, err := configloaders.LoadSecurityConfig()
 	if err == nil && securityConfig != nil {
 		result.AllowRememberLogin = securityConfig.AllowRememberLogin
+	}
+
+	if result.Configured {
+		if rpcClient, err := rpc.SharedRPC(); err == nil {
+			if resp, err := rpcClient.SysSettingRPC().ReadSysSetting(rpcClient.Context(0), &pb.ReadSysSettingRequest{Code: systemconfigs.SettingCodeStandaloneInstanceInitialized}); err == nil && resp != nil {
+				result.NeedInitPassword = string(resp.ValueJSON) == "0"
+			}
+		}
 	}
 
 	respondOK(c, result)

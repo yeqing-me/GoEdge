@@ -9,6 +9,7 @@ import (
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/gin-gonic/gin"
+	timeutil "github.com/iwind/TeaGo/utils/time"
 )
 
 func handleUserFeaturesGet(c *gin.Context) {
@@ -170,16 +171,23 @@ func handleAdminDetail(c *gin.Context) {
 		for _, k := range akResp.UserAccessKeys {
 			accessKeys = append(accessKeys, gin.H{
 				"id": k.Id, "uniqueId": k.UniqueId, "secret": k.Secret, "description": k.Description, "isOn": k.IsOn,
+				"accessedAt": k.AccessedAt, "accessedTime": timeutil.FormatTime("Y-m-d H:i:s", k.AccessedAt),
 			})
 		}
 	}
 	otpIsOn := false
+	otpSecret := ""
 	if admin.OtpLogin != nil {
 		otpIsOn = admin.OtpLogin.IsOn
+	}
+	if loginResp, e := rpcClient.LoginRPC().FindEnabledLogin(ctx, &pb.FindEnabledLoginRequest{AdminId: adminId, Type: "otp"}); e == nil && loginResp.Login != nil && loginResp.Login.IsOn {
+		otpIsOn = true
+		otpSecret = stringValue(parseJSONMap(loginResp.Login.ParamsJSON)["secret"])
 	}
 	respondOK(c, gin.H{
 		"id": admin.Id, "username": admin.Username, "fullname": admin.Fullname, "isSuper": admin.IsSuper,
 		"isOn": admin.IsOn, "canLogin": admin.CanLogin, "modules": modules, "otpIsOn": otpIsOn,
+		"otpSecret": otpSecret, "hasWeakPassword": admin.HasWeakPassword,
 		"accessKeys": accessKeys,
 	})
 }

@@ -1,5 +1,5 @@
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input } from '@cloudflare/kumo/components/input'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Text } from '@cloudflare/kumo/components/text'
@@ -49,6 +49,48 @@ const COND_TYPES = [
   { value: 'user-agent-not-regexp', label: '排除：User-Agent 正则匹配' },
   { value: 'mime-type', label: '内容 MimeType' },
 ]
+
+const TYPE_DEFAULTS: Record<string, { operator: string; param: string; isRequest?: boolean; value?: string }> = {
+  'url-extension': { operator: 'file ext', param: '${requestPath}' },
+  'url-not-extension': { operator: 'file ext', param: '${requestPath}' },
+  'url-eq-index': { operator: 'eq', param: '${requestPath}', value: '/' },
+  'url-all': { operator: 'regexp', param: '${requestPath}', value: '.*' },
+  'url-prefix': { operator: 'prefix', param: '${requestPath}' },
+  'url-not-prefix': { operator: 'prefix', param: '${requestPath}' },
+  'url-eq': { operator: 'eq', param: '${requestPath}' },
+  'url-not-eq': { operator: 'eq', param: '${requestPath}' },
+  'url-regexp': { operator: 'regexp', param: '${requestPath}' },
+  'url-not-regexp': { operator: 'regexp', param: '${requestPath}' },
+  'url-wildcard-match': { operator: 'wildcard match', param: '${requestPath}' },
+  'user-agent-regexp': { operator: 'regexp', param: '${userAgent}' },
+  'user-agent-not-regexp': { operator: 'regexp', param: '${userAgent}' },
+  params: { operator: 'eq', param: '${arg.name}' },
+  'mime-type': { operator: 'mime type', param: '${contentType}', isRequest: false },
+}
+
+const ARRAY_OPERATORS = new Set(['in', 'not in', 'file ext', 'mime type'])
+
+function parseArrayValue(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value)
+    if (Array.isArray(parsed)) return parsed.map((item) => String(item))
+  } catch {
+    // fall back to text parsing
+  }
+  return value
+    .split(/[\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function serializeArrayValue(text: string): string {
+  return JSON.stringify(
+    text
+      .split(/[\n,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+}
 
 const COND_OPERATORS = [
   { value: 'regexp', label: '正则表达式匹配' },
@@ -219,7 +261,21 @@ export function CondsEditor({
                   <Select
                     label="条件类型"
                     value={cond.type || ''}
-                    onValueChange={(v) => updateCond(groupIndex, condIndex, { type: String(v ?? '') })}
+                    onValueChange={(v) => {
+                      const nextType = String(v ?? '')
+                      const defaults = TYPE_DEFAULTS[nextType]
+                      if (defaults) {
+                        updateCond(groupIndex, condIndex, {
+                          type: nextType,
+                          operator: defaults.operator,
+                          param: defaults.param,
+                          isRequest: defaults.isRequest !== false,
+                          value: defaults.value ?? (ARRAY_OPERATORS.has(defaults.operator) ? '[]' : cond.value ?? ''),
+                        })
+                      } else {
+                        updateCond(groupIndex, condIndex, { type: nextType })
+                      }
+                    }}
                     items={[{ value: '', label: '通用参数匹配' }, ...COND_TYPES]}
                     className="w-56"
                   />
@@ -254,11 +310,22 @@ export function CondsEditor({
                     value={String(cond.param ?? '')}
                     onChange={(e) => updateCond(groupIndex, condIndex, { param: e.target.value })}
                   />
-                  <Input
-                    label="对比值"
-                    value={String(cond.value ?? '')}
-                    onChange={(e) => updateCond(groupIndex, condIndex, { value: e.target.value })}
-                  />
+                  {ARRAY_OPERATORS.has(String(cond.operator ?? '')) ? (
+                    <Textarea
+                      label="对比值（每行一个，如 txt / jpg / text/*）"
+                      rows={3}
+                      value={parseArrayValue(String(cond.value ?? '')).join('\n')}
+                      onChange={(e) =>
+                        updateCond(groupIndex, condIndex, { value: serializeArrayValue(e.target.value) })
+                      }
+                    />
+                  ) : (
+                    <Input
+                      label="对比值"
+                      value={String(cond.value ?? '')}
+                      onChange={(e) => updateCond(groupIndex, condIndex, { value: e.target.value })}
+                    />
+                  )}
                 </div>
               </div>
             ))}

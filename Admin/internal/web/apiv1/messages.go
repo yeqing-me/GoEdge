@@ -140,6 +140,7 @@ func handleMessagesRead(c *gin.Context) {
 	}
 	_, err := rpcClient.MessageRPC().UpdateMessagesRead(adminRPCContext(c, rpcClient), &pb.UpdateMessagesReadRequest{
 		MessageIds: req.Ids,
+		IsRead:     true,
 	})
 	if err != nil {
 		respondRPCError(c, err)

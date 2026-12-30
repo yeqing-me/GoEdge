@@ -8,6 +8,16 @@ export function formatBytes(value: number | undefined | null): string {
   return `${amount >= 100 || index === 0 ? amount.toFixed(0) : amount.toFixed(1)} ${units[index]}`
 }
 
+export function formatBitsPerSecond(value: number | undefined | null): string {
+  if (!value || !Number.isFinite(value) || value <= 0) {
+    return '0 bps'
+  }
+  const units = ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps']
+  const index = Math.min(Math.floor(Math.log(value) / Math.log(1000)), units.length - 1)
+  const amount = value / Math.pow(1000, index)
+  return `${amount >= 100 || index === 0 ? amount.toFixed(0) : amount.toFixed(1)} ${units[index]}`
+}
+
 export function formatNumber(value: number | undefined | null): string {
   if (!value || !Number.isFinite(value)) {
     return '0'

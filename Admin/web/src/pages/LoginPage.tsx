@@ -3,7 +3,7 @@ import { Banner } from '@cloudflare/kumo/components/banner'
 import { Loader } from '@cloudflare/kumo/components/loader'
 import { CircleAlert as WarningCircleIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import type { LoginResult, OTPResult, SystemStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
@@ -16,6 +16,9 @@ import { Label } from '@/components/ui/label'
 export function LoginPage() {
   const { admin, loading, setAdmin } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const rawFrom = searchParams.get('from') || ''
+  const from = rawFrom.startsWith('/') && !rawFrom.startsWith('//') ? rawFrom : '/dashboard'
 
   const [status, setStatus] = useState<SystemStatus | null>(null)
   const [username, setUsername] = useState('')
@@ -45,8 +48,21 @@ export function LoginPage() {
     }
   }, [])
 
+  useEffect(() => {
+    if (status?.demoMode) {
+      setUsername((current) => current || 'admin')
+      setPassword((current) => current || '123456')
+    }
+  }, [status?.demoMode])
+
   if (!loading && admin) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={from} replace />
+  }
+  if (status) {
+    if (!status.configured) return <Navigate to="/setup" replace />
+    if (status.newInstalled) return <Navigate to="/setup/confirm" replace />
+    if (status.recoverMode) return <Navigate to="/recover" replace />
+    if (status.needInitPassword) return <Navigate to="/initPassword" replace />
   }
 
   async function handleLogin(event: FormEvent) {
@@ -66,7 +82,7 @@ export function LoginPage() {
       }
       if (result.admin) {
         setAdmin(result.admin)
-        navigate('/dashboard', { replace: true })
+        navigate(from, { replace: true })
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '登录失败，请稍后重试')
@@ -86,7 +102,7 @@ export function LoginPage() {
         remember,
       })
       setAdmin(result.admin)
-      navigate('/dashboard', { replace: true })
+      navigate(from, { replace: true })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '验证失败，请稍后重试')
     } finally {

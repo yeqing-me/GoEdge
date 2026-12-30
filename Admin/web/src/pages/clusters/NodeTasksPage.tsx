@@ -18,6 +18,25 @@ interface NodeTaskItem {
   updatedTime: string
   clusterName: string
   nodeName: string
+  serverName?: string
+  userName?: string
+}
+
+const TASK_TYPE_LABELS: Record<string, string> = {
+  ipItemChanged: 'IP名单变更',
+  configChanged: '配置变更',
+  nodeVersionChanged: '节点版本变更',
+  nodeLevelChanged: '节点级别变更',
+  ddosProtectionChanged: 'DDoS防护变更',
+  globalServerConfigChanged: '全局服务配置变更',
+  userServersStateChanged: '用户网站状态变更',
+  updatingServers: '更新网站列表',
+  webPPolicyChanged: 'WebP 策略变更',
+}
+
+function taskTypeLabel(type: string) {
+  if (type.startsWith('ipListDeleted')) return '删除 IP名单'
+  return TASK_TYPE_LABELS[type] || type
 }
 
 export function NodeTasksPage() {
@@ -136,6 +155,7 @@ export function NodeTasksPage() {
                 </Table.Head>
                 <Table.Head>集群</Table.Head>
                 <Table.Head>节点</Table.Head>
+                <Table.Head>网站 / 用户</Table.Head>
                 <Table.Head>任务类型</Table.Head>
                 <Table.Head>状态</Table.Head>
                 <Table.Head>错误信息</Table.Head>
@@ -159,7 +179,8 @@ export function NodeTasksPage() {
                   </Table.Cell>
                   <Table.Cell>{t.clusterName || '-'}</Table.Cell>
                   <Table.Cell>{t.nodeName || '-'}</Table.Cell>
-                  <Table.Cell>{t.type}</Table.Cell>
+                  <Table.Cell>{[t.serverName, t.userName].filter(Boolean).join(' / ') || '-'}</Table.Cell>
+                  <Table.Cell>{taskTypeLabel(t.type)}</Table.Cell>
                   <Table.Cell>
                     {t.isDone ? (
                       t.isOk ? (

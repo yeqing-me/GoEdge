@@ -1,6 +1,7 @@
 export interface SystemStatus {
   configured: boolean
   newInstalled: boolean
+  needInitPassword?: boolean
   demoMode: boolean
   recoverMode: boolean
   version: string
@@ -16,6 +17,7 @@ export interface Admin {
   username: string
   isSuper: boolean
   modules: string[]
+  regionChanged?: boolean
 }
 
 export interface LoginResult {
@@ -63,6 +65,35 @@ export interface UpgradeInfoItem {
   version: string
 }
 
+export interface MetricChartStat {
+  keys: string[]
+  time: string
+  value: number
+  count: number
+  total: number
+}
+
+export interface MetricChartData {
+  chart: {
+    id: number
+    name: string
+    widthDiv: number
+    isOn: boolean
+    maxItems: number
+    type: string
+  }
+  item: {
+    id: number
+    name: string
+    period: number
+    periodUnit: string
+    valueType: string
+    valueTypeName: string
+    keys: string[]
+  }
+  stats: MetricChartStat[]
+}
+
 export interface DashboardData {
   defaultNodeClusterId: number
   countServers: number
@@ -87,6 +118,7 @@ export interface DashboardData {
   hourlyTrafficStats: TrafficStatItem[]
   dailyTrafficStats: TrafficStatItem[]
   topDomainStats: TopDomainStatItem[]
+  metricCharts?: MetricChartData[]
   localLowerVersionAPINode?: {
     exePath: string
     runtimeVersion: string

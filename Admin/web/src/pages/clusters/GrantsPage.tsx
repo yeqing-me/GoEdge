@@ -27,6 +27,8 @@ interface GrantItem {
   username: string
   su: boolean
   description: string
+  clusterCount?: number
+  nodeCount?: number
 }
 
 export function GrantsPage() {
@@ -34,6 +36,8 @@ export function GrantsPage() {
   const [data, setData] = useState<PagedResult<GrantItem> | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const [keyword, setKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -55,12 +59,12 @@ export function GrantsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<GrantItem>>('/clusters/grants', { page: p, size: pageSize })
+        .get<PagedResult<GrantItem>>('/clusters/grants', { page: p, size: pageSize, keyword })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 SSH 认证失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 SSH认证失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize],
+    [page, pageSize, keyword],
   )
 
   useEffect(() => {
@@ -129,7 +133,7 @@ export function GrantsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="SSH 认证"
+        title="SSH认证"
         description="管理用于节点检查与远程安装的 SSH 登录凭据"
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
@@ -138,12 +142,32 @@ export function GrantsPage() {
         }
       />
 
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Input
+          placeholder="搜索认证名称、用户名..."
+          aria-label="搜索 SSH认证"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-64"
+        />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
+
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 SSH 认证" />
+        <EmptyState title="暂无 SSH认证" />
       ) : (
         <Table
           footer={
@@ -164,6 +188,7 @@ export function GrantsPage() {
               <Table.Head>名称</Table.Head>
               <Table.Head>认证方式</Table.Head>
               <Table.Head>用户名</Table.Head>
+              <Table.Head>使用集群 / 节点</Table.Head>
               <Table.Head>备注</Table.Head>
               <Table.Head className="w-28">操作</Table.Head>
             </Table.Row>
@@ -182,6 +207,7 @@ export function GrantsPage() {
                   <Badge variant="secondary">{item.method === 'privateKey' ? '私钥' : '用户名密码'}</Badge>
                 </Table.Cell>
                 <Table.Cell>{item.username || '-'}</Table.Cell>
+                <Table.Cell>{item.clusterCount ?? 0} / {item.nodeCount ?? 0}</Table.Cell>
                 <Table.Cell>
                   <Text variant="secondary" size="sm">
                     {item.description || '-'}
@@ -202,7 +228,7 @@ export function GrantsPage() {
       <FormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editing ? '修改 SSH 认证' : '添加 SSH 认证'}
+        title={editing ? '修改 SSH认证' : '添加 SSH认证'}
         loading={saving}
         onSubmit={save}
       >
@@ -216,7 +242,7 @@ export function GrantsPage() {
             { value: 'privateKey', label: '私钥' },
           ]}
         />
-        <Input label="SSH 用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+        <Input label="SSH用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
         {method === 'user' ? (
           <Input
             label="SSH 密码"
@@ -248,8 +274,8 @@ export function GrantsPage() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="删除 SSH 认证"
-        description={`确定要删除 SSH 认证「${deleteTarget?.name ?? ''}」吗？`}
+        title="删除 SSH认证"
+        description={`确定要删除 SSH认证「${deleteTarget?.name ?? ''}」吗？`}
         confirmText="删除"
         loading={saving}
         onConfirm={handleDelete}

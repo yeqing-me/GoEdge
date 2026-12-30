@@ -1,13 +1,16 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input, Textarea } from '@cloudflare/kumo/components/input'
+import { Input } from '@cloudflare/kumo/components/input'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Plus as PlusIcon, Trash2 as TrashIcon, Upload as UploadIcon } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
+import { FileDropTextarea } from '@/components/FileDropTextarea'
 import {
   ConfirmDialog,
   EmptyState,
@@ -24,17 +27,33 @@ interface CertItem {
   name: string
   description: string
   dnsNames: string[]
+  commonNames: string[]
+  topIssuer?: string
   isOn: boolean
   isCA: boolean
   isACME: boolean
+  isExpired?: boolean
+  countServers?: number
+  userId?: number
+  userName?: string
   beginTime: string
   endTime: string
+}
+
+interface UserOption {
+  id: number
+  username: string
+  fullname: string
+  name: string
 }
 
 export function CertsPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<CertItem> | null>(null)
   const [type, setType] = useState('')
+  const [userType, setUserType] = useState('')
+  const [userId, setUserId] = useState('0')
+  const [users, setUsers] = useState<UserOption[]>([])
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
@@ -47,39 +66,96 @@ export function CertsPage() {
   const [description, setDescription] = useState('')
   const [certData, setCertData] = useState('')
   const [keyData, setKeyData] = useState('')
+  const [uploadIsCA, setUploadIsCA] = useState(false)
+  const [uploadIsOn, setUploadIsOn] = useState(true)
+  const [uploadUserId, setUploadUserId] = useState('0')
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<CertItem | null>(null)
+
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batchFiles, setBatchFiles] = useState<File[]>([])
+  const batchInputRef = useRef<HTMLInputElement | null>(null)
 
   const load = useCallback(
     (p = page) => {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<CertItem>>('/servers/certs', { page: p, size: pageSize, type, keyword })
+        .get<PagedResult<CertItem>>('/servers/certs', {
+          page: p,
+          size: pageSize,
+          type,
+          keyword,
+          userType: userType || undefined,
+          userId: Number(userId) || undefined,
+        })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载证书失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize, type, keyword],
+    [page, pageSize, type, keyword, userType, userId],
   )
 
   useEffect(() => {
     load(page)
   }, [page, load])
 
+  useEffect(() => {
+    api
+      .get<{ items: UserOption[] }>('/servers/users/options')
+      .then((res) => setUsers(res.items ?? []))
+      .catch(() => {})
+  }, [])
+
   async function handleUpload() {
     setSaving(true)
     setError('')
     try {
-      await api.post('/servers/certs', { name, description, certData, keyData })
+      await api.post('/servers/certs', {
+        name,
+        description,
+        certData,
+        keyData: uploadIsCA ? '' : keyData,
+        isCA: uploadIsCA,
+        isOn: uploadIsOn,
+        userId: Number(uploadUserId) || 0,
+      })
       setUploadOpen(false)
       setName('')
       setDescription('')
       setCertData('')
       setKeyData('')
+      setUploadIsCA(false)
+      setUploadIsOn(true)
       load(1)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '上传证书失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleBatchUpload() {
+    if (batchFiles.length === 0) {
+      setError('请选择要上传的证书和私钥文件')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const form = new FormData()
+      for (const file of batchFiles) {
+        form.append('files', file)
+      }
+      if (Number(uploadUserId) > 0) {
+        form.append('userId', uploadUserId)
+      }
+      await api.post('/servers/certs/batch', form)
+      setBatchOpen(false)
+      setBatchFiles([])
+      load(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '批量上传证书失败')
     } finally {
       setSaving(false)
     }
@@ -102,7 +178,7 @@ export function CertsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="SSL 证书"
+        title="证书管理"
         description="统一管理 HTTPS 证书、过期提醒与上传部署"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -118,6 +194,9 @@ export function CertsPage() {
             <Button variant="secondary" size="sm" onClick={() => navigate('/servers/certs/ocsp')}>
               OCSP 监控
             </Button>
+            <Button variant="secondary" size="sm" icon={UploadIcon} onClick={() => setBatchOpen(true)}>
+              批量上传
+            </Button>
             <Button variant="primary" icon={PlusIcon} onClick={() => setUploadOpen(true)}>
               上传证书
             </Button>
@@ -126,7 +205,8 @@ export function CertsPage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs className="w-fit max-w-full"
+        <Tabs
+          className="w-fit max-w-full"
           variant="segmented"
           value={type}
           onValueChange={(v) => {
@@ -143,13 +223,38 @@ export function CertsPage() {
           ]}
         />
         <form
-          className="flex items-center gap-2"
+          className="flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             setPage(1)
             setKeyword(searchInput.trim())
           }}
         >
+          <Tabs
+            className="w-fit max-w-full"
+            variant="segmented"
+            value={userType}
+            onValueChange={(v) => {
+              setUserType(v)
+              setUserId('0')
+              setPage(1)
+            }}
+            tabs={[
+              { value: '', label: '管理员证书' },
+              { value: 'user', label: '用户证书' },
+            ]}
+          />
+          <Select
+            aria-label="所属用户"
+            value={userId}
+            onValueChange={(v) => {
+              const next = String(v ?? '0')
+              setUserId(next)
+              if (next !== '0') setUserType('user')
+              setPage(1)
+            }}
+            items={[{ value: '0', label: '全部用户' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+          />
           <Input
             placeholder="搜索证书名称或域名..."
             aria-label="搜索证书"
@@ -168,7 +273,7 @@ export function CertsPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 SSL 证书" />
+        <EmptyState title="暂无 SSL证书" />
       ) : (
         <Table
           footer={
@@ -187,9 +292,12 @@ export function CertsPage() {
           <Table.Header>
             <Table.Row>
               <Table.Head>证书名称</Table.Head>
+              <Table.Head>顶级发行组织</Table.Head>
               <Table.Head>包含域名</Table.Head>
               <Table.Head>有效期</Table.Head>
-              <Table.Head>来源</Table.Head>
+              <Table.Head>引用网站</Table.Head>
+              <Table.Head>所属用户</Table.Head>
+              <Table.Head>来源 / 状态</Table.Head>
               <Table.Head className="w-24">操作</Table.Head>
             </Table.Row>
           </Table.Header>
@@ -211,6 +319,11 @@ export function CertsPage() {
                   </div>
                 </Table.Cell>
                 <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {cert.topIssuer || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
                   <div className="flex flex-wrap gap-1">
                     {(cert.dnsNames ?? []).slice(0, 3).map((d) => (
                       <Badge key={d} variant="secondary">
@@ -228,7 +341,25 @@ export function CertsPage() {
                   </Text>
                 </Table.Cell>
                 <Table.Cell>
-                  <Badge variant="secondary">{cert.isACME ? 'ACME' : '手动上传'}</Badge>
+                  <Badge variant="secondary">{cert.countServers ?? 0}</Badge>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {cert.userId ? cert.userName || `用户 #${cert.userId}` : '管理员'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge variant="secondary">{cert.isACME ? 'ACME' : '手动上传'}</Badge>
+                    {cert.isCA && <Badge variant="secondary">CA</Badge>}
+                    {!cert.isOn ? (
+                      <Badge variant="secondary">未启用</Badge>
+                    ) : cert.isExpired ? (
+                      <Badge variant="error">已过期</Badge>
+                    ) : (
+                      <Badge variant="success">有效中</Badge>
+                    )}
+                  </div>
                 </Table.Cell>
                 <Table.Cell onClick={(e) => e.stopPropagation()}>
                   <IconActionButton label="删除证书" icon={TrashIcon} onClick={() => setDeleteTarget(cert)} />
@@ -242,28 +373,88 @@ export function CertsPage() {
       <FormDialog
         open={uploadOpen}
         onOpenChange={setUploadOpen}
-        title="上传 SSL 证书"
+        title="上传 SSL证书"
         submitText="上传"
         size="lg"
         loading={saving}
         onSubmit={handleUpload}
       >
         <Input label="证书名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input label="备注描述" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Textarea
+        <Select
+          label="所属用户"
+          value={uploadUserId}
+          onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
+          items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+        />
+        <Switch label="CA 证书（无需私钥）" checked={uploadIsCA} onCheckedChange={setUploadIsCA} />
+        <FileDropTextarea
           label="证书内容 (PEM) *"
           rows={5}
           placeholder="-----BEGIN CERTIFICATE-----"
+          accept=".pem,.crt,.cer,.cert"
           value={certData}
-          onChange={(e) => setCertData(e.target.value)}
+          onChange={setCertData}
         />
-        <Textarea
-          label="私钥内容 (PEM) *"
-          rows={5}
-          placeholder="-----BEGIN PRIVATE KEY-----"
-          value={keyData}
-          onChange={(e) => setKeyData(e.target.value)}
+        {!uploadIsCA && (
+          <FileDropTextarea
+            label="私钥内容 (PEM) *"
+            rows={5}
+            placeholder="-----BEGIN PRIVATE KEY-----"
+            accept=".pem,.key"
+            value={keyData}
+            onChange={setKeyData}
+          />
+        )}
+        <Input label="备注描述" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Switch label="启用当前证书" checked={uploadIsOn} onCheckedChange={setUploadIsOn} />
+      </FormDialog>
+
+      <FormDialog
+        open={batchOpen}
+        onOpenChange={setBatchOpen}
+        title="批量上传 SSL证书"
+        submitText="上传"
+        size="lg"
+        loading={saving}
+        onSubmit={handleBatchUpload}
+      >
+        <Select
+          label="所属用户"
+          value={uploadUserId}
+          onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
+          items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
         />
+        <div className="flex flex-col gap-2">
+          <Text size="sm">选择证书和私钥文件（支持 .pem / .crt / .key）</Text>
+          <input
+            ref={batchInputRef}
+            type="file"
+            multiple
+            accept=".pem,.crt,.cer,.cert,.key"
+            className="hidden"
+            onChange={(e) => {
+              setBatchFiles(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" icon={UploadIcon} onClick={() => batchInputRef.current?.click()}>
+              选择文件
+            </Button>
+            <Text variant="secondary" size="xs">
+              已选择 {batchFiles.length} 个文件
+            </Text>
+          </div>
+          {batchFiles.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {batchFiles.map((file) => (
+                <Text key={file.name} variant="secondary" size="xs">
+                  {file.name}
+                </Text>
+              ))}
+            </div>
+          )}
+        </div>
       </FormDialog>
 
       <ConfirmDialog

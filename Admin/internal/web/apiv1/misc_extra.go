@@ -3,24 +3,34 @@
 package apiv1
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	"github.com/TeaOSLab/EdgeAdmin/internal/configs"
+	teaconst "github.com/TeaOSLab/EdgeAdmin/internal/const"
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
 	"github.com/TeaOSLab/EdgeAdmin/internal/utils/apinodeutils"
 	adminserverutils "github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/settings/server/admin-server-utils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
+	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/sslconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
 	"github.com/gin-gonic/gin"
+	"github.com/go-sql-driver/mysql"
 	"github.com/iwind/TeaGo/Tea"
+	"github.com/iwind/TeaGo/dbs"
 	timeutil "github.com/iwind/TeaGo/utils/time"
+	stringutil "github.com/iwind/TeaGo/utils/string"
 	"gopkg.in/yaml.v3"
 )
 
@@ -48,14 +58,19 @@ func handleDBNodeDetail(c *gin.Context) {
 	n := resp.DbNode
 	statusOk := false
 	statusError := ""
+	version := ""
+	var size int64
 	if st, err := rpcClient.DBNodeRPC().CheckDBNodeStatus(ctx, &pb.CheckDBNodeStatusRequest{DbNodeId: nodeId}); err == nil && st != nil && st.DbNodeStatus != nil {
 		statusOk = st.DbNodeStatus.IsOk
 		statusError = st.DbNodeStatus.Error
+		version = st.DbNodeStatus.Version
+		size = st.DbNodeStatus.Size
 	}
 	respondOK(c, gin.H{
 		"id": n.Id, "name": n.Name, "host": n.Host, "port": n.Port, "database": n.Database,
 		"username": n.Username, "isOn": n.IsOn, "description": n.Description,
 		"charset": n.Charset, "statusOk": statusOk, "statusError": statusError,
+		"version": version, "size": size, "sizeText": formatBytesShort(uint64(size)),
 	})
 }
 
@@ -135,7 +150,8 @@ func handleDBNodeTables(c *gin.Context) {
 		}
 		items = append(items, gin.H{
 			"name": t.Name, "rows": t.Rows, "size": formatBytesShort(uint64(t.DataLength + t.IndexLength)),
-			"canClean": t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
+			"sizeBytes": t.DataLength + t.IndexLength,
+			"canClean":  t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
 		})
 	}
 	respondOK(c, gin.H{"items": items})
@@ -267,6 +283,9 @@ func handleLogsCleanAll(c *gin.Context) {
 	if denyDemoMode(c) {
 		return
 	}
+	if !ensureLogCanClean(c) {
+		return
+	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
 		return
@@ -332,6 +351,10 @@ func handleSettingsServerUpdate(kind string) gin.HandlerFunc {
 			cfg.Http.On = req.IsOn
 			cfg.Http.Listen = normalizeListenList(req.Listens, "80")
 		} else {
+			if req.IsOn && req.CertId <= 0 && strings.TrimSpace(cfg.Https.Cert) == "" {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "启用 HTTPS 时必须选择证书")
+				return
+			}
 			cfg.Https.On = req.IsOn
 			cfg.Https.Listen = normalizeListenList(req.Listens, "443")
 			if req.CertId > 0 {
@@ -399,9 +422,15 @@ func handleSettingsLoginUpdate(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入登录用户名")
 		return
 	}
-	if req.Password != "" && req.Password2 != "" && req.Password != req.Password2 {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "两次输入的密码不一致")
-		return
+	if req.Password != "" {
+		if strings.TrimSpace(req.Password2) == "" {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入确认登录密码")
+			return
+		}
+		if req.Password != req.Password2 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "两次输入的密码不一致")
+			return
+		}
 	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
@@ -433,10 +462,27 @@ func loadDatabaseFileConfig() *configs.SimpleDBConfig {
 		return &configs.SimpleDBConfig{}
 	}
 	cfg := &configs.SimpleDBConfig{}
-	if yaml.Unmarshal(data, cfg) != nil {
-		return &configs.SimpleDBConfig{}
+	if yaml.Unmarshal(data, cfg) == nil && len(cfg.Host) > 0 {
+		return cfg
 	}
-	return cfg
+	// 兼容旧式 dbs.Config / api_db.yaml DSN
+	oldConfig := &dbs.Config{}
+	if yaml.Unmarshal(data, oldConfig) == nil && oldConfig.DBs != nil {
+		for _, dbConfig := range oldConfig.DBs {
+			if dbConfig == nil || dbConfig.Dsn == "" {
+				continue
+			}
+			if dsn, parseErr := mysql.ParseDSN(dbConfig.Dsn); parseErr == nil {
+				return &configs.SimpleDBConfig{
+					User:     dsn.User,
+					Password: dsn.Passwd,
+					Database: dsn.DBName,
+					Host:     dsn.Addr,
+				}
+			}
+		}
+	}
+	return &configs.SimpleDBConfig{}
 }
 
 func handleSettingsDatabaseGet(c *gin.Context) {
@@ -511,7 +557,8 @@ func handleSettingsDatabaseTables(c *gin.Context) {
 		}
 		items = append(items, gin.H{
 			"name": t.Name, "rows": t.Rows, "size": formatBytesShort(uint64(t.DataLength + t.IndexLength)),
-			"canClean": t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
+			"sizeBytes": t.DataLength + t.IndexLength,
+			"canClean":  t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
 		})
 	}
 	respondOK(c, gin.H{"items": items})
@@ -590,13 +637,97 @@ func handleSettingsDatabaseCleanSettingUpdate(c *gin.Context) {
 
 // ==================== API Nodes ====================
 
+func apiNodeListens(httpMap map[string]any) []gin.H {
+	items := []gin.H{}
+	if httpMap == nil {
+		return items
+	}
+	rawList, _ := httpMap["listen"].([]any)
+	for _, raw := range rawList {
+		m, _ := raw.(map[string]any)
+		if m == nil {
+			continue
+		}
+		protocol := stringValue(m["protocol"])
+		host := stringValue(m["host"])
+		portRange := stringValue(m["portRange"])
+		if protocol == "" {
+			protocol = "http"
+		}
+		if host == "" {
+			host = "0.0.0.0"
+		}
+		items = append(items, gin.H{
+			"protocol": protocol, "host": host, "portRange": portRange,
+			"address": protocol + "://" + net.JoinHostPort(host, portRange),
+		})
+	}
+	return items
+}
+
+func apiNodeRestAccessAddrs(n *pb.APINode) []string {
+	var addrs = []string{}
+	if !n.RestIsOn {
+		return addrs
+	}
+	if len(n.RestHTTPJSON) > 0 {
+		httpConfig := &serverconfigs.HTTPProtocolConfig{}
+		if json.Unmarshal(n.RestHTTPJSON, httpConfig) == nil {
+			_ = httpConfig.Init()
+			if httpConfig.IsOn {
+				for _, listen := range httpConfig.Listen {
+					addrs = append(addrs, listen.FullAddresses()...)
+				}
+			}
+		}
+	}
+	if len(n.RestHTTPSJSON) > 0 {
+		httpsConfig := &serverconfigs.HTTPSProtocolConfig{}
+		if json.Unmarshal(n.RestHTTPSJSON, httpsConfig) == nil {
+			_ = httpsConfig.Init(context.TODO())
+			if httpsConfig.IsOn {
+				for _, listen := range httpsConfig.Listen {
+					addrs = append(addrs, listen.FullAddresses()...)
+				}
+			}
+		}
+	}
+	return addrs
+}
+
 func apiNodeItem(n *pb.APINode) gin.H {
 	status := parseJSONMap(n.StatusJSON)
+	var raw = &nodeconfigs.NodeStatus{}
+	if len(n.StatusJSON) > 0 {
+		_ = json.Unmarshal(n.StatusJSON, raw)
+	}
+	raw.IsActive = raw.IsActive && time.Now().Unix()-raw.UpdatedAt <= 60
+	shouldUpgrade := raw.IsActive && len(raw.BuildVersion) > 0 && stringutil.VersionCompare(teaconst.APINodeVersion, raw.BuildVersion) > 0
+	canUpgrade, _ := apinodeutils.CanUpgrade(raw.BuildVersion, raw.OS, raw.Arch)
+	status["isActive"] = raw.IsActive
+	status["updatedAt"] = raw.UpdatedAt
+	status["hostname"] = raw.Hostname
+	status["cpuUsage"] = raw.CPUUsage
+	status["cpuUsageText"] = fmt.Sprintf("%.2f%%", raw.CPUUsage*100)
+	status["memUsage"] = raw.MemoryUsage
+	status["memUsageText"] = fmt.Sprintf("%.2f%%", raw.MemoryUsage*100)
+	status["buildVersion"] = raw.BuildVersion
+	status["latestVersion"] = teaconst.APINodeVersion
+	status["shouldUpgrade"] = shouldUpgrade
+	status["canUpgrade"] = shouldUpgrade && canUpgrade
+	status["exePath"] = raw.ExePath
+	status["cpuPhysicalCount"] = raw.CPUPhysicalCount
+	status["cpuLogicalCount"] = raw.CPULogicalCount
+	status["os"] = raw.OS
+	status["arch"] = raw.Arch
 	return gin.H{
 		"id": n.Id, "name": n.Name, "description": n.Description, "isOn": n.IsOn, "isPrimary": n.IsPrimary,
 		"uniqueId": n.UniqueId, "secret": n.Secret, "accessAddrs": n.AccessAddrs,
+		"restAccessAddrs":   apiNodeRestAccessAddrs(n),
 		"accessAddrsConfig": parseJSONList(n.AccessAddrsJSON),
 		"http":              parseJSONMap(n.HttpJSON), "https": parseJSONMap(n.HttpsJSON),
+		"listens":  apiNodeListens(parseJSONMap(n.HttpJSON)),
+		"restListens": apiNodeListens(parseJSONMap(n.RestHTTPJSON)),
 		"restIsOn": n.RestIsOn, "restHttp": parseJSONMap(n.RestHTTPJSON), "restHttps": parseJSONMap(n.RestHTTPSJSON),
 		"status": status,
 	}
@@ -620,7 +751,51 @@ func handleAPINodeDetail(c *gin.Context) {
 		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到 API 节点")
 		return
 	}
-	respondOK(c, apiNodeItem(resp.ApiNode))
+	item := apiNodeItem(resp.ApiNode)
+	httpsMap := parseJSONMap(resp.ApiNode.HttpsJSON)
+	sslPolicyId := int64(0)
+	if ref, ok := httpsMap["sslPolicyRef"].(map[string]any); ok {
+		sslPolicyId = int64Number(ref["sslPolicyId"])
+	}
+	certIds := []int64{}
+	if sslPolicyId > 0 {
+		if pResp, err := rpcClient.SSLPolicyRPC().FindEnabledSSLPolicyConfig(adminRPCContext(c, rpcClient), &pb.FindEnabledSSLPolicyConfigRequest{SslPolicyId: sslPolicyId, IgnoreData: true}); err == nil && pResp != nil {
+			policyMap := parseJSONMap(pResp.SslPolicyJSON)
+			if certs, ok := policyMap["certs"].([]any); ok {
+				for _, raw := range certs {
+					if cert, ok := raw.(map[string]any); ok {
+						if certId := int64Number(cert["certId"]); certId > 0 {
+							certIds = append(certIds, certId)
+						}
+					}
+				}
+			}
+		}
+	}
+	item["sslPolicyId"] = sslPolicyId
+	item["certIds"] = certIds
+	respondOK(c, item)
+}
+
+func handleAPINodeCertOptions(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.SSLCertRPC().ListSSLCerts(adminRPCContext(c, rpcClient), &pb.ListSSLCertsRequest{IsAvailable: true, Offset: 0, Size: 500})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	configs := []*sslconfigs.SSLCertConfig{}
+	if len(resp.SslCertsJSON) > 0 {
+		_ = json.Unmarshal(resp.SslCertsJSON, &configs)
+	}
+	items := []gin.H{}
+	for _, cert := range configs {
+		items = append(items, gin.H{"id": cert.Id, "name": cert.Name, "dnsNames": cert.DNSNames})
+	}
+	respondOK(c, gin.H{"items": items})
 }
 
 func handleAPINodeCreate(c *gin.Context) {
@@ -731,11 +906,49 @@ func handleAPINodeUpdate(c *gin.Context) {
 		}
 		return fallback
 	}
+	httpsMap := parseJSONMap(jsonBytes(val("https", parseJSONMap(n.HttpsJSON)), nil))
+	if rawCertIds, hasCertIds := body["certIds"]; hasCertIds {
+		certIds := []int64{}
+		if list, ok := rawCertIds.([]any); ok {
+			for _, raw := range list {
+				if id := int64Number(raw); id > 0 {
+					certIds = append(certIds, id)
+				}
+			}
+		}
+		sslPolicyId := int64Number(body["sslPolicyId"])
+		if sslPolicyId <= 0 {
+			if ref, ok := httpsMap["sslPolicyRef"].(map[string]any); ok {
+				sslPolicyId = int64Number(ref["sslPolicyId"])
+			}
+		}
+		refs := []gin.H{}
+		for _, id := range certIds {
+			refs = append(refs, gin.H{"isOn": true, "certId": id})
+		}
+		refsJSON, _ := json.Marshal(refs)
+		if sslPolicyId > 0 {
+			if _, err := rpcClient.SSLPolicyRPC().UpdateSSLPolicy(ctx, &pb.UpdateSSLPolicyRequest{SslPolicyId: sslPolicyId, SslCertsJSON: refsJSON}); err != nil {
+				respondRPCError(c, err)
+				return
+			}
+		} else if len(certIds) > 0 {
+			createResp, err := rpcClient.SSLPolicyRPC().CreateSSLPolicy(ctx, &pb.CreateSSLPolicyRequest{SslCertsJSON: refsJSON})
+			if err != nil {
+				respondRPCError(c, err)
+				return
+			}
+			sslPolicyId = createResp.SslPolicyId
+		}
+		if sslPolicyId > 0 {
+			httpsMap["sslPolicyRef"] = map[string]any{"isOn": true, "sslPolicyId": sslPolicyId}
+		}
+	}
 	_, err = rpcClient.APINodeRPC().UpdateAPINode(ctx, &pb.UpdateAPINodeRequest{
 		ApiNodeId: nodeId, Name: strings.TrimSpace(name),
 		Description:     stringValue(val("description", n.Description)),
 		HttpJSON:        jsonBytes(val("http", parseJSONMap(n.HttpJSON)), nil),
-		HttpsJSON:       jsonBytes(val("https", parseJSONMap(n.HttpsJSON)), nil),
+		HttpsJSON:       jsonBytes(httpsMap, nil),
 		AccessAddrsJSON: jsonBytes(val("accessAddrsConfig", parseJSONList(n.AccessAddrsJSON)), []any{}),
 		IsOn:            boolValue(val("isOn", n.IsOn)),
 		RestIsOn:        boolValue(val("restIsOn", n.RestIsOn)),
@@ -806,9 +1019,10 @@ func handleAPINodeInstall(c *gin.Context) {
 		return
 	}
 	data, _ := os.ReadFile(Tea.ConfigFile("api_db.yaml"))
+	apiData, _ := os.ReadFile(Tea.ConfigFile("api.yaml"))
 	respondOK(c, gin.H{
 		"id": resp.ApiNode.Id, "name": resp.ApiNode.Name, "uniqueId": resp.ApiNode.UniqueId, "secret": resp.ApiNode.Secret,
-		"dbConfig": string(data),
+		"dbConfig": string(data), "apiConfig": string(apiData),
 	})
 }
 
@@ -850,11 +1064,40 @@ func handleAPIMethodStats(c *gin.Context) {
 		respondRPCError(c, err)
 		return
 	}
+	methodKeyword := strings.ToLower(strings.TrimSpace(c.Query("method")))
+	tagKeyword := strings.ToLower(strings.TrimSpace(c.Query("tag")))
+	order := strings.TrimSpace(c.Query("order"))
 	items := []gin.H{}
 	for _, stat := range resp.ApiMethodStats {
+		if methodKeyword != "" && !strings.Contains(strings.ToLower(stat.Method), methodKeyword) {
+			continue
+		}
+		if tagKeyword != "" && !strings.Contains(strings.ToLower(stat.Tag), tagKeyword) {
+			continue
+		}
 		items = append(items, gin.H{
 			"id": stat.Id, "method": stat.Method, "tag": stat.Tag, "costMs": stat.CostMs,
 			"peekMs": stat.PeekMs, "countCalls": stat.CountCalls,
+		})
+	}
+	if order != "" {
+		sort.SliceStable(items, func(i, j int) bool {
+			var vi, vj float64
+			switch order {
+			case "peekMs_asc", "peekMs_desc":
+				vi = float64(items[i]["peekMs"].(float64))
+				vj = float64(items[j]["peekMs"].(float64))
+			case "countCalls_asc", "countCalls_desc":
+				vi = float64(items[i]["countCalls"].(int64))
+				vj = float64(items[j]["countCalls"].(int64))
+			default:
+				vi = float64(items[i]["costMs"].(float64))
+				vj = float64(items[j]["costMs"].(float64))
+			}
+			if strings.HasSuffix(order, "_desc") {
+				return vi > vj
+			}
+			return vi < vj
 		})
 	}
 	respondOK(c, gin.H{"items": items, "day": day})
@@ -873,6 +1116,14 @@ func handleServerStats(c *gin.Context) {
 	}
 	ctx := adminRPCContext(c, rpcClient)
 	data := gin.H{"minutely": []gin.H{}, "hourly": []gin.H{}, "daily": []gin.H{}}
+	var statIsOn = false
+	if webResp, err := rpcClient.ServerRPC().FindAndInitServerWebConfig(ctx, &pb.FindAndInitServerWebConfigRequest{ServerId: serverId}); err == nil && webResp != nil {
+		webMap := parseJSONMap(webResp.WebJSON)
+		if statRef, ok := webMap["statRef"].(map[string]any); ok {
+			statIsOn = boolValue(statRef["isOn"])
+		}
+	}
+	data["statIsOn"] = statIsOn
 	if resp, err := rpcClient.ServerDailyStatRPC().FindLatestServerMinutelyStats(ctx, &pb.FindLatestServerMinutelyStatsRequest{ServerId: serverId, Minutes: 120}); err == nil && resp != nil {
 		items := []gin.H{}
 		for _, stat := range resp.Stats {

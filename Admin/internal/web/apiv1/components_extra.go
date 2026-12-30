@@ -12,7 +12,9 @@ import (
 	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
 	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/nodes/nodeutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/messageconfigs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/dao"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
+	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/firewallconfigs"
 	"github.com/gin-gonic/gin"
 	timeutil "github.com/iwind/TeaGo/utils/time"
 )
@@ -439,13 +441,100 @@ func handleWAFPolicyDetail(c *gin.Context) {
 		}
 	}
 	p := resp.HttpFirewallPolicy
+	var templateGroups = []gin.H{}
+	templatePolicy := firewallconfigs.HTTPFirewallTemplate()
+	for _, group := range templatePolicy.AllRuleGroups() {
+		templateGroups = append(templateGroups, gin.H{
+			"code": group.Code, "name": group.Name, "description": group.Description, "isOn": group.IsOn,
+		})
+	}
+	var upgradeItems = []gin.H{}
+	if templatePolicy.Inbound != nil {
+		for _, group := range templatePolicy.Inbound.Groups {
+			if len(group.Code) == 0 {
+				continue
+			}
+			oldGroup := templatePolicy.FindRuleGroupWithCode(group.Code)
+			_ = oldGroup
+			exists := false
+			for _, raw := range cfgGroups(cfg, "inbound") {
+				if stringValue(raw["code"]) == group.Code {
+					exists = true
+					existing := raw
+					for _, set := range group.Sets {
+						if len(set.Code) == 0 {
+							continue
+						}
+						foundSet := false
+						if sets, ok := existing["sets"].([]any); ok {
+							for _, rawSet := range sets {
+								if m, ok := rawSet.(map[string]any); ok && stringValue(m["code"]) == set.Code {
+									foundSet = true
+									break
+								}
+							}
+						}
+						if !foundSet {
+							upgradeItems = append(upgradeItems, gin.H{"name": group.Name + " -- " + set.Name, "isOn": set.IsOn})
+						}
+					}
+					break
+				}
+			}
+			if !exists {
+				upgradeItems = append(upgradeItems, gin.H{"name": group.Name, "isOn": group.IsOn})
+			}
+		}
+	}
+	var modes = []gin.H{}
+	for _, mode := range firewallconfigs.FindAllFirewallModes() {
+		modes = append(modes, gin.H{"code": mode.Code, "name": mode.Name, "description": mode.Description})
+	}
+	var captchaTypes = []gin.H{}
+	for _, t := range firewallconfigs.FindAllCaptchaTypes() {
+		captchaTypes = append(captchaTypes, gin.H{"code": t.Code, "name": t.Name, "description": t.Description})
+	}
 	respondOK(c, gin.H{
 		"policy": gin.H{
 			"id": p.Id, "name": p.Name, "description": p.Description, "isOn": p.IsOn, "mode": p.Mode,
 			"useLocalFirewall": p.UseLocalFirewall,
+			"maxRequestBodySize": int64Number(cfg["maxRequestBodySize"]),
+			"denyCountryHTML": stringValue(cfg["denyCountryHTML"]), "denyProvinceHTML": stringValue(cfg["denyProvinceHTML"]),
 		},
-		"config": cfg, "clusters": clusters,
+		"config": cfg, "clusters": clusters, "templateGroups": templateGroups,
+		"upgradeItems": upgradeItems, "modes": modes, "captchaTypes": captchaTypes,
 	})
+}
+
+func cfgGroups(cfg map[string]any, kind string) []map[string]any {
+	result := []map[string]any{}
+	section, _ := cfg[kind].(map[string]any)
+	if section == nil {
+		return result
+	}
+	if groups, ok := section["groups"].([]any); ok {
+		for _, raw := range groups {
+			if m, ok := raw.(map[string]any); ok {
+				result = append(result, m)
+			}
+		}
+	}
+	return result
+}
+
+func handleWAFTemplateGroups(c *gin.Context) {
+	templatePolicy := firewallconfigs.HTTPFirewallTemplate()
+	groups := []gin.H{}
+	for _, group := range templatePolicy.AllRuleGroups() {
+		groups = append(groups, gin.H{
+			"code": group.Code, "name": group.Name, "description": group.Description, "isOn": group.IsOn,
+		})
+	}
+	modes := []gin.H{}
+	for _, mode := range firewallconfigs.FindAllFirewallModes() {
+		modes = append(modes, gin.H{"code": mode.Code, "name": mode.Name, "description": mode.Description})
+	}
+	respondOK(c, gin.H{"groups": groups, "modes": modes})
 }
 
 func handleWAFPolicyUpdate(c *gin.Context) {
@@ -493,11 +582,32 @@ func handleWAFPolicyUpdate(c *gin.Context) {
 	var mode = stringValue(val("mode", existing.Mode))
 	var useLocal = boolValue(val("useLocalFirewall", existing.UseLocalFirewall))
 	var maxBody = int64Number(val("maxRequestBodySize", 0))
+	var groupCodes = []string{}
+	if v, ok := body["groupCodes"]; ok {
+		groupCodes = stringSlice(v)
+	} else if v, ok := body["firewallGroupCodes"]; ok {
+		groupCodes = stringSlice(v)
+	} else {
+		for _, kind := range []string{"inbound", "outbound"} {
+			section, _ := cfg[kind].(map[string]any)
+			if section == nil {
+				continue
+			}
+			groups, _ := section["groups"].([]any)
+			for _, raw := range groups {
+				group, _ := raw.(map[string]any)
+				if group != nil && boolValue(group["isOn"]) && stringValue(group["code"]) != "" {
+					groupCodes = append(groupCodes, stringValue(group["code"]))
+				}
+			}
+		}
+	}
 	_, err = rpcClient.HTTPFirewallPolicyRPC().UpdateHTTPFirewallPolicy(ctx, &pb.UpdateHTTPFirewallPolicyRequest{
 		HttpFirewallPolicyId: policyId,
 		IsOn:                 boolValue(val("isOn", existing.IsOn)),
 		Name:                 name,
 		Description:          stringValue(val("description", existing.Description)),
+		FirewallGroupCodes:   groupCodes,
 		BlockOptionsJSON:     jsonBytes(val("blockOptions", nil), nil),
 		PageOptionsJSON:      jsonBytes(val("pageOptions", nil), nil),
 		CaptchaOptionsJSON:   jsonBytes(val("captchaOptions", nil), nil),
@@ -948,6 +1058,37 @@ func handleWAFIPAdminUpdate(c *gin.Context) {
 	respondOK(c, gin.H{"ok": true})
 }
 
+func handleWAFIPAdminPrivateList(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	policyId, ok := parseInt64Param(c, "policyId")
+	if !ok {
+		return
+	}
+	listType := strings.TrimSpace(c.Param("listType"))
+	if listType != "white" && listType != "black" && listType != "grey" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "不支持的名单类型")
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	listId, err := dao.SharedHTTPFirewallPolicyDAO.FindEnabledPolicyIPListIdWithType(ctx, policyId, listType)
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	countResp, err := rpcClient.IPItemRPC().CountIPItemsWithListId(ctx, &pb.CountIPItemsWithListIdRequest{IpListId: listId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"listId": listId, "type": listType, "countItems": countResp.Count})
+}
+
 func handleWAFIPAdminTest(c *gin.Context) {
 	policyId, ok := parseInt64Param(c, "policyId")
 	if !ok {
@@ -976,10 +1117,17 @@ func handleWAFIPAdminTest(c *gin.Context) {
 		data["ipList"] = gin.H{"id": resp.IpList.Id, "name": resp.IpList.Name, "type": resp.IpList.Type}
 	}
 	if resp.IpItem != nil {
-		data["ipItem"] = gin.H{"id": resp.IpItem.Id, "ipFrom": resp.IpItem.IpFrom, "ipTo": resp.IpItem.IpTo, "reason": resp.IpItem.Reason}
+		data["ipItem"] = gin.H{
+			"id": resp.IpItem.Id, "value": resp.IpItem.Value, "ipFrom": resp.IpItem.IpFrom, "ipTo": resp.IpItem.IpTo,
+			"reason": resp.IpItem.Reason, "expiredAt": resp.IpItem.ExpiredAt, "eventLevel": resp.IpItem.EventLevel,
+			"listId": resp.IpItem.ListId,
+		}
 	}
 	if resp.RegionCountry != nil {
 		data["regionCountry"] = resp.RegionCountry.DisplayName
+	}
+	if resp.RegionProvince != nil {
+		data["regionProvince"] = resp.RegionProvince.DisplayName
 	}
 	respondOK(c, data)
 }
@@ -1125,15 +1273,39 @@ func handleIPListItemUpdate(c *gin.Context) {
 	if value == "" {
 		value = item.Value
 	}
+	ipFrom := stringValue(body["ipFrom"])
+	if ipFrom == "" {
+		ipFrom = item.IpFrom
+	}
+	ipTo := stringValue(body["ipTo"])
+	if _, ok := body["ipTo"]; !ok {
+		ipTo = item.IpTo
+	}
+	expiredAt := item.ExpiredAt
+	if v, ok := body["expiredAt"]; ok {
+		expiredAt = int64Number(v)
+	}
+	reason := item.Reason
+	if v, ok := body["reason"]; ok {
+		reason = stringValue(v)
+	}
+	itemType := stringValue(body["type"])
+	if itemType == "" || itemType == "ip" {
+		itemType = item.Type
+	}
+	eventLevel := stringValue(body["eventLevel"])
+	if eventLevel == "" {
+		eventLevel = item.EventLevel
+	}
 	_, err = rpcClient.IPItemRPC().UpdateIPItem(ctx, &pb.UpdateIPItemRequest{
 		IpItemId:   itemId,
 		Value:      value,
-		IpFrom:     stringValue(body["ipFrom"]),
-		IpTo:       stringValue(body["ipTo"]),
-		ExpiredAt:  int64Number(body["expiredAt"]),
-		Reason:     stringValue(body["reason"]),
-		Type:       stringValue(body["type"]),
-		EventLevel: stringValue(body["eventLevel"]),
+		IpFrom:     ipFrom,
+		IpTo:       ipTo,
+		ExpiredAt:  expiredAt,
+		Reason:     reason,
+		Type:       itemType,
+		EventLevel: eventLevel,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -1394,10 +1566,21 @@ func handleMetricUpdate(c *gin.Context) {
 	if _, ok := body["isOn"]; ok {
 		isOn = boolValue(body["isOn"])
 	}
+	expiresPeriod := item.ExpiresPeriod
+	if _, ok := body["expiresPeriod"]; ok {
+		expiresPeriod = int32(int64Number(body["expiresPeriod"]))
+		if expiresPeriod < 0 {
+			expiresPeriod = 0
+		}
+	}
+	isPublic := item.IsPublic
+	if _, ok := body["isPublic"]; ok {
+		isPublic = boolValue(body["isPublic"])
+	}
 	_, err = rpcClient.MetricItemRPC().UpdateMetricItem(ctx, &pb.UpdateMetricItemRequest{
 		MetricItemId: itemId, Name: name, Keys: keys, Period: period, PeriodUnit: periodUnit,
-		ExpiresPeriod: int32(int64Number(body["expiresPeriod"])), Value: value, IsOn: isOn,
-		IsPublic: boolValue(body["isPublic"]),
+		ExpiresPeriod: expiresPeriod, Value: value, IsOn: isOn,
+		IsPublic: isPublic,
 	})
 	if err != nil {
 		respondRPCError(c, err)

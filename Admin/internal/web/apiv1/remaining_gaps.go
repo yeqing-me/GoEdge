@@ -1232,11 +1232,20 @@ func handleCertDownload(c *gin.Context) {
 		return
 	}
 	suffix := formatInt64(certId)
+	inline := c.Query("inline") == "1" || c.Query("inline") == "true"
 	switch kind {
 	case "cert":
+		if inline {
+			c.Data(http.StatusOK, "text/plain; charset=utf-8", certConfig.CertData)
+			return
+		}
 		c.Header("Content-Disposition", "attachment; filename=\"cert-"+suffix+".pem\"")
 		c.Data(http.StatusOK, "application/x-pem-file", certConfig.CertData)
 	case "key":
+		if inline {
+			c.Data(http.StatusOK, "text/plain; charset=utf-8", certConfig.KeyData)
+			return
+		}
 		c.Header("Content-Disposition", "attachment; filename=\"key-"+suffix+".pem\"")
 		c.Data(http.StatusOK, "application/x-pem-file", certConfig.KeyData)
 	default:

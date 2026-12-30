@@ -11,7 +11,8 @@ import { ArrowLeft as ArrowLeftIcon, RotateCw as ArrowClockwiseIcon, Plus as Plu
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { ConfigForm, parseObject } from '@/components/ConfigForm'
+import { parseObject } from '@/components/ConfigForm'
+import { DNSProviderParamsEditor, validateDNSProviderParams } from '@/components/DNSProviderParamsEditor'
 import {
   ConfirmDialog,
   EmptyState,
@@ -37,6 +38,17 @@ export function DNSClusterDetailPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [form, setForm] = useState<JsonObject>({})
+  const [cnameText, setCnameText] = useState('')
+  const [nodeDnsEdit, setNodeDnsEdit] = useState<{
+    nodeId: number
+    nodeName: string
+    ipAddr: string
+    nodeIPAddressId: number
+    dnsDomainId: number
+    routes: string[]
+    routesAll: { code: string; name: string }[]
+  } | null>(null)
+  const [serverDnsEdit, setServerDnsEdit] = useState<{ serverId: number; serverName: string; dnsName: string } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -44,9 +56,12 @@ export function DNSClusterDetailPage() {
     try {
       const res = await api.get<JsonObject>(`/dns/clusters/${clusterId}`)
       setData(res)
-      setForm(parseObject(res.dns))
+      const dns = parseObject(res.dns)
+      setForm(dns)
+      const records = Array.isArray(dns.cnameRecords) ? (dns.cnameRecords as string[]) : []
+      setCnameText(records.join('\n'))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 DNS 集群失败')
+      setError(err instanceof ApiError ? err.message : '加载 DNS集群失败')
     } finally {
       setLoading(false)
     }
@@ -65,13 +80,16 @@ export function DNSClusterDetailPage() {
         domainId: form.domainId,
         nodesAutoSync: form.nodesAutoSync,
         serversAutoSync: form.serversAutoSync,
-        cnameRecords: form.cnameRecords ?? [],
+        cnameRecords: cnameText
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
         ttl: form.ttl,
         cnameAsDomain: form.cnameAsDomain,
         includingLnNodes: form.includingLnNodes,
         generateServerCNAME: form.generateServerCNAME,
       })
-      setNotice('DNS 配置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -85,10 +103,114 @@ export function DNSClusterDetailPage() {
     setNotice('')
     try {
       await api.post(`/dns/clusters/${clusterId}/sync`)
-      setNotice('DNS 解析记录同步已触发')
+      setNotice('DNS解析记录同步已触发')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '同步失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function openNodeDnsEdit(node: JsonObject) {
+    setError('')
+    try {
+      const info = await api.get<{
+        ipAddr: string
+        nodeIPAddressId?: number
+        dnsDomainId?: number
+        routes?: string[]
+        routesAll?: { code: string; name: string }[]
+      }>(`/dns/issues/node-dns/${String(node.id)}`)
+      setNodeDnsEdit({
+        nodeId: Number(node.id),
+        nodeName: String(node.name ?? ''),
+        ipAddr: info.ipAddr || String(node.ipAddr || ''),
+        nodeIPAddressId: info.nodeIPAddressId || Number(node.ipAddrId) || 0,
+        dnsDomainId: info.dnsDomainId || 0,
+        routes: info.routes || [],
+        routesAll: info.routesAll || [],
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载节点 DNS 配置失败')
+    }
+  }
+  async function saveNodeDnsEdit() {
+    if (!nodeDnsEdit) return
+    setSaving(true)
+    setError('')
+    try {
+      await api.put('/dns/issues/node-dns', {
+        nodeId: nodeDnsEdit.nodeId,
+        ipAddr: nodeDnsEdit.ipAddr,
+        nodeIPAddressId: nodeDnsEdit.nodeIPAddressId,
+        dnsDomainId: nodeDnsEdit.dnsDomainId,
+        routes: nodeDnsEdit.routes,
+      })
+      setNodeDnsEdit(null)
+      setNotice('节点解析记录已更新')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存节点 DNS 失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function saveServerDnsEdit() {
+    if (!serverDnsEdit) return
+    setSaving(true)
+    setError('')
+    try {
+      await api.put(`/servers/${serverDnsEdit.serverId}/settings/dns`, {
+        dnsName: serverDnsEdit.dnsName,
+        supportCNAME: true,
+      })
+      setServerDnsEdit(null)
+      setNotice('网站解析记录已更新')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存网站 DNS 失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function deleteTask(taskId: number) {
+    setSaving(true)
+    setError('')
+    try {
+      await api.delete(`/dns/tasks/${taskId}`)
+      setNotice('任务已删除')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除任务失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function fixIssue(issue: JsonObject) {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const type = String(issue.type ?? '')
+      if (type === 'node') {
+        await openNodeDnsEdit({ id: issue.targetId, name: issue.target })
+        return
+      }
+      const domainId =
+        Number((issue.params as Record<string, unknown> | undefined)?.domainId) || Number(form.domainId) || 0
+      if (domainId <= 0) {
+        setError('请先配置主域名')
+        return
+      }
+      const res = await api.post<{ ok: boolean; shouldFix?: boolean; error?: string }>('/dns/issues/sync-domain', { domainId })
+      if (!res.ok) {
+        setError(res.error || (res.shouldFix ? '请先修复 DNS域名问题' : '同步解析失败'))
+        return
+      }
+      setNotice('DNS 问题已修复')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '修复失败')
     } finally {
       setSaving(false)
     }
@@ -114,11 +236,11 @@ export function DNSClusterDetailPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/dns')}>
-            返回 DNS 集群
+            返回 DNS集群
           </Button>
         }
-        title={String(cluster.name || 'DNS 集群')}
-        description={data.dnsHasChanges ? '检测到解析记录有变化，需要同步' : '集群节点与网站的 DNS 解析配置'}
+        title={String(cluster.name || 'DNS集群')}
+        description={data.dnsHasChanges ? '检测到解析记录有变化，需要同步' : '集群节点与网站的 DNS解析配置'}
         actions={
           <Button variant="secondary" loading={saving} icon={ArrowClockwiseIcon} onClick={sync}>
             同步解析
@@ -149,16 +271,27 @@ export function DNSClusterDetailPage() {
               ...domains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
             ]}
           />
-          <Input label="DNS 子域名" value={String(form.dnsName ?? '')} onChange={(e) => setForm({ ...form, dnsName: e.target.value })} />
+          <Input label="DNS子域名" value={String(form.dnsName ?? '')} onChange={(e) => setForm({ ...form, dnsName: e.target.value })} />
           <Switch label="自动同步节点解析" checked={Boolean(form.nodesAutoSync)} onCheckedChange={(v) => setForm({ ...form, nodesAutoSync: v })} />
           <Switch label="自动同步网站解析" checked={Boolean(form.serversAutoSync)} onCheckedChange={(v) => setForm({ ...form, serversAutoSync: v })} />
           <Switch label="为每个网站生成 CNAME" checked={Boolean(form.generateServerCNAME)} onCheckedChange={(v) => setForm({ ...form, generateServerCNAME: v })} />
           <Switch label="允许使用 CNAME 访问网站" checked={Boolean(form.cnameAsDomain)} onCheckedChange={(v) => setForm({ ...form, cnameAsDomain: v })} />
           <Switch label="包含 Ln 节点" checked={Boolean(form.includingLnNodes)} onCheckedChange={(v) => setForm({ ...form, includingLnNodes: v })} />
           <Input label="TTL（秒）" type="number" value={String(form.ttl ?? 0)} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) || 0 })} />
+          <div className="flex flex-col gap-2">
+            <Text variant="secondary" size="xs">
+              自动生成 CNAME 记录（每行一个）
+            </Text>
+            <textarea
+              aria-label="CNAME 记录"
+              className="min-h-24 w-full rounded-md border border-kumo-line bg-kumo-base p-2 text-sm text-kumo-default"
+              value={cnameText}
+              onChange={(e) => setCnameText(e.target.value)}
+            />
+          </div>
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
-              保存 DNS 设置
+              保存
             </Button>
           </div>
         </div>
@@ -182,6 +315,7 @@ export function DNSClusterDetailPage() {
                     <Table.Head>IP</Table.Head>
                     <Table.Head>线路</Table.Head>
                     <Table.Head>状态</Table.Head>
+                    <Table.Head className="w-28">操作</Table.Head>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -194,6 +328,11 @@ export function DNSClusterDetailPage() {
                         <Badge variant={node.isResolved ? 'success' : 'beta'}>
                           {node.isResolved ? '已解析' : node.isInstalled ? '待解析' : '未安装'}
                         </Badge>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <Button variant="ghost" size="sm" onClick={() => void openNodeDnsEdit(node)}>
+                          修改解析
+                        </Button>
                       </Table.Cell>
                     </Table.Row>
                   ))}
@@ -216,6 +355,7 @@ export function DNSClusterDetailPage() {
                     <Table.Head>网站</Table.Head>
                     <Table.Head>CNAME</Table.Head>
                     <Table.Head>状态</Table.Head>
+                    <Table.Head className="w-28">操作</Table.Head>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -233,6 +373,21 @@ export function DNSClusterDetailPage() {
                       </Table.Cell>
                       <Table.Cell>
                         <Badge variant={server.isResolved ? 'success' : 'beta'}>{server.isResolved ? '已解析' : '待解析'}</Badge>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setServerDnsEdit({
+                              serverId: Number(server.id),
+                              serverName: String(server.name ?? ''),
+                              dnsName: String(server.dnsName ?? ''),
+                            })
+                          }
+                        >
+                          修改解析
+                        </Button>
                       </Table.Cell>
                     </Table.Row>
                   ))}
@@ -259,6 +414,7 @@ export function DNSClusterDetailPage() {
                   <Table.Row>
                     <Table.Head>对象</Table.Head>
                     <Table.Head>问题描述</Table.Head>
+                    <Table.Head className="w-24">操作</Table.Head>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -266,6 +422,11 @@ export function DNSClusterDetailPage() {
                     <Table.Row key={index}>
                       <Table.Cell>{String(issue.target ?? '')}</Table.Cell>
                       <Table.Cell>{String(issue.description ?? '')}</Table.Cell>
+                      <Table.Cell>
+                        <Button variant="ghost" size="sm" loading={saving} onClick={() => void fixIssue(issue)}>
+                          修复
+                        </Button>
+                      </Table.Cell>
                     </Table.Row>
                   ))}
                 </Table.Body>
@@ -285,16 +446,24 @@ export function DNSClusterDetailPage() {
                 <Table.Header>
                   <Table.Row>
                     <Table.Head>类型</Table.Head>
+                    <Table.Head>对象</Table.Head>
                     <Table.Head>状态</Table.Head>
                     <Table.Head>更新时间</Table.Head>
+                    <Table.Head className="w-20">操作</Table.Head>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
                   {tasks.map((task) => (
                     <Table.Row key={String(task.id)}>
                       <Table.Cell>{String(task.type ?? '')}</Table.Cell>
+                      <Table.Cell>{[task.nodeName, task.serverName].filter(Boolean).join(' / ') || '-'}</Table.Cell>
                       <Table.Cell>{task.isDone ? (task.isOk ? '完成' : String(task.error || '失败')) : '同步中'}</Table.Cell>
                       <Table.Cell>{String(task.updatedTime ?? '')}</Table.Cell>
+                      <Table.Cell>
+                        <Button variant="ghost" size="sm" onClick={() => void deleteTask(Number(task.id))}>
+                          删除
+                        </Button>
+                      </Table.Cell>
                     </Table.Row>
                   ))}
                 </Table.Body>
@@ -303,6 +472,64 @@ export function DNSClusterDetailPage() {
           </section>
         </div>
       )}
+
+      <FormDialog
+        open={nodeDnsEdit !== null}
+        onOpenChange={(open) => !open && setNodeDnsEdit(null)}
+        title={nodeDnsEdit ? `修改节点解析 - ${nodeDnsEdit.nodeName}` : '修改节点解析'}
+        loading={saving}
+        onSubmit={saveNodeDnsEdit}
+      >
+        {nodeDnsEdit && (
+          <>
+            <Input
+              label="解析 IP"
+              value={nodeDnsEdit.ipAddr}
+              onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, ipAddr: e.target.value })}
+            />
+            <Input
+              label="DNS域名 ID"
+              type="number"
+              value={String(nodeDnsEdit.dnsDomainId)}
+              onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, dnsDomainId: Number(e.target.value) || 0 })}
+            />
+            <Input
+              label="解析线路代码（逗号分隔）"
+              value={nodeDnsEdit.routes.join(', ')}
+              onChange={(e) =>
+                setNodeDnsEdit({
+                  ...nodeDnsEdit,
+                  routes: e.target.value
+                    .split(/[\s,]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+            {nodeDnsEdit.routesAll.length > 0 && (
+              <Text variant="secondary" size="xs">
+                可用线路：{nodeDnsEdit.routesAll.map((r) => `${r.name}(${r.code})`).join('、')}
+              </Text>
+            )}
+          </>
+        )}
+      </FormDialog>
+
+      <FormDialog
+        open={serverDnsEdit !== null}
+        onOpenChange={(open) => !open && setServerDnsEdit(null)}
+        title={serverDnsEdit ? `修改网站解析 - ${serverDnsEdit.serverName}` : '修改网站解析'}
+        loading={saving}
+        onSubmit={saveServerDnsEdit}
+      >
+        {serverDnsEdit && (
+          <Input
+            label="DNS子域名"
+            value={serverDnsEdit.dnsName}
+            onChange={(e) => setServerDnsEdit({ ...serverDnsEdit, dnsName: e.target.value })}
+          />
+        )}
+      </FormDialog>
     </div>
   )
 }
@@ -362,7 +589,7 @@ export function DNSProviderDetailPage() {
       setMinTTL(String(res.provider.minTTL || 600))
       setApiParams(res.provider.apiParams || {})
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 DNS 服务商失败')
+      setError(err instanceof ApiError ? err.message : '加载 DNS服务商失败')
     } finally {
       setLoading(false)
     }
@@ -376,8 +603,15 @@ export function DNSProviderDetailPage() {
     setError('')
     setNotice('')
     try {
+      if (!data) return
+      const validationError = validateDNSProviderParams(data.provider.type, apiParams)
+      if (validationError) {
+        setError(validationError)
+        setSaving(false)
+        return
+      }
       await api.put(`/dns/providers/${providerId}`, { name, minTTL: Number(minTTL) || 0, apiParams })
-      setNotice('服务商配置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -442,7 +676,7 @@ export function DNSProviderDetailPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/dns/providers')}>
-            返回 DNS 服务商
+            返回 DNS服务商
           </Button>
         }
         title={data.provider.name}
@@ -467,14 +701,17 @@ export function DNSProviderDetailPage() {
         </Text>
         <div className="max-w-xl">
           <div className="mb-4 flex max-w-xl flex-col gap-4">
-            <Input label="账号名称" value={name} onChange={(e) => setName(e.target.value)} />
-            <Input label="最小 TTL（秒）" type="number" value={minTTL} onChange={(e) => setMinTTL(e.target.value)} />
+            <Input label="账号名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Input label="最小TTL（秒）" type="number" value={minTTL} onChange={(e) => setMinTTL(e.target.value)} />
+              <Text variant="secondary" size="xs">生成的DNS时可以使用的最小TTL，请根据你选择的服务商和你在服务商中的账号等级进行填写；不填写或者0表示默认。</Text>
+            </div>
           </div>
-          <ConfigForm value={apiParams} onChange={setApiParams} fields={[]} jsonRows={8} />
+          <DNSProviderParamsEditor type={data.provider.type} value={apiParams} onChange={setApiParams} />
         </div>
         <div>
           <Button variant="primary" loading={saving} onClick={save}>
-            保存配置
+            保存
           </Button>
         </div>
       </section>
@@ -608,6 +845,9 @@ export function DNSDomainDetailPage() {
   const [name, setName] = useState('')
   const [isOn, setIsOn] = useState(true)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [domainNodes, setDomainNodes] = useState<{ name: string; clusters: { id: number; name: string; nodes: { id: number; name: string; ipAddr: string; isOk: boolean }[] }[] } | null>(null)
+  const [domainServers, setDomainServers] = useState<{ name: string; clusters: { id: number; name: string; dnsName: string; servers: { id: number; name: string; dnsName: string; isOk: boolean }[] }[] } | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -633,7 +873,7 @@ export function DNSDomainDetailPage() {
     setNotice('')
     try {
       await api.put(`/dns/domains/${domainId}`, { name, isOn })
-      setNotice('域名已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -668,6 +908,28 @@ export function DNSDomainDetailPage() {
       setSaving(false)
     }
   }
+  async function loadDomainNodes() {
+    setDetailLoading(true)
+    setError('')
+    try {
+      setDomainNodes(await api.get(`/dns/domains/${domainId}/nodes`))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载节点解析详情失败')
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+  async function loadDomainServers() {
+    setDetailLoading(true)
+    setError('')
+    try {
+      setDomainServers(await api.get(`/dns/domains/${domainId}/servers`))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载网站解析详情失败')
+    } finally {
+      setDetailLoading(false)
+    }
+  }
   async function remove() {
     setSaving(true)
     try {
@@ -694,7 +956,7 @@ export function DNSDomainDetailPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/dns/providers/${domain.providerId}`)}>
-            返回 DNS 服务商
+            返回 DNS服务商
           </Button>
         }
         title={domain.name}
@@ -766,11 +1028,14 @@ export function DNSDomainDetailPage() {
           域名设置
         </Text>
         <div className="flex max-w-xl flex-col gap-4">
-          <Input label="域名" value={name} onChange={(e) => setName(e.target.value)} />
-          <Switch label="启用域名" checked={isOn} onCheckedChange={setIsOn} />
+                    <div className="flex flex-col gap-1">
+            <Input label="域名 *" value={name} onChange={(e) => setName(e.target.value)} />
+            <Text variant="secondary" size="xs">在DNS服务商中可以管理的域名。</Text>
+          </div>
+          <Switch label="启用当前域名" checked={isOn} onCheckedChange={setIsOn} />
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
-              保存域名
+              保存
             </Button>
           </div>
         </div>
@@ -793,6 +1058,106 @@ export function DNSDomainDetailPage() {
       )}
 
       <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Text variant="heading" as="h3">
+            节点与网站解析详情
+          </Text>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" loading={detailLoading} onClick={() => void loadDomainNodes()}>
+              节点解析
+            </Button>
+            <Button variant="secondary" size="sm" loading={detailLoading} onClick={() => void loadDomainServers()}>
+              网站解析
+            </Button>
+          </div>
+        </div>
+        {domainNodes && (
+          <div className="flex flex-col gap-2">
+            <Text size="sm">节点解析记录</Text>
+            {domainNodes.clusters.length === 0 ? (
+              <Text variant="secondary" size="sm">暂无关联节点</Text>
+            ) : (
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>集群</Table.Head>
+                    <Table.Head>节点</Table.Head>
+                    <Table.Head>IP</Table.Head>
+                    <Table.Head>状态</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {domainNodes.clusters.flatMap((cluster) =>
+                    cluster.nodes.length === 0 ? (
+                      <Table.Row key={`${cluster.id}-empty`}>
+                        <Table.Cell>{cluster.name}</Table.Cell>
+                        <Table.Cell colSpan={3}>
+                          <Text variant="secondary" size="xs">暂无节点</Text>
+                        </Table.Cell>
+                      </Table.Row>
+                    ) : (
+                      cluster.nodes.map((node) => (
+                        <Table.Row key={`${cluster.id}-${node.id}`}>
+                          <Table.Cell>{cluster.name}</Table.Cell>
+                          <Table.Cell>{node.name}</Table.Cell>
+                          <Table.Cell>{node.ipAddr || '-'}</Table.Cell>
+                          <Table.Cell>
+                            <Badge variant={node.isOk ? 'success' : 'error'}>{node.isOk ? '已解析' : '未解析'}</Badge>
+                          </Table.Cell>
+                        </Table.Row>
+                      ))
+                    ),
+                  )}
+                </Table.Body>
+              </Table>
+            )}
+          </div>
+        )}
+        {domainServers && (
+          <div className="flex flex-col gap-2">
+            <Text size="sm">网站解析记录</Text>
+            {domainServers.clusters.length === 0 ? (
+              <Text variant="secondary" size="sm">暂无关联网站</Text>
+            ) : (
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>集群</Table.Head>
+                    <Table.Head>网站</Table.Head>
+                    <Table.Head>CNAME</Table.Head>
+                    <Table.Head>状态</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {domainServers.clusters.flatMap((cluster) =>
+                    cluster.servers.length === 0 ? (
+                      <Table.Row key={`${cluster.id}-empty`}>
+                        <Table.Cell>{cluster.name}</Table.Cell>
+                        <Table.Cell colSpan={3}>
+                          <Text variant="secondary" size="xs">暂无网站</Text>
+                        </Table.Cell>
+                      </Table.Row>
+                    ) : (
+                      cluster.servers.map((server) => (
+                        <Table.Row key={`${cluster.id}-${server.id}`}>
+                          <Table.Cell>{cluster.name}</Table.Cell>
+                          <Table.Cell>{server.name}</Table.Cell>
+                          <Table.Cell>{server.dnsName || '-'}</Table.Cell>
+                          <Table.Cell>
+                            <Badge variant={server.isOk ? 'success' : 'error'}>{server.isOk ? '已解析' : '未解析'}</Badge>
+                          </Table.Cell>
+                        </Table.Row>
+                      ))
+                    ),
+                  )}
+                </Table.Body>
+              </Table>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
         <Text variant="heading" as="h3">
           关联集群
         </Text>
@@ -805,7 +1170,7 @@ export function DNSDomainDetailPage() {
             <Table.Header>
               <Table.Row>
                 <Table.Head>集群名称</Table.Head>
-                <Table.Head>DNS 子域名</Table.Head>
+                <Table.Head>DNS子域名</Table.Head>
                 <Table.Head className="w-24">操作</Table.Head>
               </Table.Row>
             </Table.Header>

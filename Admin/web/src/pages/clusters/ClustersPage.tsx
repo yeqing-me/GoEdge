@@ -1,6 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -29,7 +31,13 @@ interface ClusterItem {
   countAllNodes: number
   countActiveNodes: number
   countUpgradeNodes: number
+  countServers?: number
   isPinned?: boolean
+}
+
+interface OptionItem {
+  id: number
+  name: string
 }
 
 export function ClustersPage() {
@@ -45,6 +53,22 @@ export function ClustersPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createInstallDir, setCreateInstallDir] = useState('')
+  const [createGrantId, setCreateGrantId] = useState('0')
+  const [createCachePolicyId, setCreateCachePolicyId] = useState('0')
+  const [createFirewallPolicyId, setCreateFirewallPolicyId] = useState('0')
+  const [createDnsDomainId, setCreateDnsDomainId] = useState('0')
+  const [createDnsName, setCreateDnsName] = useState('')
+  const [createDnsTTL, setCreateDnsTTL] = useState('600')
+  const [createAutoNftables, setCreateAutoNftables] = useState(true)
+  const [createAutoSystemTuning, setCreateAutoSystemTuning] = useState(true)
+  const [createAutoTrimDisks, setCreateAutoTrimDisks] = useState(false)
+  const [createAutoBBR, setCreateAutoBBR] = useState(true)
+  const [createMaxReads, setCreateMaxReads] = useState('0')
+  const [createMaxWrites, setCreateMaxWrites] = useState('0')
+  const [grants, setGrants] = useState<OptionItem[]>([])
+  const [cachePolicies, setCachePolicies] = useState<OptionItem[]>([])
+  const [firewallPolicies, setFirewallPolicies] = useState<OptionItem[]>([])
+  const [dnsDomains, setDnsDomains] = useState<{ id: number; name: string; providerName?: string }[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ClusterItem | null>(null)
 
@@ -65,14 +89,57 @@ export function ClustersPage() {
     load(page, keyword)
   }, [page, keyword, load])
 
+  useEffect(() => {
+    Promise.all([
+      api.get<PagedResult<OptionItem>>('/clusters/grants', { page: 1, size: 200 }),
+      api.get<PagedResult<OptionItem>>('/servers/cache-policies', { page: 1, size: 200 }),
+      api.get<PagedResult<OptionItem>>('/servers/waf-policies', { page: 1, size: 200 }),
+      api.get<PagedResult<OptionItem>>('/dns/providers', { page: 1, size: 100 }),
+    ])
+      .then(async ([grantRes, cacheRes, wafRes, providerRes]) => {
+        setGrants(grantRes.items)
+        setCachePolicies(cacheRes.items)
+        setFirewallPolicies(wafRes.items)
+        const domains: { id: number; name: string; providerName?: string }[] = []
+        for (const provider of providerRes.items) {
+          try {
+            const domainRes = await api.get<PagedResult<{ id: number; name: string }>>(`/dns/providers/${provider.id}/domains`, { page: 1, size: 200 })
+            for (const domain of domainRes.items) {
+              domains.push({ id: domain.id, name: domain.name, providerName: provider.name })
+            }
+          } catch {
+            // ignore provider failure
+          }
+        }
+        setDnsDomains(domains)
+      })
+      .catch(() => {})
+  }, [])
+
   async function handleCreate() {
     setSubmitting(true)
     setError('')
     try {
-      await api.post('/clusters', { name: createName, installDir: createInstallDir })
+      await api.post('/clusters', {
+        name: createName,
+        installDir: createInstallDir,
+        grantId: Number(createGrantId) || 0,
+        cachePolicyId: Number(createCachePolicyId) || 0,
+        httpFirewallPolicyId: Number(createFirewallPolicyId) || 0,
+        dnsDomainId: Number(createDnsDomainId) || 0,
+        dnsName: createDnsName,
+        dnsTTL: Number(createDnsTTL) || 600,
+        autoInstallNftables: createAutoNftables,
+        autoSystemTuning: createAutoSystemTuning,
+        autoTrimDisks: createAutoTrimDisks,
+        autoEnableBBR: createAutoBBR,
+        maxConcurrentReads: Number(createMaxReads) || 0,
+        maxConcurrentWrites: Number(createMaxWrites) || 0,
+      })
       setCreateOpen(false)
       setCreateName('')
       setCreateInstallDir('')
+      setCreateDnsName('')
       load(1, keyword)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '创建集群失败')
@@ -108,7 +175,7 @@ export function ClustersPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="节点集群"
+        title="集群列表"
         description="管理边缘节点集群、部署节点与同步配置"
         actions={
           <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
@@ -156,7 +223,7 @@ export function ClustersPage() {
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
-          title="暂无节点集群"
+          title="暂无集群"
           description="点击右上角创建第一个边缘节点集群。"
           action={
             <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
@@ -183,7 +250,9 @@ export function ClustersPage() {
             <Table.Row>
               <Table.Head>集群名称</Table.Head>
               <Table.Head>节点数 / 在线</Table.Head>
-              <Table.Head>DNS 子域名</Table.Head>
+              <Table.Head>网站数</Table.Head>
+              <Table.Head>时区</Table.Head>
+              <Table.Head>DNS子域名</Table.Head>
               <Table.Head>安装目录</Table.Head>
               <Table.Head className="w-40">操作</Table.Head>
             </Table.Row>
@@ -210,6 +279,14 @@ export function ClustersPage() {
                       <Badge variant="beta">待升级 {cluster.countUpgradeNodes}</Badge>
                     )}
                   </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{cluster.countServers ?? 0}</Badge>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {cluster.timeZone || 'Asia/Shanghai'}
+                  </Text>
                 </Table.Cell>
                 <Table.Cell>
                   <Text variant="secondary" size="sm">
@@ -251,23 +328,69 @@ export function ClustersPage() {
       <FormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="创建节点集群"
+        title="创建集群"
         submitText="创建"
         loading={submitting}
         onSubmit={handleCreate}
       >
-        <Input
-          label="集群名称"
-          placeholder="例如：华东节点集群"
-          value={createName}
-          onChange={(e) => setCreateName(e.target.value)}
+        <div className="flex flex-col gap-1">
+          <Input
+            label="集群名称 *"
+            placeholder="例如：华东节点集群"
+            value={createName}
+            onChange={(e) => setCreateName(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input
+            label="节点安装目录"
+            placeholder="/usr/local/goedge"
+            value={createInstallDir}
+            onChange={(e) => setCreateInstallDir(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">当节点没有单独设置安装目录时，默认使用此设置。如果集群和节点都没有设置安装目录，则使用 $登录用户HOME路径/edge-node 目录。</Text>
+        </div>
+        <Select
+          label="默认SSH登录方式"
+          value={createGrantId}
+          onValueChange={(v) => setCreateGrantId(String(v ?? '0'))}
+          items={[{ value: '0', label: '不指定' }, ...grants.map((g) => ({ value: String(g.id), label: g.name }))]}
         />
-        <Input
-          label="默认安装目录（可选）"
-          placeholder="例如：/usr/local/goedge"
-          value={createInstallDir}
-          onChange={(e) => setCreateInstallDir(e.target.value)}
+        <Select
+          label="默认缓存设置"
+          value={createCachePolicyId}
+          onValueChange={(v) => setCreateCachePolicyId(String(v ?? '0'))}
+          items={[{ value: '0', label: '不指定' }, ...cachePolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
         />
+        <Select
+          label="默认WAF设置"
+          value={createFirewallPolicyId}
+          onValueChange={(v) => setCreateFirewallPolicyId(String(v ?? '0'))}
+          items={[{ value: '0', label: '不指定' }, ...firewallPolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
+        />
+        <Select
+          label="选择主域名"
+          value={createDnsDomainId}
+          onValueChange={(v) => setCreateDnsDomainId(String(v ?? '0'))}
+          items={[
+            { value: '0', label: '暂不绑定' },
+            ...dnsDomains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="DNS子域名" placeholder="例如 cluster1" value={createDnsName} onChange={(e) => setCreateDnsName(e.target.value)} />
+          <Input label="解析记录TTL（秒）" type="number" value={createDnsTTL} onChange={(e) => setCreateDnsTTL(e.target.value)} />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="最大并发读" type="number" value={createMaxReads} onChange={(e) => setCreateMaxReads(e.target.value)} />
+          <Input label="最大并发写" type="number" value={createMaxWrites} onChange={(e) => setCreateMaxWrites(e.target.value)} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Switch label="自动安装 nftables" checked={createAutoNftables} onCheckedChange={setCreateAutoNftables} />
+          <Switch label="自动调节系统参数" checked={createAutoSystemTuning} onCheckedChange={setCreateAutoSystemTuning} />
+          <Switch label="自动执行硬盘TRIM" checked={createAutoTrimDisks} onCheckedChange={setCreateAutoTrimDisks} />
+          <Switch label="自动启用 BBR" checked={createAutoBBR} onCheckedChange={setCreateAutoBBR} />
+        </div>
       </FormDialog>
 
       <ConfirmDialog

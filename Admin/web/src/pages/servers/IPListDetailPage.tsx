@@ -9,7 +9,10 @@ import { ArrowLeft as ArrowLeftIcon, History as ClockCounterClockwiseIcon, Penci
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
+import { DateTimeInput } from '@/components/DateTimeInput'
 import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
+import { FileDropTextarea } from '@/components/FileDropTextarea'
+import { FileUploadField } from '@/components/FileUploadField'
 import {
   ConfirmDialog,
   EmptyState,
@@ -38,7 +41,20 @@ interface IPItem {
   value?: string
   ipFrom: string
   ipTo: string
+  type?: string
+  eventLevel?: string
+  expiredAt?: number
   reason: string
+  isRead?: boolean
+  isGlobal?: boolean
+  listType?: string
+  serverId?: number
+  nodeId?: number
+  sourcePolicyName?: string
+  sourceGroupName?: string
+  sourceSetName?: string
+  sourceServerName?: string
+  sourceNodeName?: string
   createdTime: string
 }
 
@@ -65,7 +81,15 @@ export function IPListDetailPage() {
   const [ipFrom, setIpFrom] = useState('')
   const [ipTo, setIpTo] = useState('')
   const [reason, setReason] = useState('')
+  const [itemType, setItemType] = useState('ipv4')
+  const [itemEventLevel, setItemEventLevel] = useState('')
+  const [itemExpiredAt, setItemExpiredAt] = useState(0)
   const [deleteItem, setDeleteItem] = useState<IPItem | null>(null)
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batchText, setBatchText] = useState('')
+  const [batchEventLevel, setBatchEventLevel] = useState('')
+  const [firewallPolicies, setFirewallPolicies] = useState<{ id: number; name: string; isSelected: boolean }[]>([])
+  const [importFile, setImportFile] = useState<{ fileId: number; filename: string; size: number } | null>(null)
 
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
@@ -99,9 +123,14 @@ export function IPListDetailPage() {
       } else if (section === 'transfer') {
         const exp = await api.get<{ text?: string }>(`/servers/ip-lists/${listId}/items/export`)
         setExportText(exp.text ?? '')
+      } else if (section === 'firewall') {
+        const res = await api.get<{ items?: { id: number; name: string; isSelected: boolean }[] }>(
+          `/servers/ip-lists/${listId}/firewall-policies`,
+        )
+        setFirewallPolicies(res.items ?? [])
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 IP 名单失败')
+      setError(err instanceof ApiError ? err.message : '加载 IP名单失败')
     } finally {
       setLoading(false)
     }
@@ -117,7 +146,7 @@ export function IPListDetailPage() {
     setNotice('')
     try {
       await api.put(`/servers/ip-lists/${listId}`, { name, code, description })
-      setNotice('名单信息已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -126,11 +155,18 @@ export function IPListDetailPage() {
     }
   }
 
+  function formatExpiredAt(value?: number) {
+    if (!value || value <= 0) return '不过期'
+    return new Date(value * 1000).toLocaleString('zh-CN', { hour12: false })
+  }
   function openAdd() {
     setEditingItem(null)
     setIpFrom('')
     setIpTo('')
     setReason('')
+    setItemType('ipv4')
+    setItemEventLevel('')
+    setItemExpiredAt(0)
     setAddOpen(true)
   }
   function openEdit(item: IPItem) {
@@ -138,31 +174,42 @@ export function IPListDetailPage() {
     setIpFrom(item.value || item.ipFrom)
     setIpTo(item.ipTo || '')
     setReason(item.reason || '')
+    setItemType(item.type || 'ipv4')
+    setItemEventLevel(item.eventLevel || '')
+    setItemExpiredAt(item.expiredAt || 0)
     setAddOpen(true)
   }
   async function saveItem() {
     setSaving(true)
     setError('')
     try {
+      const expiredAt = itemExpiredAt
       if (editingItem) {
         await api.put(`/servers/ip-lists/${listId}/items/${editingItem.id}`, {
           value: ipFrom,
           ipFrom,
           ipTo,
           reason,
-          expiredAt: 0,
-          type: 'ip',
-          eventLevel: '',
+          expiredAt,
+          type: itemType,
+          eventLevel: itemEventLevel,
         })
-        setNotice('IP 条目已更新')
+        setNotice('IP条目已更新')
       } else {
-        await api.post(`/servers/ip-lists/${listId}/items`, { ipFrom, ipTo, reason })
-        setNotice('IP 条目已添加')
+        await api.post(`/servers/ip-lists/${listId}/items`, {
+          ipFrom,
+          ipTo,
+          reason,
+          expiredAt,
+          type: itemType,
+          eventLevel: itemEventLevel,
+        })
+        setNotice('IP条目已添加')
       }
       setAddOpen(false)
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存 IP 条目失败')
+      setError(err instanceof ApiError ? err.message : '保存 IP条目失败')
     } finally {
       setSaving(false)
     }
@@ -175,7 +222,7 @@ export function IPListDetailPage() {
       setDeleteItem(null)
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '删除 IP 条目失败')
+      setError(err instanceof ApiError ? err.message : '删除 IP条目失败')
     } finally {
       setSaving(false)
     }
@@ -193,7 +240,7 @@ export function IPListDetailPage() {
       })
       setDeleteCountOpen(false)
       setSelectedIds([])
-      setNotice(`已批量删除 ${res.count} 个 IP 条目`)
+      setNotice(`已批量删除 ${res.count} 个 IP条目`)
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '批量删除失败')
@@ -210,10 +257,10 @@ export function IPListDetailPage() {
       await api.delete(`/servers/ip-lists/${listId}/items`, { itemIds: selectedIds })
       setSelectedIds([])
       setBatchDeleteOpen(false)
-      setNotice('已批量删除 IP 条目')
+      setNotice('已批量删除 IP条目')
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '批量删除 IP 条目失败')
+      setError(err instanceof ApiError ? err.message : '批量删除 IP条目失败')
     } finally {
       setSaving(false)
     }
@@ -248,18 +295,71 @@ export function IPListDetailPage() {
       setSaving(false)
     }
   }
+  async function importFileItems(fileId: number) {
+    if (!fileId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await api.post<{ count: number }>(`/servers/ip-lists/${listId}/items/import-file`, { fileId })
+      setNotice(`已从文件导入 ${res.count} 条 IP`)
+      setImportFile(null)
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '文件导入失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function batchAdd() {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await api.post<{ count: number }>(`/servers/ip-lists/${listId}/items/import`, {
+        text: batchText,
+        eventLevel: batchEventLevel,
+      })
+      setNotice(`已批量添加 ${res.count} 条 IP`)
+      setBatchOpen(false)
+      setBatchText('')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '批量添加失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function bindPolicy(policyId: number, bind: boolean) {
+    setSaving(true)
+    setError('')
+    try {
+      if (bind) {
+        await api.post(`/servers/ip-lists/${listId}/firewall-policies`, { policyId })
+      } else {
+        await api.delete(`/servers/ip-lists/${listId}/firewall-policies/${policyId}`)
+      }
+      setNotice(bind ? '已绑定 WAF策略' : '已解绑 WAF策略')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '操作失败')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const groups: SideNavGroup[] = [
     {
-      title: 'IP 名单',
+      title: 'IP名单',
       items: [
-        { label: 'IP 条目', to: base, end: true },
+        { label: 'IP条目', to: base, end: true },
         { label: '修改名单', to: `${base}/update` },
         { label: '名单测试', to: `${base}/test` },
         { label: '导入 / 导出', to: `${base}/transfer` },
+        { label: '绑定 WAF策略', to: `${base}/firewall` },
       ],
     },
-    { title: '其他', items: [{ label: '返回 IP 名单', to: '/servers/iplists', end: true }] },
+    { title: '其他', items: [{ label: '返回 IP名单', to: '/servers/iplists', end: true }] },
   ]
 
   return (
@@ -267,8 +367,8 @@ export function IPListDetailPage() {
       sidebar={
         <DetailSidebar
           backTo="/servers/iplists"
-          backLabel="返回 IP 名单"
-          title={detail?.name || `IP 名单 #${listId}`}
+          backLabel="返回 IP名单"
+          title={detail?.name || `IP名单 #${listId}`}
           subtitle={detail?.type === 'white' ? '白名单' : detail?.type === 'grey' ? '灰名单' : '黑名单'}
           groups={groups}
         />
@@ -281,7 +381,7 @@ export function IPListDetailPage() {
         <>
           <div className="flex items-center justify-between">
             <Text variant="heading" size="lg" as="h2">
-              IP 条目
+              IP条目
             </Text>
             <div className="flex gap-2">
               {selectedIds.length > 0 && (
@@ -294,6 +394,9 @@ export function IPListDetailPage() {
                   删除全部搜索结果 ({items?.total})
                 </Button>
               )}
+              <Button variant="secondary" size="sm" onClick={() => setBatchOpen(true)}>
+                批量添加
+              </Button>
               <Button variant="primary" size="sm" icon={PlusIcon} onClick={openAdd}>
                 添加 IP
               </Button>
@@ -332,7 +435,7 @@ export function IPListDetailPage() {
           {loading ? (
             <LoadingState />
           ) : !items || items.items.length === 0 ? (
-            <EmptyState title="暂无 IP 条目" />
+            <EmptyState title="暂无 IP条目" />
           ) : (
             <Table
               footer={
@@ -352,7 +455,7 @@ export function IPListDetailPage() {
                 <Table.Row>
                   <Table.Head className="w-10">
                     <Checkbox
-                      aria-label="全选 IP 条目"
+                      aria-label="全选 IP条目"
                       checked={items.items.length > 0 && selectedIds.length === items.items.length}
                       onCheckedChange={(checked) =>
                         setSelectedIds(checked === true ? items.items.map((item) => item.id) : [])
@@ -361,6 +464,10 @@ export function IPListDetailPage() {
                   </Table.Head>
                   <Table.Head>IP / 起始 IP</Table.Head>
                   <Table.Head>结束 IP</Table.Head>
+                  <Table.Head>类型</Table.Head>
+                  <Table.Head>级别</Table.Head>
+                  <Table.Head>过期时间</Table.Head>
+                  <Table.Head>来源</Table.Head>
                   <Table.Head>备注原因</Table.Head>
                   <Table.Head>添加时间</Table.Head>
                   <Table.Head className="w-24">操作</Table.Head>
@@ -380,8 +487,27 @@ export function IPListDetailPage() {
                         }
                       />
                     </Table.Cell>
-                    <Table.Cell>{item.value || item.ipFrom}</Table.Cell>
+                    <Table.Cell>
+                      <div className="flex items-center gap-1">
+                        {item.value || item.ipFrom}
+                        {item.isRead === false && <Badge variant="beta">New</Badge>}
+                      </div>
+                    </Table.Cell>
                     <Table.Cell>{item.ipTo || '-'}</Table.Cell>
+                    <Table.Cell>{item.type || '-'}</Table.Cell>
+                    <Table.Cell>{item.eventLevel || '-'}</Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {formatExpiredAt(item.expiredAt)}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {[item.sourcePolicyName, item.sourceGroupName, item.sourceSetName, item.sourceServerName, item.sourceNodeName]
+                          .filter(Boolean)
+                          .join(' / ') || '-'}
+                      </Text>
+                    </Table.Cell>
                     <Table.Cell>{item.reason || '-'}</Table.Cell>
                     <Table.Cell>
                       <Text variant="secondary" size="xs">
@@ -393,7 +519,7 @@ export function IPListDetailPage() {
                         <IconActionButton
                           label="访问日志"
                           icon={ClockCounterClockwiseIcon}
-                          onClick={() => navigate(`/servers/ip-lists/${listId}/items/${item.id}/logs`)}
+                          onClick={() => navigate(`/servers/iplists/${listId}/items/${item.id}/logs`)}
                         />
                         <IconActionButton label="修改 IP" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
                         <IconActionButton label="删除 IP" icon={TrashIcon} onClick={() => setDeleteItem(item)} />
@@ -440,7 +566,7 @@ export function IPListDetailPage() {
             <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
               <div className="flex flex-wrap items-end gap-2">
                 <Input
-                  label="IP 地址"
+                  label="IP地址"
                   placeholder="1.2.3.4"
                   value={testIP}
                   onChange={(e) => setTestIP(e.target.value)}
@@ -479,18 +605,44 @@ export function IPListDetailPage() {
                 <Text variant="heading" as="h3">
                   导出 IP 列表
                 </Text>
+                <div className="flex flex-wrap gap-2">
+                  {['txt', 'csv', 'json', 'xlsx'].map((format) => (
+                    <a
+                      key={format}
+                      className="inline-flex h-9 items-center rounded-lg border border-kumo-line px-3 text-sm font-medium text-kumo-default hover:bg-kumo-tint"
+                      href={`/api/v1/servers/ip-lists/${listId}/items/export-file?format=${format}`}
+                    >
+                      导出 {format.toUpperCase()}
+                    </a>
+                  ))}
+                </div>
                 <Textarea aria-label="导出 IP 列表" rows={10} value={exportText} readOnly />
               </section>
               <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
                 <Text variant="heading" as="h3">
-                  导入 IP 列表
+                  从文件导入（支持 xlsx / csv / json / txt）
                 </Text>
-                <Textarea
-                  label="每行一条，支持 IP,备注"
+                <FileUploadField
+                  label="选择 IP 列表文件"
+                  accept=".xlsx,.csv,.json,.txt"
+                  fileId={importFile?.fileId}
+                  onUploaded={(file) => {
+                    setImportFile(file)
+                    void importFileItems(file.fileId)
+                  }}
+                  onClear={() => setImportFile(null)}
+                />
+              </section>
+              <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+                <Text variant="heading" as="h3">
+                  粘贴导入 IP 列表
+                </Text>
+                <FileDropTextarea
+                  label="每行一条，支持 IP,过期时间戳,类型,级别,备注"
                   rows={10}
-                  placeholder={'1.2.3.4,手动封禁\n5.6.7.0/24'}
+                  placeholder={'1.2.3.4,0,ipv4,warning,手动封禁\n5.6.7.0/24'}
                   value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
+                  onChange={setImportText}
                 />
                 <div>
                   <Button variant="primary" loading={saving} onClick={importItems}>
@@ -503,13 +655,56 @@ export function IPListDetailPage() {
         </div>
       )}
 
-      {section !== 'items' && section !== 'update' && section !== 'test' && section !== 'transfer' && (
+      {section === 'firewall' && (
+        <div className="flex flex-col gap-5">
+          <Text variant="heading" size="lg" as="h2">
+            绑定 WAF策略
+          </Text>
+          {loading ? (
+            <LoadingState />
+          ) : firewallPolicies.length === 0 ? (
+            <EmptyState title="暂无 WAF策略" />
+          ) : (
+            <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>策略名称</Table.Head>
+                  <Table.Head>状态</Table.Head>
+                  <Table.Head className="w-28">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {firewallPolicies.map((policy) => (
+                  <Table.Row key={policy.id}>
+                    <Table.Cell>{policy.name}</Table.Cell>
+                    <Table.Cell>
+                      <Badge variant={policy.isSelected ? 'success' : 'secondary'}>{policy.isSelected ? '已绑定' : '未绑定'}</Badge>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Button
+                        variant={policy.isSelected ? 'ghost' : 'secondary'}
+                        size="sm"
+                        loading={saving}
+                        onClick={() => void bindPolicy(policy.id, !policy.isSelected)}
+                      >
+                        {policy.isSelected ? '解绑' : '绑定'}
+                      </Button>
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
+          )}
+        </div>
+      )}
+
+      {section !== 'items' && section !== 'update' && section !== 'test' && section !== 'transfer' && section !== 'firewall' && (
         <div className="flex flex-col gap-3">
           <Text variant="heading" size="lg" as="h2">
             未找到页面
           </Text>
           <Button variant="secondary" onClick={() => navigate(base)}>
-            返回 IP 条目
+            返回 IP条目
           </Button>
         </div>
       )}
@@ -517,18 +712,70 @@ export function IPListDetailPage() {
       <FormDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        title={editingItem ? '修改 IP 条目' : '添加 IP 条目'}
+        title={editingItem ? '修改 IP条目' : '添加 IP条目'}
         loading={saving}
         onSubmit={saveItem}
       >
-        <Input label="IP 地址 / 起始 IP *" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+        <Input label="IP地址 / 起始 IP *" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
         <Input label="结束 IP（可选）" value={ipTo} onChange={(e) => setIpTo(e.target.value)} />
+        <Select
+          label="IP 类型"
+          value={itemType}
+          onValueChange={(v) => setItemType(String(v ?? 'ipv4'))}
+          items={[
+            { value: 'ipv4', label: 'IPv4' },
+            { value: 'ipv6', label: 'IPv6' },
+          ]}
+        />
+        <Select
+          label="事件级别"
+          value={itemEventLevel}
+          onValueChange={(v) => setItemEventLevel(String(v ?? ''))}
+          items={[
+            { value: '', label: '默认级别' },
+            { value: 'debug', label: '调试' },
+            { value: 'notice', label: '通知' },
+            { value: 'warning', label: '警告' },
+            { value: 'error', label: '错误' },
+            { value: 'critical', label: '严重' },
+            { value: 'fatal', label: '致命' },
+          ]}
+        />
+        <DateTimeInput label="过期时间（可选）" value={itemExpiredAt} onChange={setItemExpiredAt} />
         <Input label="备注原因" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </FormDialog>
+      <FormDialog
+        open={batchOpen}
+        onOpenChange={setBatchOpen}
+        title="批量添加 IP条目"
+        loading={saving}
+        onSubmit={batchAdd}
+      >
+        <FileDropTextarea
+          label="每行一条，支持 IP,过期时间戳,类型,级别,备注"
+          rows={8}
+          value={batchText}
+          onChange={setBatchText}
+        />
+        <Select
+          label="事件级别"
+          value={batchEventLevel}
+          onValueChange={(v) => setBatchEventLevel(String(v ?? ''))}
+          items={[
+            { value: '', label: '默认级别' },
+            { value: 'debug', label: '调试' },
+            { value: 'notice', label: '通知' },
+            { value: 'warning', label: '警告' },
+            { value: 'error', label: '错误' },
+            { value: 'critical', label: '严重' },
+            { value: 'fatal', label: '致命' },
+          ]}
+        />
       </FormDialog>
       <ConfirmDialog
         open={deleteItem !== null}
         onOpenChange={(open) => !open && setDeleteItem(null)}
-        title="删除 IP 条目"
+        title="删除 IP条目"
         description={`确定要删除 IP「${deleteItem?.value || deleteItem?.ipFrom || ''}」吗？`}
         confirmText="删除"
         loading={saving}
@@ -537,8 +784,8 @@ export function IPListDetailPage() {
       <ConfirmDialog
         open={batchDeleteOpen}
         onOpenChange={setBatchDeleteOpen}
-        title="批量删除 IP 条目"
-        description={`确定要删除选中的 ${selectedIds.length} 个 IP 条目吗？`}
+        title="批量删除 IP条目"
+        description={`确定要删除选中的 ${selectedIds.length} 个 IP条目吗？`}
         confirmText="删除"
         loading={saving}
         onConfirm={removeSelectedItems}
@@ -547,7 +794,7 @@ export function IPListDetailPage() {
         open={deleteCountOpen}
         onOpenChange={setDeleteCountOpen}
         title="批量删除搜索结果"
-        description={`确定要批量删除当前搜索条件下最多 ${Math.min(items?.total || 0, 100000)} 个 IP 条目吗？`}
+        description={`确定要批量删除当前搜索条件下最多 ${Math.min(items?.total || 0, 100000)} 个 IP条目吗？`}
         confirmText="删除"
         loading={saving}
         onConfirm={removeFilteredItems}
@@ -598,8 +845,8 @@ export function IPItemAccessLogsPage() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
         back={
-          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/servers/ip-lists/${listId}`)}>
-            返回 IP 条目
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/servers/iplists/${listId}`)}>
+            返回 IP条目
           </Button>
         }
         title="IP 访问日志"

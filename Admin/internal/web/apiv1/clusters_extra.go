@@ -78,6 +78,22 @@ func handleNodeLogsList(c *gin.Context) {
 			return
 		}
 		for _, logItem := range listResp.NodeLogs {
+			nodeName := ""
+			clusterName := ""
+			if logItem.NodeId > 0 {
+				if nResp, e := rpcClient.NodeRPC().FindEnabledNode(ctx, &pb.FindEnabledNodeRequest{NodeId: logItem.NodeId}); e == nil && nResp.Node != nil {
+					nodeName = nResp.Node.Name
+					if nResp.Node.NodeCluster != nil {
+						clusterName = nResp.Node.NodeCluster.Name
+					}
+				}
+			}
+			serverName := ""
+			if logItem.ServerId > 0 {
+				if sResp, e := rpcClient.ServerRPC().FindEnabledServer(ctx, &pb.FindEnabledServerRequest{ServerId: logItem.ServerId}); e == nil && sResp.Server != nil {
+					serverName = sResp.Server.Name
+				}
+			}
 			items = append(items, gin.H{
 				"id":          logItem.Id,
 				"tag":         logItem.Tag,
@@ -86,7 +102,10 @@ func handleNodeLogsList(c *gin.Context) {
 				"isFixed":     logItem.IsFixed,
 				"isRead":      logItem.IsRead,
 				"nodeId":      logItem.NodeId,
+				"nodeName":    nodeName,
+				"clusterName": clusterName,
 				"serverId":    logItem.ServerId,
+				"serverName":  serverName,
 				"count":       logItem.Count,
 				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", logItem.CreatedAt),
 			})
@@ -139,12 +158,18 @@ func handleRegionsList(c *gin.Context) {
 		return
 	}
 	var items = []gin.H{}
+	ctx := adminRPCContext(c, rpcClient)
 	for _, r := range resp.NodeRegions {
+		var countNodes int64
+		if countResp, e := rpcClient.NodeRPC().CountAllEnabledNodesMatch(ctx, &pb.CountAllEnabledNodesMatchRequest{NodeRegionId: r.Id}); e == nil && countResp != nil {
+			countNodes = countResp.Count
+		}
 		items = append(items, gin.H{
 			"id":          r.Id,
 			"name":        r.Name,
 			"description": r.Description,
 			"isOn":        r.IsOn,
+			"countNodes":  countNodes,
 		})
 	}
 	respondOK(c, gin.H{"items": items})
@@ -224,7 +249,12 @@ func handleRegionDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.NodeRegionRPC().DeleteNodeRegion(adminRPCContext(c, rpcClient), &pb.DeleteNodeRegionRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if countResp, err := rpcClient.NodeRPC().CountAllEnabledNodesMatch(ctx, &pb.CountAllEnabledNodesMatchRequest{NodeRegionId: regionId}); err == nil && countResp != nil && countResp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此区域下还有节点，不能删除")
+		return
+	}
+	_, err := rpcClient.NodeRegionRPC().DeleteNodeRegion(ctx, &pb.DeleteNodeRegionRequest{
 		NodeRegionId: regionId,
 	})
 	if err != nil {
@@ -263,13 +293,22 @@ func handleGrantsList(c *gin.Context) {
 			return
 		}
 		for _, g := range listResp.NodeGrants {
+			var nodeCount, clusterCount int
+			if cResp, e := rpcClient.NodeClusterRPC().FindAllEnabledNodeClustersWithNodeGrantId(ctx, &pb.FindAllEnabledNodeClustersWithNodeGrantIdRequest{NodeGrantId: g.Id}); e == nil && cResp != nil {
+				clusterCount = len(cResp.NodeClusters)
+			}
+			if nResp, e := rpcClient.NodeRPC().FindAllEnabledNodesWithNodeGrantId(ctx, &pb.FindAllEnabledNodesWithNodeGrantIdRequest{NodeGrantId: g.Id}); e == nil && nResp != nil {
+				nodeCount = len(nResp.Nodes)
+			}
 			items = append(items, gin.H{
-				"id":          g.Id,
-				"name":        g.Name,
-				"method":      g.Method,
-				"username":    g.Username,
-				"su":          g.Su,
-				"description": g.Description,
+				"id":           g.Id,
+				"name":         g.Name,
+				"method":       g.Method,
+				"username":     g.Username,
+				"su":           g.Su,
+				"description":  g.Description,
+				"nodeCount":    nodeCount,
+				"clusterCount": clusterCount,
 			})
 		}
 	}
@@ -302,6 +341,24 @@ func handleGrantCreate(c *gin.Context) {
 	}
 	if len(req.Method) == 0 {
 		req.Method = "user"
+	}
+	req.Username = strings.TrimSpace(req.Username)
+	if req.Method != "user" && req.Method != "privateKey" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "不支持的认证方式")
+		return
+	}
+	if req.Username == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 SSH 用户名")
+		return
+	}
+	if req.Method == "user" {
+		if len(req.Password) == 0 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 SSH 密码")
+			return
+		}
+	} else if strings.TrimSpace(req.PrivateKey) == "" || !strings.Contains(req.PrivateKey, "PRIVATE KEY") {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的 SSH 私钥")
+		return
 	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
@@ -347,6 +404,21 @@ func handleGrantUpdate(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入认证名称")
 		return
 	}
+	if req.Method == "" {
+		req.Method = "user"
+	}
+	if req.Method != "user" && req.Method != "privateKey" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "不支持的认证方式")
+		return
+	}
+	if strings.TrimSpace(req.Username) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 SSH 用户名")
+		return
+	}
+	if req.Method == "privateKey" && req.PrivateKey != "" && !strings.Contains(req.PrivateKey, "PRIVATE KEY") {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的 SSH 私钥")
+		return
+	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
 		return
@@ -382,7 +454,16 @@ func handleGrantDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.NodeGrantRPC().DisableNodeGrant(adminRPCContext(c, rpcClient), &pb.DisableNodeGrantRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if clusterResp, err := rpcClient.NodeClusterRPC().FindAllEnabledNodeClustersWithNodeGrantId(ctx, &pb.FindAllEnabledNodeClustersWithNodeGrantIdRequest{NodeGrantId: grantId}); err == nil && clusterResp != nil && len(clusterResp.NodeClusters) > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此 SSH 认证正被集群使用，不能删除")
+		return
+	}
+	if nodeResp, err := rpcClient.NodeRPC().FindAllEnabledNodesWithNodeGrantId(ctx, &pb.FindAllEnabledNodesWithNodeGrantIdRequest{NodeGrantId: grantId}); err == nil && nodeResp != nil && len(nodeResp.Nodes) > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此 SSH 认证正被节点使用，不能删除")
+		return
+	}
+	_, err := rpcClient.NodeGrantRPC().DisableNodeGrant(ctx, &pb.DisableNodeGrantRequest{
 		NodeGrantId: grantId,
 	})
 	if err != nil {
@@ -397,7 +478,8 @@ func handleNodeTasksList(c *gin.Context) {
 	if !ok {
 		return
 	}
-	resp, err := rpcClient.NodeTaskRPC().FindNodeClusterTasks(adminRPCContext(c, rpcClient), &pb.FindNodeClusterTasksRequest{})
+	ctx := adminRPCContext(c, rpcClient)
+	resp, err := rpcClient.NodeTaskRPC().FindNodeClusterTasks(ctx, &pb.FindNodeClusterTasksRequest{})
 	if err != nil {
 		respondRPCError(c, err)
 		return
@@ -410,6 +492,29 @@ func handleNodeTasksList(c *gin.Context) {
 			if t.Node != nil {
 				nodeName = t.Node.Name
 			}
+			var nodeId int64
+			if t.Node != nil {
+				nodeId = t.Node.Id
+			}
+			var clusterId int64
+			if t.NodeCluster != nil {
+				clusterId = t.NodeCluster.Id
+			}
+			var serverName = ""
+			if t.ServerId > 0 {
+				if sResp, e := rpcClient.ServerRPC().FindEnabledServer(ctx, &pb.FindEnabledServerRequest{ServerId: t.ServerId}); e == nil && sResp.Server != nil {
+					serverName = sResp.Server.Name
+				}
+			}
+			var userName = ""
+			if t.UserId > 0 {
+				if uResp, e := rpcClient.UserRPC().FindEnabledUser(ctx, &pb.FindEnabledUserRequest{UserId: t.UserId}); e == nil && uResp.User != nil {
+					userName = uResp.User.Fullname
+					if userName == "" {
+						userName = uResp.User.Username
+					}
+				}
+			}
 			items = append(items, gin.H{
 				"id":          t.Id,
 				"type":        t.Type,
@@ -417,8 +522,14 @@ func handleNodeTasksList(c *gin.Context) {
 				"isOk":        t.IsOk,
 				"error":       t.Error,
 				"updatedTime": timeutil.FormatTime("Y-m-d H:i:s", t.UpdatedAt),
+				"clusterId":   clusterId,
 				"clusterName": clusterName,
+				"nodeId":      nodeId,
 				"nodeName":    nodeName,
+				"serverId":    t.ServerId,
+				"serverName":  serverName,
+				"userId":      t.UserId,
+				"userName":    userName,
 			})
 		}
 	}

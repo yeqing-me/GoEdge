@@ -71,7 +71,7 @@ export function IPListsPage() {
       api
         .get<PagedResult<IPListItem>>('/servers/ip-lists', { page: p, size: pageSize, type: listType })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 IP 名单失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 IP名单失败'))
         .finally(() => setLoading(false))
     },
     [page, pageSize, listType],
@@ -98,7 +98,7 @@ export function IPListsPage() {
       setDescription('')
       load(1)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '创建 IP 名单失败')
+      setError(err instanceof ApiError ? err.message : '创建 IP名单失败')
     } finally {
       setSaving(false)
     }
@@ -154,8 +154,8 @@ export function IPListsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="IP 名单"
-        description="管理公共黑名单、白名单与灰名单及 IP 条目"
+        title="IP名单"
+        description="管理公共黑名单、白名单与灰名单及 IP条目"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -177,7 +177,7 @@ export function IPListsPage() {
         }
       />
 
-      <TipMessageBox code="iplist-public-tip">这里是公用的 IP 名单，可以在 WAF 策略里直接引用。</TipMessageBox>
+      <TipMessageBox code="iplist-public-tip">这里是公用的 IP名单，可以在 WAF策略里直接引用。</TipMessageBox>
 
       <Tabs className="w-fit max-w-full"
         variant="segmented"
@@ -199,7 +199,7 @@ export function IPListsPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 IP 名单" />
+        <EmptyState title="暂无 IP名单" />
       ) : (
         <Table
           footer={
@@ -266,7 +266,7 @@ export function IPListsPage() {
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <Text variant="heading" as="h2">
-              {activeList.name} — IP 条目
+              {activeList.name} — IP条目
             </Text>
             <Button variant="primary" icon={PlusIcon} onClick={() => setAddIPOpen(true)}>
               添加 IP
@@ -274,7 +274,7 @@ export function IPListsPage() {
           </div>
           {!ipItems || ipItems.items.length === 0 ? (
             <Text variant="secondary" size="sm">
-              该名单暂无 IP 条目
+              该名单暂无 IP条目
             </Text>
           ) : (
             <Table>
@@ -309,7 +309,7 @@ export function IPListsPage() {
         </section>
       )}
 
-      <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="创建 IP 名单" loading={saving} onSubmit={handleCreateList}>
+      <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="创建 IP名单" loading={saving} onSubmit={handleCreateList}>
         <Input label="名单名称 *" value={name} onChange={(e) => setName(e.target.value)} />
         <Select
           label="类型"
@@ -325,8 +325,8 @@ export function IPListsPage() {
         <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormDialog>
 
-      <FormDialog open={addIPOpen} onOpenChange={setAddIPOpen} title="添加 IP 条目" loading={saving} onSubmit={handleAddIP}>
-        <Input label="IP 地址 / 起始 IP *" placeholder="例如：1.2.3.4" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+      <FormDialog open={addIPOpen} onOpenChange={setAddIPOpen} title="添加 IP条目" loading={saving} onSubmit={handleAddIP}>
+        <Input label="IP地址 / 起始 IP *" placeholder="例如：1.2.3.4" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
         <Input label="结束 IP（可选，填写表示 IP 段）" value={ipTo} onChange={(e) => setIpTo(e.target.value)} />
         <Input label="原因备注" value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>
@@ -334,8 +334,8 @@ export function IPListsPage() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="删除 IP 名单"
-        description={`确定要删除 IP 名单「${deleteTarget?.name ?? ''}」吗？`}
+        title="删除 IP名单"
+        description={`确定要删除 IP名单「${deleteTarget?.name ?? ''}」吗？`}
         confirmText="删除"
         loading={saving}
         onConfirm={handleDeleteList}

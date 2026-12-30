@@ -1,6 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
+import { Switch } from '@cloudflare/kumo/components/switch'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Table } from '@/components/common/Table'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -30,6 +31,9 @@ interface DBNodeItem {
   description: string
   statusOk: boolean
   statusError: string
+  version?: string
+  size?: number
+  sizeText?: string
 }
 
 export function DBNodesPage() {
@@ -48,6 +52,7 @@ export function DBNodesPage() {
   const [username, setUsername] = useState('root')
   const [password, setPassword] = useState('')
   const [description, setDescription] = useState('')
+  const [isOn, setIsOn] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<DBNodeItem | null>(null)
 
@@ -80,6 +85,7 @@ export function DBNodesPage() {
         username,
         password,
         description,
+        isOn,
       })
       setOpen(false)
       setName('')
@@ -144,6 +150,8 @@ export function DBNodesPage() {
               <Table.Head>节点名称</Table.Head>
               <Table.Head>地址</Table.Head>
               <Table.Head>数据库名</Table.Head>
+              <Table.Head>版本</Table.Head>
+              <Table.Head>用量</Table.Head>
               <Table.Head>连接状态</Table.Head>
               <Table.Head>启用</Table.Head>
               <Table.Head className="w-20">操作</Table.Head>
@@ -163,6 +171,8 @@ export function DBNodesPage() {
                   {n.host}:{n.port}
                 </Table.Cell>
                 <Table.Cell>{n.database}</Table.Cell>
+                <Table.Cell>{n.version || '-'}</Table.Cell>
+                <Table.Cell>{n.sizeText || '-'}</Table.Cell>
                 <Table.Cell>
                   {n.statusOk ? (
                     <Badge variant="success">正常</Badge>
@@ -199,6 +209,7 @@ export function DBNodesPage() {
         <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
         <Input label="密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
       </FormDialog>
 
       <ConfirmDialog

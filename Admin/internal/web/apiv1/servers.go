@@ -9,10 +9,13 @@ import (
 	"strings"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
+	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/sslconfigs"
 	"github.com/gin-gonic/gin"
+	timeutil "github.com/iwind/TeaGo/utils/time"
 )
 
 func handleServersList(c *gin.Context) {
@@ -27,6 +30,9 @@ func handleServersList(c *gin.Context) {
 	var keyword = strings.TrimSpace(c.Query("keyword"))
 	var auditingFlag = parseInt32Query(c, "auditingFlag")
 	var fetchAll = parseBoolQuery(c, "all")
+	var trafficOutOrder = strings.TrimSpace(c.Query("trafficOutOrder"))
+	var requestsOrder = strings.TrimSpace(c.Query("requestsOrder"))
+	var attackRequestsOrder = strings.TrimSpace(c.Query("attackRequestsOrder"))
 	page, size, offset := parsePagination(c, 20)
 
 	countResp, err := rpcClient.ServerRPC().CountAllEnabledServersMatch(ctx, &pb.CountAllEnabledServersMatchRequest{
@@ -54,13 +60,19 @@ func handleServersList(c *gin.Context) {
 	var clusterDomainMap = map[int64]string{}
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.ServerRPC().ListEnabledServersMatch(ctx, &pb.ListEnabledServersMatchRequest{
-			NodeClusterId: clusterId,
-			ServerGroupId: groupId,
-			UserId:        userId,
-			Keyword:       keyword,
-			AuditingFlag:  auditingFlag,
-			Offset:        offset,
-			Size:          size,
+			NodeClusterId:      clusterId,
+			ServerGroupId:      groupId,
+			UserId:             userId,
+			Keyword:            keyword,
+			AuditingFlag:       auditingFlag,
+			TrafficOutAsc:      trafficOutOrder == "asc",
+			TrafficOutDesc:     trafficOutOrder == "desc",
+			RequestsAsc:        requestsOrder == "asc",
+			RequestsDesc:       requestsOrder == "desc",
+			AttackRequestsAsc:  attackRequestsOrder == "asc",
+			AttackRequestsDesc: attackRequestsOrder == "desc",
+			Offset:             offset,
+			Size:               size,
 		})
 		if err != nil {
 			respondRPCError(c, err)
@@ -114,6 +126,35 @@ func handleServersList(c *gin.Context) {
 				groupNames = append(groupNames, g.Name)
 			}
 
+			var ports = []gin.H{}
+			var serverCfg = &serverconfigs.ServerConfig{}
+			if len(s.Config) > 0 {
+				_ = json.Unmarshal(s.Config, serverCfg)
+			}
+			for _, listenSet := range []struct {
+				cfg  *serverconfigs.BaseProtocol
+				protocol string
+			}{
+				{func() *serverconfigs.BaseProtocol { if serverCfg.HTTP != nil { return &serverCfg.HTTP.BaseProtocol }; return nil }(), "http"},
+				{func() *serverconfigs.BaseProtocol { if serverCfg.HTTPS != nil { return &serverCfg.HTTPS.BaseProtocol }; return nil }(), "https"},
+				{func() *serverconfigs.BaseProtocol { if serverCfg.TCP != nil { return &serverCfg.TCP.BaseProtocol }; return nil }(), "tcp"},
+				{func() *serverconfigs.BaseProtocol { if serverCfg.TLS != nil { return &serverCfg.TLS.BaseProtocol }; return nil }(), "tls"},
+				{func() *serverconfigs.BaseProtocol { if serverCfg.UDP != nil { return &serverCfg.UDP.BaseProtocol }; return nil }(), "udp"},
+			} {
+				if listenSet.cfg != nil && listenSet.cfg.IsOn {
+					for _, listen := range listenSet.cfg.Listen {
+						ports = append(ports, gin.H{"protocol": listen.Protocol, "portRange": listen.PortRange})
+					}
+				}
+			}
+			var auditingIsOk = true
+			if !s.IsAuditing && s.AuditingResult != nil && !s.AuditingResult.IsOk {
+				auditingIsOk = false
+			}
+			var auditingTime = ""
+			if s.AuditingAt > 0 {
+				auditingTime = timeutil.FormatTime("Y-m-d", s.AuditingAt)
+			}
 			items = append(items, gin.H{
 				"id":           s.Id,
 				"name":         s.Name,
@@ -121,6 +162,8 @@ func handleServersList(c *gin.Context) {
 				"typeName":     serverconfigs.FindServerType(s.Type).GetString("name"),
 				"isOn":         s.IsOn,
 				"isAuditing":   s.IsAuditing,
+				"auditingIsOk": auditingIsOk,
+				"auditingTime": auditingTime,
 				"clusterId":    sClusterId,
 				"clusterName":  clusterName,
 				"userId":       s.UserId,
@@ -128,14 +171,54 @@ func handleServersList(c *gin.Context) {
 				"domains":      domains,
 				"groupIds":     groupIds,
 				"groupNames":   groupNames,
+				"ports":        ports,
 				"dnsName":      s.DnsName,
 				"cname":        cname,
 				"supportCNAME": s.SupportCNAME,
+				"bandwidthBits": s.BandwidthBytes * 8,
+				"qps":           float64(s.CountRequests) / 300,
+				"attackQPS":     float64(s.CountAttackRequests) / 300,
 			})
 		}
 	}
 
 	respondOK(c, pagedResponse(items, countResp.Count, page, size))
+}
+
+func handleServersMeta(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	latestServers := []gin.H{}
+	if resp, err := rpcClient.ServerRPC().FindLatestServers(ctx, &pb.FindLatestServersRequest{Size: 6}); err == nil && resp != nil {
+		for _, server := range resp.Servers {
+			latestServers = append(latestServers, gin.H{"id": server.Id, "name": server.Name})
+		}
+	}
+	var countAuditing int64
+	if resp, err := rpcClient.ServerRPC().CountAllEnabledServersMatch(ctx, &pb.CountAllEnabledServersMatchRequest{AuditingFlag: 1}); err == nil && resp != nil {
+		countAuditing = resp.Count
+	}
+	var countNeedFixLogs int64
+	if resp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, &pb.CountNodeLogsRequest{
+		Role:       nodeconfigs.NodeRoleNode,
+		AllServers: true,
+		FixedState: int32(configutils.BoolStateNo),
+	}); err == nil && resp != nil {
+		countNeedFixLogs = resp.Count
+	}
+	var hasUsers = false
+	if resp, err := rpcClient.UserRPC().CountAllEnabledUsers(ctx, &pb.CountAllEnabledUsersRequest{}); err == nil && resp != nil {
+		hasUsers = resp.Count > 0
+	}
+	respondOK(c, gin.H{
+		"latestServers":    latestServers,
+		"countAuditing":    countAuditing,
+		"countNeedFixLogs": countNeedFixLogs,
+		"hasUsers":         hasUsers,
+	})
 }
 
 func handleServerCreate(c *gin.Context) {
@@ -149,13 +232,36 @@ func handleServerCreate(c *gin.Context) {
 		UserId      int64    `json:"userId"`
 		GroupIds    []int64  `json:"groupIds"`
 		Domains     []string `json:"domains"`
-		OriginAddr  string   `json:"originAddr"`
-		OriginProto string   `json:"originProto"`
+		OriginAddr    string   `json:"originAddr"`
+		OriginProto   string   `json:"originProto"`
+		Origins       []struct {
+			Addr  string `json:"addr"`
+			Proto string `json:"proto"`
+		} `json:"origins"`
+		AccessLogIsOn  bool `json:"accessLogIsOn"`
+		WebsocketIsOn  bool `json:"websocketIsOn"`
+		CacheIsOn      bool `json:"cacheIsOn"`
+		WafIsOn        bool `json:"wafIsOn"`
+		RemoteAddrIsOn bool `json:"remoteAddrIsOn"`
+		StatIsOn       bool `json:"statIsOn"`
 		EnableHTTP  bool     `json:"enableHttp"`
 		HttpPort    int      `json:"httpPort"`
+		HttpHost    string   `json:"httpHost"`
 		EnableHTTPS bool     `json:"enableHttps"`
 		HttpsPort   int      `json:"httpsPort"`
+		HttpsHost   string   `json:"httpsHost"`
 		CertIds     []int64  `json:"certIds"`
+		EnableTCP   bool     `json:"enableTcp"`
+		TcpPort     int      `json:"tcpPort"`
+		TcpHost     string   `json:"tcpHost"`
+		EnableTLS   bool     `json:"enableTls"`
+		TlsPort     int      `json:"tlsPort"`
+		TlsHost     string   `json:"tlsHost"`
+		TlsCertIds  []int64  `json:"tlsCertIds"`
+		EnableUDP   bool     `json:"enableUdp"`
+		UdpPort     int      `json:"udpPort"`
+		UdpHost     string   `json:"udpHost"`
+		WebRoot     string   `json:"webRoot"`
 		Description string   `json:"description"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -188,17 +294,63 @@ func handleServerCreate(c *gin.Context) {
 
 	// ServerNames
 	var serverNames = []*serverconfigs.ServerNameConfig{}
+	var seenNames = map[string]bool{}
 	for _, d := range req.Domains {
 		d = strings.TrimSpace(d)
 		if len(d) > 0 {
+			key := strings.ToLower(d)
+			if seenNames[key] {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "域名 "+d+" 重复")
+				return
+			}
+			seenNames[key] = true
 			serverNames = append(serverNames, &serverconfigs.ServerNameConfig{Name: d})
 		}
 	}
 	serverNamesJSON, _ := json.Marshal(serverNames)
+	if len(serverNames) > 0 {
+		dupResp, err := rpcClient.ServerRPC().CheckServerNameDuplicationInNodeCluster(ctx, &pb.CheckServerNameDuplicationInNodeClusterRequest{
+			ServerNames:   serverconfigs.PlainServerNames(serverNames),
+			NodeClusterId: req.ClusterId,
+		})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		if len(dupResp.DuplicatedServerNames) > 0 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "域名 "+strings.Join(dupResp.DuplicatedServerNames, ", ")+" 已经被其他网站所占用，不能重复使用")
+			return
+		}
+	}
 
 	// HTTP config
 	var httpJSON []byte
-	if req.EnableHTTP || (!req.EnableHTTPS && req.Type == serverconfigs.ServerTypeHTTPProxy) {
+	var isHTTPFamily = req.Type == serverconfigs.ServerTypeHTTPProxy || req.Type == serverconfigs.ServerTypeHTTPWeb
+	if isHTTPFamily && req.EnableHTTPS {
+		httpsPort := req.HttpsPort
+		if httpsPort <= 0 {
+			httpsPort = 443
+		}
+		if httpsPort < 1 || httpsPort > 65535 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "HTTPS 端口必须为 1-65535 之间的整数")
+			return
+		}
+		if httpsPort == 80 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "端口80通常是HTTP的端口，不能用在HTTPS上")
+			return
+		}
+		if req.EnableHTTP {
+			httpPort := req.HttpPort
+			if httpPort <= 0 {
+				httpPort = 80
+			}
+			if httpPort == httpsPort {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "HTTP和HTTPS监听端口不能冲突")
+				return
+			}
+		}
+	}
+	if isHTTPFamily && (req.EnableHTTP || (!req.EnableHTTPS && req.Type == serverconfigs.ServerTypeHTTPProxy) || req.Type == serverconfigs.ServerTypeHTTPWeb) {
 		var port = req.HttpPort
 		if port <= 0 {
 			port = 80
@@ -208,6 +360,7 @@ func handleServerCreate(c *gin.Context) {
 		httpConfig.Listen = []*serverconfigs.NetworkAddressConfig{
 			{
 				Protocol:  serverconfigs.ProtocolHTTP,
+				Host:      strings.TrimSpace(req.HttpHost),
 				PortRange: strconv.Itoa(port),
 			},
 		}
@@ -216,7 +369,7 @@ func handleServerCreate(c *gin.Context) {
 
 	// HTTPS config
 	var httpsJSON []byte
-	if req.EnableHTTPS {
+	if isHTTPFamily && req.EnableHTTPS {
 		var port = req.HttpsPort
 		if port <= 0 {
 			port = 443
@@ -244,6 +397,7 @@ func handleServerCreate(c *gin.Context) {
 		httpsConfig.Listen = []*serverconfigs.NetworkAddressConfig{
 			{
 				Protocol:  serverconfigs.ProtocolHTTPS,
+				Host:      strings.TrimSpace(req.HttpsHost),
 				PortRange: strconv.Itoa(port),
 			},
 		}
@@ -253,15 +407,76 @@ func handleServerCreate(c *gin.Context) {
 		httpsJSON, _ = json.Marshal(httpsConfig)
 	}
 
-	// Reverse proxy & origin
+	// TCP / TLS / UDP config
+	var tcpJSON, tlsJSON, udpJSON []byte
+	if req.Type == serverconfigs.ServerTypeTCPProxy {
+		if req.EnableTCP || !req.EnableTLS {
+			port := req.TcpPort
+			if port <= 0 {
+				port = 80
+			}
+			cfg := &serverconfigs.TCPProtocolConfig{}
+			cfg.IsOn = true
+			cfg.Listen = []*serverconfigs.NetworkAddressConfig{{Protocol: serverconfigs.ProtocolTCP, Host: strings.TrimSpace(req.TcpHost), PortRange: strconv.Itoa(port)}}
+			tcpJSON, _ = json.Marshal(cfg)
+		}
+		if req.EnableTLS {
+			port := req.TlsPort
+			if port <= 0 {
+				port = 443
+			}
+			cfg := &serverconfigs.TLSProtocolConfig{}
+			cfg.IsOn = true
+			cfg.Listen = []*serverconfigs.NetworkAddressConfig{{Protocol: serverconfigs.ProtocolTLS, Host: strings.TrimSpace(req.TlsHost), PortRange: strconv.Itoa(port)}}
+			var certRefs = []*sslconfigs.SSLCertRef{}
+			for _, cid := range req.TlsCertIds {
+				if cid > 0 {
+					certRefs = append(certRefs, &sslconfigs.SSLCertRef{IsOn: true, CertId: cid})
+				}
+			}
+			if len(certRefs) > 0 {
+				certsJSON, _ := json.Marshal(certRefs)
+				if sslResp, e := rpcClient.SSLPolicyRPC().CreateSSLPolicy(ctx, &pb.CreateSSLPolicyRequest{Http2Enabled: false, MinVersion: "TLS 1.1", SslCertsJSON: certsJSON}); e == nil && sslResp != nil {
+					cfg.SSLPolicyRef = &sslconfigs.SSLPolicyRef{IsOn: true, SSLPolicyId: sslResp.SslPolicyId}
+				}
+			}
+			tlsJSON, _ = json.Marshal(cfg)
+		}
+	}
+	if req.Type == serverconfigs.ServerTypeUDPProxy {
+		port := req.UdpPort
+		if port <= 0 {
+			port = 80
+		}
+		cfg := &serverconfigs.UDPProtocolConfig{}
+		cfg.IsOn = true
+		cfg.Listen = []*serverconfigs.NetworkAddressConfig{{Protocol: serverconfigs.ProtocolUDP, Host: strings.TrimSpace(req.UdpHost), PortRange: strconv.Itoa(port)}}
+		udpJSON, _ = json.Marshal(cfg)
+	}
+
+	// Reverse proxy & origins
 	var reverseProxyJSON []byte
-	req.OriginAddr = strings.TrimSpace(req.OriginAddr)
-	if len(req.OriginAddr) > 0 {
-		var proto = strings.TrimSpace(req.OriginProto)
-		if len(proto) == 0 {
+	var originInputs = req.Origins
+	if len(originInputs) == 0 && strings.TrimSpace(req.OriginAddr) != "" {
+		originInputs = append(originInputs, struct {
+			Addr  string `json:"addr"`
+			Proto string `json:"proto"`
+		}{Addr: req.OriginAddr, Proto: req.OriginProto})
+	}
+	var originRefs = []*serverconfigs.OriginRef{}
+	for _, originInput := range originInputs {
+		var originAddr = strings.TrimSpace(originInput.Addr)
+		if originAddr == "" {
+			continue
+		}
+		var proto = strings.TrimSpace(originInput.Proto)
+		if proto == "" {
+			proto = strings.TrimSpace(req.OriginProto)
+		}
+		if proto == "" {
 			proto = "http"
 		}
-		var originHost = req.OriginAddr
+		var originHost = originAddr
 		var originPort = ""
 		if strings.HasPrefix(originHost, "http://") {
 			proto = "http"
@@ -282,7 +497,7 @@ func handleServerCreate(c *gin.Context) {
 			}
 		}
 		originResp, err := rpcClient.OriginRPC().CreateOrigin(ctx, &pb.CreateOriginRequest{
-			Name: req.OriginAddr,
+			Name: originAddr,
 			Addr: &pb.NetworkAddress{
 				Protocol:  proto,
 				Host:      originHost,
@@ -294,9 +509,9 @@ func handleServerCreate(c *gin.Context) {
 			respondRPCError(c, err)
 			return
 		}
-		var originRefs = []*serverconfigs.OriginRef{
-			{IsOn: true, OriginId: originResp.OriginId},
-		}
+		originRefs = append(originRefs, &serverconfigs.OriginRef{IsOn: true, OriginId: originResp.OriginId})
+	}
+	if len(originRefs) > 0 {
 		primaryOriginsJSON, _ := json.Marshal(originRefs)
 		rpResp, err := rpcClient.ReverseProxyRPC().CreateReverseProxy(ctx, &pb.CreateReverseProxyRequest{
 			PrimaryOriginsJSON: primaryOriginsJSON,
@@ -312,11 +527,24 @@ func handleServerCreate(c *gin.Context) {
 		reverseProxyJSON, _ = json.Marshal(rpRef)
 	}
 
-	// Create HTTPWeb
-	webResp, err := rpcClient.HTTPWebRPC().CreateHTTPWeb(ctx, &pb.CreateHTTPWebRequest{})
-	if err != nil {
-		respondRPCError(c, err)
-		return
+	// Create HTTPWeb only for HTTP family servers
+	var webId int64
+	if isHTTPFamily {
+		var rootJSON []byte
+		if webRoot := strings.TrimSpace(req.WebRoot); webRoot != "" || req.Type == serverconfigs.ServerTypeHTTPWeb {
+			rootJSON, _ = json.Marshal(map[string]any{
+				"isPrior": false,
+				"isOn":    true,
+				"dir":     webRoot,
+				"indexes": []string{"index.html", "index.htm"},
+			})
+		}
+		webResp, err := rpcClient.HTTPWebRPC().CreateHTTPWeb(ctx, &pb.CreateHTTPWebRequest{RootJSON: rootJSON})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		webId = webResp.HttpWebId
 	}
 
 	createResp, err := rpcClient.ServerRPC().CreateServer(ctx, &pb.CreateServerRequest{
@@ -328,7 +556,10 @@ func handleServerCreate(c *gin.Context) {
 		ServerNamesJSON:  serverNamesJSON,
 		HttpJSON:         httpJSON,
 		HttpsJSON:        httpsJSON,
-		WebId:            webResp.HttpWebId,
+		TcpJSON:          tcpJSON,
+		TlsJSON:          tlsJSON,
+		UdpJSON:          udpJSON,
+		WebId:            webId,
 		ReverseProxyJSON: reverseProxyJSON,
 		NodeClusterId:    req.ClusterId,
 		ServerGroupIds:   req.GroupIds,
@@ -336,6 +567,57 @@ func handleServerCreate(c *gin.Context) {
 	if err != nil {
 		respondRPCError(c, err)
 		return
+	}
+	if webId > 0 && req.Type == serverconfigs.ServerTypeHTTPProxy {
+		if req.AccessLogIsOn {
+			_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebAccessLog(ctx, &pb.UpdateHTTPWebAccessLogRequest{
+				HttpWebId: webId,
+				AccessLogJSON: []byte(`{"isPrior":false,"isOn":true,"fields":[1,2,6,7],"status1":true,"status2":true,"status3":true,"status4":true,"status5":true,"storageOnly":false,"storagePolicies":[],"firewallOnly":false}`),
+			})
+		}
+		if req.WebsocketIsOn {
+			if wsResp, wsErr := rpcClient.HTTPWebsocketRPC().CreateHTTPWebsocket(ctx, &pb.CreateHTTPWebsocketRequest{
+				HandshakeTimeoutJSON: []byte(`{"count":30,"unit":"second"}`),
+				AllowAllOrigins:      true,
+				RequestSameOrigin:    true,
+			}); wsErr == nil && wsResp != nil {
+				_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebWebsocket(ctx, &pb.UpdateHTTPWebWebsocketRequest{
+					HttpWebId:     webId,
+					WebsocketJSON: jsonBytes(map[string]any{"isPrior": false, "isOn": true, "websocketId": wsResp.WebsocketId}, nil),
+				})
+			}
+		}
+		if req.CacheIsOn {
+			_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebCache(ctx, &pb.UpdateHTTPWebCacheRequest{
+				HttpWebId: webId,
+				CacheJSON: []byte(`{"isPrior":false,"isOn":true,"addStatusHeader":true,"purgeIsOn":false,"purgeKey":"","cacheRefs":[]}`),
+			})
+		}
+		if req.WafIsOn {
+			_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebFirewall(ctx, &pb.UpdateHTTPWebFirewallRequest{
+				HttpWebId:    webId,
+				FirewallJSON: []byte(`{"isPrior":false,"isOn":true,"firewallPolicyId":0}`),
+			})
+		}
+		var remoteAddrConfig = &serverconfigs.HTTPRemoteAddrConfig{
+			IsOn:  true,
+			Value: "${rawRemoteAddr}",
+			Type:  serverconfigs.HTTPRemoteAddrTypeDefault,
+		}
+		if req.RemoteAddrIsOn {
+			remoteAddrConfig.Value = "${remoteAddr}"
+			remoteAddrConfig.Type = serverconfigs.HTTPRemoteAddrTypeProxy
+		}
+		_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebRemoteAddr(ctx, &pb.UpdateHTTPWebRemoteAddrRequest{
+			HttpWebId:      webId,
+			RemoteAddrJSON: jsonBytes(remoteAddrConfig, nil),
+		})
+		if req.StatIsOn {
+			_, _ = rpcClient.HTTPWebRPC().UpdateHTTPWebStat(ctx, &pb.UpdateHTTPWebStatRequest{
+				HttpWebId: webId,
+				StatJSON:  []byte(`{"isPrior":false,"isOn":true}`),
+			})
+		}
 	}
 
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "创建网站服务 "+req.Name)
@@ -385,6 +667,18 @@ func handleServerDetail(c *gin.Context) {
 	var httpsConfig = &serverconfigs.HTTPSProtocolConfig{}
 	if len(s.HttpsJSON) > 0 {
 		_ = json.Unmarshal(s.HttpsJSON, httpsConfig)
+	}
+	var tcpConfig = &serverconfigs.TCPProtocolConfig{}
+	if len(s.TcpJSON) > 0 {
+		_ = json.Unmarshal(s.TcpJSON, tcpConfig)
+	}
+	var tlsConfig = &serverconfigs.TLSProtocolConfig{}
+	if len(s.TlsJSON) > 0 {
+		_ = json.Unmarshal(s.TlsJSON, tlsConfig)
+	}
+	var udpConfig = &serverconfigs.UDPProtocolConfig{}
+	if len(s.UdpJSON) > 0 {
+		_ = json.Unmarshal(s.UdpJSON, udpConfig)
 	}
 
 	var groupIds = []int64{}
@@ -452,6 +746,13 @@ func handleServerDetail(c *gin.Context) {
 		clusterId = s.NodeCluster.Id
 		clusterName = s.NodeCluster.Name
 	}
+	var trafficLimitStatus any = nil
+	if len(s.Config) > 0 {
+		var serverCfg = &serverconfigs.ServerConfig{}
+		if json.Unmarshal(s.Config, serverCfg) == nil && serverCfg.TrafficLimitStatus != nil && serverCfg.TrafficLimitStatus.IsValid() {
+			trafficLimitStatus = serverCfg.TrafficLimitStatus
+		}
+	}
 
 	respondOK(c, gin.H{
 		"id":               s.Id,
@@ -464,6 +765,7 @@ func handleServerDetail(c *gin.Context) {
 		"clusterId":        clusterId,
 		"clusterName":      clusterName,
 		"userId":           s.UserId,
+		"userPlanId":       s.UserPlanId,
 		"groupIds":         groupIds,
 		"domains":          domains,
 		"dnsName":          s.DnsName,
@@ -471,11 +773,15 @@ func handleServerDetail(c *gin.Context) {
 		"supportCNAME":     s.SupportCNAME,
 		"http":             httpConfig,
 		"https":            httpsConfig,
+		"tcp":              tcpConfig,
+		"tls":              tlsConfig,
+		"udp":              udpConfig,
 		"reverseProxyId":   reverseProxyId,
 		"reverseProxyIsOn": reverseProxyIsOn,
 		"origins":          origins,
-		"webId":            s.WebId,
-		"webConfig":        webConfig,
+		"webId":              s.WebId,
+		"webConfig":          webConfig,
+		"trafficLimitStatus": trafficLimitStatus,
 	})
 }
 
@@ -488,11 +794,14 @@ func handleServerUpdateBasic(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name        string  `json:"name"`
-		Description string  `json:"description"`
-		ClusterId   int64   `json:"clusterId"`
-		GroupIds    []int64 `json:"groupIds"`
-		IsOn        bool    `json:"isOn"`
+		Name           string  `json:"name"`
+		Description    string  `json:"description"`
+		ClusterId      int64   `json:"clusterId"`
+		GroupIds       []int64 `json:"groupIds"`
+		IsOn           bool    `json:"isOn"`
+		KeepOldConfigs bool    `json:"keepOldConfigs"`
+		UserId         int64   `json:"userId"`
+		UserPlanId     int64   `json:"userPlanId"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || len(strings.TrimSpace(req.Name)) == 0 {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入网站名称")
@@ -502,17 +811,30 @@ func handleServerUpdateBasic(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.ServerRPC().UpdateServerBasic(adminRPCContext(c, rpcClient), &pb.UpdateServerBasicRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	_, err := rpcClient.ServerRPC().UpdateServerBasic(ctx, &pb.UpdateServerBasicRequest{
 		ServerId:       serverId,
 		Name:           strings.TrimSpace(req.Name),
 		Description:    strings.TrimSpace(req.Description),
 		NodeClusterId:  req.ClusterId,
+		KeepOldConfigs: req.KeepOldConfigs,
 		ServerGroupIds: req.GroupIds,
 		IsOn:           req.IsOn,
 	})
 	if err != nil {
 		respondRPCError(c, err)
 		return
+	}
+	if req.UserId > 0 {
+		if _, err := rpcClient.ServerRPC().UpdateServerUser(ctx, &pb.UpdateServerUserRequest{ServerId: serverId, UserId: req.UserId}); err != nil {
+			respondRPCError(c, err)
+			return
+		}
+	} else if req.UserPlanId > 0 {
+		if _, err := rpcClient.ServerRPC().UpdateServerUserPlan(ctx, &pb.UpdateServerUserPlanRequest{ServerId: serverId, UserPlanId: req.UserPlanId}); err != nil {
+			respondRPCError(c, err)
+			return
+		}
 	}
 	createAuditLog(c, rpcClient, oplogs.LevelInfo, "修改网站基础信息 #"+strconv.FormatInt(serverId, 10))
 	respondOK(c, gin.H{"ok": true})
@@ -527,26 +849,93 @@ func handleServerUpdateDomains(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Domains []string `json:"domains"`
+		Domains     []string                           `json:"domains"`
+		ServerNames []*serverconfigs.ServerNameConfig `json:"serverNames"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
 		return
 	}
-	var list = []*serverconfigs.ServerNameConfig{}
-	for _, d := range req.Domains {
-		d = strings.TrimSpace(d)
-		if len(d) > 0 {
-			list = append(list, &serverconfigs.ServerNameConfig{Name: d})
-		}
-	}
-	dataJSON, _ := json.Marshal(list)
-
 	rpcClient, ok := getRPC(c)
 	if !ok {
 		return
 	}
-	_, err := rpcClient.ServerRPC().UpdateServerNames(adminRPCContext(c, rpcClient), &pb.UpdateServerNamesRequest{
+	var ctx = adminRPCContext(c, rpcClient)
+	serverResp, err := rpcClient.ServerRPC().FindEnabledServer(ctx, &pb.FindEnabledServerRequest{ServerId: serverId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if serverResp.Server == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到该网站服务")
+		return
+	}
+	var oldList = []*serverconfigs.ServerNameConfig{}
+	if len(serverResp.Server.ServerNamesJSON) > 0 {
+		_ = json.Unmarshal(serverResp.Server.ServerNamesJSON, &oldList)
+	}
+	var oldByName = map[string]*serverconfigs.ServerNameConfig{}
+	for _, sn := range oldList {
+		if sn != nil {
+			oldByName[strings.ToLower(strings.TrimSpace(sn.Name))] = sn
+		}
+	}
+	var list = []*serverconfigs.ServerNameConfig{}
+	var seenList = map[string]bool{}
+	if len(req.ServerNames) > 0 {
+		for _, sn := range req.ServerNames {
+			if sn == nil || strings.TrimSpace(sn.Name) == "" {
+				continue
+			}
+			sn.Name = strings.TrimSpace(sn.Name)
+			key := strings.ToLower(sn.Name)
+			if seenList[key] {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "域名 "+sn.Name+" 重复")
+				return
+			}
+			seenList[key] = true
+			list = append(list, sn)
+		}
+	} else {
+		for _, d := range req.Domains {
+			d = strings.TrimSpace(d)
+			if len(d) == 0 {
+				continue
+			}
+			key := strings.ToLower(d)
+			if seenList[key] {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "域名 "+d+" 重复")
+				return
+			}
+			seenList[key] = true
+			if old, ok := oldByName[key]; ok {
+				list = append(list, old)
+			} else {
+				list = append(list, &serverconfigs.ServerNameConfig{Name: d})
+			}
+		}
+	}
+	var clusterId int64
+	if serverResp.Server.NodeCluster != nil {
+		clusterId = serverResp.Server.NodeCluster.Id
+	}
+	if len(list) > 0 && clusterId > 0 {
+		dupResp, err := rpcClient.ServerRPC().CheckServerNameDuplicationInNodeCluster(ctx, &pb.CheckServerNameDuplicationInNodeClusterRequest{
+			ServerNames:     serverconfigs.PlainServerNames(list),
+			NodeClusterId:   clusterId,
+			ExcludeServerId: serverId,
+		})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		if len(dupResp.DuplicatedServerNames) > 0 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "域名 "+strings.Join(dupResp.DuplicatedServerNames, ", ")+" 已经被其他网站所占用，不能重复使用")
+			return
+		}
+	}
+	dataJSON, _ := json.Marshal(list)
+	_, err = rpcClient.ServerRPC().UpdateServerNames(ctx, &pb.UpdateServerNamesRequest{
 		ServerId:        serverId,
 		ServerNamesJSON: dataJSON,
 	})

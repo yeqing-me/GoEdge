@@ -46,6 +46,7 @@ export interface SideNavItem {
   to: string
   end?: boolean
   icon?: ComponentType<{ className?: string }>
+  status?: 'on' | 'off' | 'important'
 }
 
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -92,12 +93,12 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   地区统计: GlobeIcon,
   运营商统计: GlobeIcon,
   客户端统计: UsersIcon,
-  'WAF 统计': ShieldCheckIcon,
+  'WAF统计': ShieldCheckIcon,
   统计监控: ChartLineUpIcon,
   访问日志: ClockCounterClockwiseIcon,
   删除网站: TrashIcon,
   删除集群: TrashIcon,
-  'API 节点': PlugsConnectedIcon,
+  'API节点': PlugsConnectedIcon,
   数据库节点: DatabaseIcon,
   迁移向导: ArrowsLeftRightIcon,
   服务器设置: GearIcon,
@@ -111,24 +112,24 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   节点详情: CubeIcon,
   节点设置: SlidersHorizontalIcon,
   缓存设置: DatabaseIcon,
-  'SSH 设置': TerminalWindowIcon,
-  'DDoS 防护': ShieldCheckIcon,
-  'Systemd 服务': GearIcon,
+  'SSH设置': TerminalWindowIcon,
+  'DDoS防护': ShieldCheckIcon,
+  'Systemd服务': GearIcon,
   区域节点: GlobeIcon,
   'TCP 反向代理': PlugsConnectedIcon,
   'UDP 反向代理': PlugsConnectedIcon,
   'HTTP 反向代理': GlobeIcon,
   'WAF 规则分组': ShieldCheckIcon,
-  'WAF IP 管理': ShieldCheckIcon,
+  'WAF IP管理': ShieldCheckIcon,
   '返回网站列表': ArrowLeftIcon,
   '返回网站分组': ArrowLeftIcon,
   '返回系统设置': ArrowLeftIcon,
   '返回缓存策略': ArrowLeftIcon,
   '返回证书列表': ArrowLeftIcon,
   '返回统计指标': ArrowLeftIcon,
-  '返回 IP 名单': ArrowLeftIcon,
-  '返回 WAF 策略': ArrowLeftIcon,
-  '返回 API 节点': ArrowLeftIcon,
+  '返回 IP名单': ArrowLeftIcon,
+  '返回 WAF策略': ArrowLeftIcon,
+  '返回 API节点': ArrowLeftIcon,
 }
 
 function resolveNavIcon(label: string, icon?: ComponentType<{ className?: string }>) {
@@ -191,6 +192,8 @@ export function DetailSidebar({
         >
           <ItemIcon className="size-4 shrink-0 opacity-40" />
           <span>{item.label}</span>
+          {item.status === 'off' && <span className="ml-auto text-[10px] text-kumo-subtle">关</span>}
+          {item.status === 'important' && <span className="ml-auto text-[10px] text-kumo-subtle">开</span>}
         </NavLink>
       )
     })

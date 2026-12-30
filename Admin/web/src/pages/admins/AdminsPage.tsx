@@ -7,7 +7,7 @@ import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { KeyRound as KeyIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -23,12 +23,13 @@ import {
 
 const ALL_MODULES = [
   { code: 'dashboard', label: '仪表盘' },
-  { code: 'server', label: '网站服务' },
+  { code: 'server', label: '网站列表' },
   { code: 'node', label: '边缘节点' },
   { code: 'dns', label: '域名解析' },
   { code: 'user', label: '平台用户' },
   { code: 'admin', label: '系统用户' },
-  { code: 'log', label: '审计日志' },
+  { code: 'finance', label: '财务管理' },
+  { code: 'log', label: '日志审计' },
   { code: 'setting', label: '系统设置' },
 ]
 
@@ -40,6 +41,8 @@ interface AdminItem {
   isOn: boolean
   canLogin: boolean
   modules: string[]
+  otpIsOn?: boolean
+  hasWeakPassword?: boolean
   createdTime: string
 }
 
@@ -48,13 +51,18 @@ interface AccessKeyItem {
   uniqueId: string
   secret: string
   description: string
+  accessedTime?: string
 }
 
 export function AdminsPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [data, setData] = useState<PagedResult<AdminItem> | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const [keyword, setKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [hasWeakPassword, setHasWeakPassword] = useState(searchParams.get('hasWeakPassword') === '1')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -66,6 +74,7 @@ export function AdminsPage() {
   const [isSuper, setIsSuper] = useState(false)
   const [isOn, setIsOn] = useState(true)
   const [canLogin, setCanLogin] = useState(true)
+  const [otpOn, setOtpOn] = useState(false)
   const [modules, setModules] = useState<string[]>(['dashboard'])
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<AdminItem | null>(null)
@@ -79,12 +88,12 @@ export function AdminsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<AdminItem>>('/admins', { page: p, size: pageSize })
+        .get<PagedResult<AdminItem>>('/admins', { page: p, size: pageSize, keyword, hasWeakPassword: hasWeakPassword || undefined })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载管理员失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize],
+    [page, pageSize, keyword, hasWeakPassword],
   )
 
   useEffect(() => {
@@ -99,6 +108,7 @@ export function AdminsPage() {
     setIsSuper(false)
     setIsOn(true)
     setCanLogin(true)
+    setOtpOn(false)
     setModules(['dashboard'])
     setDialogOpen(true)
   }
@@ -111,6 +121,7 @@ export function AdminsPage() {
     setIsSuper(a.isSuper)
     setIsOn(a.isOn)
     setCanLogin(a.canLogin)
+    setOtpOn(Boolean(a.otpIsOn))
     setModules(a.modules ?? [])
     setDialogOpen(true)
   }
@@ -123,7 +134,7 @@ export function AdminsPage() {
     setSaving(true)
     setError('')
     try {
-      const payload = { username, password, fullname, isSuper, isOn, canLogin, modules }
+      const payload = { username, password, fullname, isSuper, isOn, canLogin, otpOn, modules }
       if (editing) {
         await api.put(`/admins/${editing.id}`, payload)
       } else {
@@ -195,6 +206,30 @@ export function AdminsPage() {
         }
       />
 
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Input
+          placeholder="用户名、全名 ..."
+          aria-label="搜索系统用户"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-56"
+        />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={hasWeakPassword} onChange={(e) => { setHasWeakPassword(e.target.checked); setPage(1) }} />
+          仅显示弱密码账号
+        </label>
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
+
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
       {loading ? (
@@ -218,10 +253,11 @@ export function AdminsPage() {
         >
           <Table.Header>
             <Table.Row>
-              <Table.Head>用户名 / 全名</Table.Head>
-              <Table.Head>角色权限</Table.Head>
+              <Table.Head>用户名</Table.Head>
+              <Table.Head>全名</Table.Head>
+              <Table.Head>允许登录</Table.Head>
+              <Table.Head>OTP认证</Table.Head>
               <Table.Head>状态</Table.Head>
-              <Table.Head>创建时间</Table.Head>
               <Table.Head className="w-36">操作</Table.Head>
             </Table.Row>
           </Table.Header>
@@ -233,33 +269,23 @@ export function AdminsPage() {
                 onClick={() => navigate(`/admins/${a.id}`)}
               >
                 <Table.Cell>
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1">
                     <Text size="sm">{a.username}</Text>
-                    <Text variant="secondary" size="xs">
-                      {a.fullname}
-                    </Text>
+                    <div className="flex flex-wrap gap-1">
+                      {a.isSuper && <Badge variant="primary">超级管理员</Badge>}
+                      {a.hasWeakPassword && <Badge variant="error">弱密码</Badge>}
+                    </div>
                   </div>
                 </Table.Cell>
+                <Table.Cell>{a.fullname || '-'}</Table.Cell>
                 <Table.Cell>
-                  {a.isSuper ? (
-                    <Badge variant="primary">超级管理员</Badge>
-                  ) : (
-                    <div className="flex flex-wrap gap-1">
-                      {(a.modules ?? []).map((m) => (
-                        <Badge key={m} variant="secondary">
-                          {ALL_MODULES.find((x) => x.code === m)?.label ?? m}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
+                  <Badge variant={a.canLogin ? 'success' : 'secondary'}>{a.canLogin ? 'Y' : 'N'}</Badge>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant={a.otpIsOn ? 'success' : 'secondary'}>{a.otpIsOn ? 'Y' : 'N'}</Badge>
                 </Table.Cell>
                 <Table.Cell>
                   <StatusBadge active={a.isOn} />
-                </Table.Cell>
-                <Table.Cell>
-                  <Text variant="secondary" size="xs">
-                    {a.createdTime}
-                  </Text>
                 </Table.Cell>
                 <Table.Cell onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-1">
@@ -304,6 +330,7 @@ export function AdminsPage() {
                   <Table.Head>AccessKey ID</Table.Head>
                   <Table.Head>Secret</Table.Head>
                   <Table.Head>备注</Table.Head>
+                  <Table.Head>最后访问时间</Table.Head>
                   <Table.Head className="w-20">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
@@ -320,6 +347,11 @@ export function AdminsPage() {
                     </Table.Cell>
                     <Table.Cell>{k.description || '-'}</Table.Cell>
                     <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {k.accessedTime && k.accessedTime !== '1970-01-01 08:00:00' ? k.accessedTime : '-'}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell>
                       <IconActionButton label="删除 AccessKey" icon={TrashIcon} onClick={() => deleteAccessKey(k.id)} />
                     </Table.Cell>
                   </Table.Row>
@@ -333,22 +365,35 @@ export function AdminsPage() {
       <FormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={editing ? '修改系统管理员' : '创建系统管理员'}
+        title={editing ? '修改系统用户' : '创建系统用户'}
         loading={saving}
         onSubmit={save}
       >
-        <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
+          <Text variant="secondary" size="xs">可以输入姓名、公司名等容易识别的名称。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="登录用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <Text variant="secondary" size="xs">用户名只能英文、数字、下划线的组合。</Text>
+        </div>
         <Input
-          label={editing ? '密码（留空不修改）' : '密码 *'}
+          label={editing ? '登录密码（留空不修改）' : '登录密码 *'}
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
-        <Switch label="超级管理员（拥有全部权限）" checked={isSuper} onCheckedChange={setIsSuper} />
+        <div className="flex flex-col gap-1">
+          <Switch label="允许登录" checked={canLogin} onCheckedChange={setCanLogin} />
+          <Text variant="secondary" size="xs">选中后，当前管理员才可以登录当前的管理平台。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="超级管理员" checked={isSuper} onCheckedChange={setIsSuper} />
+          <Text variant="secondary" size="xs">选中后，表示当前管理员为超级管理员；超级管理员自动拥有所有的管理权限。</Text>
+        </div>
         {!isSuper && (
           <div className="flex flex-col gap-2">
-            <Text size="sm">模块权限</Text>
+            <Text size="sm">权限</Text>
             <div className="grid grid-cols-2 gap-2">
               {ALL_MODULES.map((m) => (
                 <Checkbox
@@ -361,8 +406,11 @@ export function AdminsPage() {
             </div>
           </div>
         )}
-        <Switch label="允许登录控制台" checked={canLogin} onCheckedChange={setCanLogin} />
-        {editing && <Switch label="启用账号" checked={isOn} onCheckedChange={setIsOn} />}
+        <div className="flex flex-col gap-1">
+          <Switch label="启用OTP" checked={otpOn} onCheckedChange={setOtpOn} />
+          <Text variant="secondary" size="xs">启用OTP认证后，在用户登录的时候需要同时填写OTP动态密码。</Text>
+        </div>
+        {editing && <Switch label="启用当前管理员" checked={isOn} onCheckedChange={setIsOn} />}
       </FormDialog>
 
       <ConfirmDialog

@@ -68,7 +68,7 @@ export function GenericConfigSection({
     setNotice('')
     try {
       await api.put(putUrl, buildBody(config, payload))
-      setNotice('设置已保存')
+      setNotice('保存成功')
       onSaved?.()
       void load()
     } catch (err) {
@@ -102,7 +102,7 @@ export function GenericConfigSection({
           <ConfigForm value={config} onChange={setConfig} fields={fields} jsonRows={jsonRows} />
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
-              保存设置
+              保存
             </Button>
           </div>
         </div>

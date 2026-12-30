@@ -6,7 +6,7 @@ import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
-import { EmptyState, ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
+import { ConfirmDialog, EmptyState, ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
 
 interface CacheTaskKey {
   id: number
@@ -37,6 +37,7 @@ export function CacheTaskDetailPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   const load = useCallback(async () => {
     if (!taskId) return
@@ -69,6 +70,19 @@ export function CacheTaskDetailPage() {
       setSaving(false)
     }
   }
+  async function removeTask() {
+    if (!taskId) return
+    setSaving(true)
+    setError('')
+    try {
+      await api.delete(`/servers/cache-tasks/${taskId}`)
+      navigate('/servers/components/cache/batch', { replace: true })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '删除任务失败')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   if (loading && !task) return <LoadingState />
   if (!task) {
@@ -90,9 +104,14 @@ export function CacheTaskDetailPage() {
         title={`缓存任务 #${task.id}`}
         description={`${task.type === 'fetch' ? '预热' : '刷新'} · ${task.createdTime}`}
         actions={
-          <Button variant="secondary" loading={saving} onClick={reset}>
-            重置任务
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" loading={saving} onClick={reset}>
+              重置任务
+            </Button>
+            <Button variant="destructive" loading={saving} onClick={() => setDeleteOpen(true)}>
+              删除任务
+            </Button>
+          </div>
         }
       />
       {error && <ErrorBanner message={error} onRetry={load} />}
@@ -147,6 +166,15 @@ export function CacheTaskDetailPage() {
           </Table.Body>
         </Table>
       )}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="删除缓存任务"
+        description={`确定要删除缓存任务 #${task.id} 吗？`}
+        confirmText="删除"
+        loading={saving}
+        onConfirm={removeTask}
+      />
     </div>
   )
 }

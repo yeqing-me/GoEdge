@@ -183,7 +183,7 @@ export function WebAccessSection({
     setNotice('')
     try {
       await api.put(`${baseUrl}/settings/access`, { value: auth })
-      setNotice('访问认证设置已保存')
+      setNotice('保存成功')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
@@ -564,7 +564,7 @@ export function WebPagesSection({
     setNotice('')
     try {
       await api.put(`${baseUrl}/settings/pages`, { enableGlobalPages, shutdown })
-      setNotice('页面设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -765,7 +765,7 @@ export function WebPagesSection({
         />
         <div>
           <Button variant="primary" loading={saving} onClick={() => void saveConfig()}>
-            保存设置
+            保存
           </Button>
         </div>
       </section>

@@ -40,6 +40,7 @@ interface StatsData {
   minutely: StatRow[]
   hourly: StatRow[]
   daily: StatRow[]
+  statIsOn?: boolean
   month?: string
   countries?: NameCount[]
   provinces?: NameCount[]
@@ -153,10 +154,18 @@ export function ServerStatsPage() {
           { value: 'regions', label: '地区统计' },
           { value: 'providers', label: '运营商统计' },
           { value: 'clients', label: '客户端统计' },
-          { value: 'waf', label: 'WAF 统计' },
+          { value: 'waf', label: 'WAF统计' },
         ]}
       />
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {data && data.statIsOn === false && section !== 'traffic' && section !== 'waf' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-kumo-line bg-kumo-recessed p-3 text-sm text-kumo-default">
+          <span>要想查看统计数据，需要先开启统计功能。</span>
+          <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/${serverId}/settings/stat`)}>
+            修改配置
+          </Button>
+        </div>
+      )}
       {section !== 'traffic' && section !== 'waf' && (
         <div className="flex flex-wrap items-end gap-2">
           <Input label="月份 (YYYYMM)" value={month} onChange={(e) => setMonth(e.target.value)} className="w-40" />

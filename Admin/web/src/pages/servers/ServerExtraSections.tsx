@@ -12,10 +12,10 @@ import { useServerSite } from './ServerSiteLayout'
 type JsonObject = Record<string, unknown>
 
 const trafficFields: ConfigField[] = [
-  { path: 'dailySize.count', label: '每日流量限制数值（<=0 表示不限制）', type: 'number' },
+  { path: 'dailySize.count', label: '日流量限制', type: 'number', description: '0表示不限制。' },
   {
     path: 'dailySize.unit',
-    label: '每日流量限制单位',
+    label: '日流量限制单位',
     type: 'select',
     options: [
       { value: 'mb', label: 'MB' },
@@ -23,10 +23,10 @@ const trafficFields: ConfigField[] = [
       { value: 'tb', label: 'TB' },
     ],
   },
-  { path: 'monthlySize.count', label: '每月流量限制数值（<=0 表示不限制）', type: 'number' },
+  { path: 'monthlySize.count', label: '月流量限制', type: 'number', description: '0表示不限制。' },
   {
     path: 'monthlySize.unit',
-    label: '每月流量限制单位',
+    label: '月流量限制单位',
     type: 'select',
     options: [
       { value: 'mb', label: 'MB' },
@@ -34,10 +34,10 @@ const trafficFields: ConfigField[] = [
       { value: 'tb', label: 'TB' },
     ],
   },
-  { path: 'totalSize.count', label: '总流量限制数值（<=0 表示不限制）', type: 'number' },
+  { path: 'totalSize.count', label: '总体限制', type: 'number', description: '0表示不限制。' },
   {
     path: 'totalSize.unit',
-    label: '总流量限制单位',
+    label: '总体限制单位',
     type: 'select',
     options: [
       { value: 'mb', label: 'MB' },
@@ -45,8 +45,21 @@ const trafficFields: ConfigField[] = [
       { value: 'tb', label: 'TB' },
     ],
   },
-  { path: 'noticePageBody', label: '超出限制提示页面 HTML', type: 'textarea', rows: 8 },
 ]
+
+const DEFAULT_TRAFFIC_LIMIT_TEMPLATE = `<!DOCTYPE html>
+<html>
+<head>
+<title>Traffic Limit Exceeded Warning</title>
+</head>
+<body>
+
+<h1>Traffic Limit Exceeded Warning</h1>
+<p>The site traffic has exceeded the limit. Please contact with the site administrator.</p>
+<address>Request ID: \${requestId}.</address>
+
+</body>
+</html>`
 
 function normalizeTrafficLimit(raw: JsonObject): JsonObject {
   const size = (value: unknown) => {
@@ -92,7 +105,7 @@ export function ServerTrafficSection() {
     setNotice('')
     try {
       await api.put(`/servers/${serverId}/settings/traffic`, { trafficLimit: config })
-      setNotice('流量限制设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -113,9 +126,37 @@ export function ServerTrafficSection() {
         <ConfigForm
           value={config}
           onChange={setConfig}
-          fields={[{ path: 'isOn', label: '启用流量限制', type: 'switch' }, ...trafficFields]}
+          fields={[
+            {
+              path: 'isOn',
+              label: '启用流量限制',
+              type: 'switch',
+              description: '注意：由于流量统计是每5分钟统计一次，所以超出流量限制后，对用户的提醒也会有所延迟。',
+            },
+            ...trafficFields,
+          ]}
           jsonRows={12}
         />
+        <div className="flex flex-col gap-2">
+          <Textarea
+            label="网页提示内容"
+            rows={8}
+            value={String(config.noticePageBody ?? '')}
+            onChange={(e) => setConfig({ ...config, noticePageBody: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">
+            当达到流量限制时网页显示的HTML内容，不填写则显示默认的提示内容，适用于网站类服务。
+          </Text>
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfig({ ...config, noticePageBody: DEFAULT_TRAFFIC_LIMIT_TEMPLATE })}
+            >
+              使用模板
+            </Button>
+          </div>
+        </div>
         <div>
           <Button variant="primary" loading={saving} onClick={() => void save()}>
             保存流量限制
@@ -300,7 +341,7 @@ export function ServerCondsSection() {
         api.put(`/servers/${serverId}/settings/redirects`, { value: nextRedirects }),
         api.put(`/servers/${serverId}/settings/rewrite`, { value: nextRewrites }),
       ])
-      setNotice('条件配置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存条件配置失败')

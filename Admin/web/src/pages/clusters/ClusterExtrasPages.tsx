@@ -4,7 +4,7 @@ import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Plus as PlusIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
@@ -27,8 +27,9 @@ interface RegionNode {
 }
 
 export function RegionNodesPage() {
-  const { regionId = '' } = useParams()
+  const { regionId: routeRegionId = '' } = useParams()
   const navigate = useNavigate()
+  const [regionId, setRegionId] = useState(routeRegionId)
   const [data, setData] = useState<PagedResult<RegionNode> | null>(null)
   const [regions, setRegions] = useState<{ id: number; name: string }[]>([])
   const [page, setPage] = useState(1)
@@ -38,15 +39,16 @@ export function RegionNodesPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [moveTarget, setMoveTarget] = useState<RegionNode | null>(null)
-  const [moveRegionId, setMoveRegionId] = useState(regionId)
+  const [moveRegionId, setMoveRegionId] = useState(routeRegionId)
 
   const load = useCallback(
     async (p = page) => {
       setLoading(true)
       setError('')
       try {
+        const url = regionId ? `/clusters/regions/${regionId}/nodes` : '/clusters/regions/nodes'
         const [nodes, regionsRes] = await Promise.all([
-          api.get<PagedResult<RegionNode>>(`/clusters/regions/${regionId}/nodes`, { page: p, size: pageSize }),
+          api.get<PagedResult<RegionNode>>(url, { page: p, size: pageSize }),
           api.get<{ items: { id: number; name: string }[] }>('/clusters/regions'),
         ])
         setData(nodes)
@@ -95,10 +97,23 @@ export function RegionNodesPage() {
       />
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
       {notice && <SuccessBanner message={notice} />}
+      {!routeRegionId && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            aria-label="按区域筛选"
+            value={regionId || '0'}
+            onValueChange={(v) => {
+              setRegionId(String(v) === '0' ? '' : String(v ?? ''))
+              setPage(1)
+            }}
+            items={[{ value: '0', label: '全部区域' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
+          />
+        </div>
+      )}
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="该区域暂无节点" />
+        <EmptyState title={regionId ? '该区域暂无节点' : '暂无节点'} />
       ) : (
         <Table
           footer={
@@ -183,6 +198,9 @@ interface GrantDetail {
   name: string
   method: string
   username: string
+  password: string
+  privateKey: string
+  passphrase: string
   description: string
   su: boolean
   clusters: { id: number; name: string }[]
@@ -206,7 +224,7 @@ export function GrantDetailPage() {
     try {
       setGrant(await api.get<GrantDetail>(`/clusters/grants/${grantId}`))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 SSH 认证失败')
+      setError(err instanceof ApiError ? err.message : '加载 SSH认证失败')
     } finally {
       setLoading(false)
     }
@@ -227,7 +245,7 @@ export function GrantDetailPage() {
         }),
       )
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'SSH 连接测试失败')
+      setError(err instanceof ApiError ? err.message : 'SSH连接测试失败')
     } finally {
       setSaving(false)
     }
@@ -247,7 +265,7 @@ export function GrantDetailPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/clusters/grants')}>
-            返回 SSH 认证
+            返回 SSH认证
           </Button>
         }
         title={grant.name}
@@ -287,11 +305,36 @@ export function GrantDetailPage() {
             {grant.clusters.length} / {grant.nodes.length}
           </Text>
         </div>
+        {grant.method === 'privateKey' ? (
+          <>
+            <div className="flex flex-col gap-1 sm:col-span-3">
+              <Text variant="secondary" size="xs">
+                私钥
+              </Text>
+              <div className="whitespace-pre-wrap break-all text-sm text-kumo-default">
+                {grant.privateKey || '-'}
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Text variant="secondary" size="xs">
+                私钥密码
+              </Text>
+              <Text size="sm">{grant.passphrase || '-'}</Text>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <Text variant="secondary" size="xs">
+              密码
+            </Text>
+            <Text size="sm">{grant.password || '-'}</Text>
+          </div>
+        )}
       </div>
 
       <section className="flex flex-col gap-3">
         <Text variant="heading" as="h3">
-          测试 SSH 连接
+          测试 SSH连接
         </Text>
         <div className="flex max-w-xl flex-wrap items-end gap-3">
           <Input label="主机地址" placeholder="1.2.3.4" value={host} onChange={(e) => setHost(e.target.value)} className="w-52" />
@@ -443,6 +486,191 @@ export function NodeTaskDetailPage() {
             {task.error}
           </Text>
         </div>
+      )}
+    </div>
+  )
+}
+
+interface GlobalNodeItem {
+  id: number
+  name: string
+  isOn: boolean
+  isUp: boolean
+  isInstalled: boolean
+  isActive: boolean
+  level: number
+  clusterId: number
+  clusterName: string
+  groupName: string
+  regionName: string
+  ipAddresses: { id: number; ip: string }[]
+}
+
+export function GlobalNodesPage() {
+  const navigate = useNavigate()
+  const [data, setData] = useState<PagedResult<GlobalNodeItem> | null>(null)
+  const [clusters, setClusters] = useState<{ id: number; name: string }[]>([])
+  const [regions, setRegions] = useState<{ id: number; name: string }[]>([])
+  const [clusterId, setClusterId] = useState('0')
+  const [regionId, setRegionId] = useState('0')
+  const [activeState, setActiveState] = useState('-1')
+  const [installState, setInstallState] = useState('-1')
+  const [keyword, setKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async (p = page) => {
+    setLoading(true)
+    setError('')
+    try {
+      setData(
+        await api.get<PagedResult<GlobalNodeItem>>('/clusters/nodes', {
+          page: p,
+          size: pageSize,
+          clusterId: Number(clusterId) || undefined,
+          regionId: Number(regionId) || undefined,
+          activeState: activeState === '-1' ? undefined : Number(activeState),
+          installState: installState === '-1' ? undefined : Number(installState),
+          keyword,
+        }),
+      )
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载节点列表失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [page, pageSize, clusterId, regionId, activeState, installState, keyword])
+
+  useEffect(() => {
+    void load(page)
+  }, [load])
+
+  useEffect(() => {
+    api.get<PagedResult<{ id: number; name: string }>>('/clusters/options', { page: 1, size: 200 }).then((res) => setClusters(res.items)).catch(() => {})
+    api.get<{ items: { id: number; name: string }[] }>('/clusters/regions/options').then((res) => setRegions(res.items)).catch(() => {})
+  }, [])
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        title="所有节点"
+        description="跨集群查看和管理全部边缘节点"
+        actions={
+          <Button variant="primary" icon={PlusIcon} onClick={() => navigate('/clusters')}>
+            前往集群创建节点
+          </Button>
+        }
+      />
+      {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setPage(1)
+          setKeyword(searchInput.trim())
+        }}
+      >
+        <Select
+          aria-label="集群"
+          value={clusterId}
+          onValueChange={(v) => {
+            setClusterId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部集群' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
+        />
+        <Select
+          aria-label="区域"
+          value={regionId}
+          onValueChange={(v) => {
+            setRegionId(String(v ?? '0'))
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部区域' }, ...regions.map((r) => ({ value: String(r.id), label: r.name }))]}
+        />
+        <Select
+          aria-label="在线状态"
+          value={activeState}
+          onValueChange={(v) => {
+            setActiveState(String(v ?? '-1'))
+            setPage(1)
+          }}
+          items={[
+            { value: '-1', label: '全部在线状态' },
+            { value: '1', label: '在线' },
+            { value: '0', label: '离线' },
+          ]}
+        />
+        <Select
+          aria-label="安装状态"
+          value={installState}
+          onValueChange={(v) => {
+            setInstallState(String(v ?? '-1'))
+            setPage(1)
+          }}
+          items={[
+            { value: '-1', label: '全部安装状态' },
+            { value: '1', label: '已安装' },
+            { value: '0', label: '未安装' },
+          ]}
+        />
+        <Input placeholder="搜索节点名称..." aria-label="搜索节点" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="w-56" />
+        <Button type="submit" variant="secondary">
+          搜索
+        </Button>
+      </form>
+      {loading ? (
+        <LoadingState />
+      ) : !data || data.items.length === 0 ? (
+        <EmptyState title="暂无边缘节点" />
+      ) : (
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>节点</Table.Head>
+              <Table.Head>集群</Table.Head>
+              <Table.Head>分组 / 区域</Table.Head>
+              <Table.Head>IP</Table.Head>
+              <Table.Head>状态</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((node) => (
+              <Table.Row
+                key={node.id}
+                className="cursor-pointer"
+                onClick={() => node.clusterId && navigate(`/clusters/${node.clusterId}/nodes/${node.id}`)}
+              >
+                <Table.Cell>{node.name}</Table.Cell>
+                <Table.Cell>{node.clusterName || '-'}</Table.Cell>
+                <Table.Cell>{[node.groupName, node.regionName].filter(Boolean).join(' / ') || '-'}</Table.Cell>
+                <Table.Cell>{(node.ipAddresses ?? []).map((addr) => addr.ip).join(', ') || '-'}</Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge variant={node.isActive ? 'success' : 'secondary'}>{node.isActive ? '在线' : '离线'}</Badge>
+                    {!node.isInstalled && <Badge variant="beta">未安装</Badge>}
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
     </div>
   )

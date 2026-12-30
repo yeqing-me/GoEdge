@@ -14,7 +14,7 @@ type JsonObject = Record<string, unknown>
 const GROUP_WAF_FIELDS: ConfigField[] = [
   { path: 'isPrior', label: '优先于上级配置', type: 'switch' },
   { path: 'isOn', label: '启用 WAF', type: 'switch' },
-  { path: 'firewallPolicyId', label: 'WAF 策略 ID', type: 'number' },
+  { path: 'firewallPolicyId', label: 'WAF策略 ID', type: 'number' },
   { path: 'ignoreGlobalRules', label: '忽略系统全局规则', type: 'switch' },
 ]
 
@@ -33,7 +33,7 @@ export function GroupWAFSection({ groupId }: { groupId: string }) {
       const data = await api.get<JsonObject>(`/servers/groups/${groupId}/settings/waf`)
       setConfig(parseObject(data.waf))
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载分组 WAF 设置失败')
+      setError(err instanceof ApiError ? err.message : '加载分组 WAF设置失败')
     } finally {
       setLoading(false)
     }
@@ -48,7 +48,7 @@ export function GroupWAFSection({ groupId }: { groupId: string }) {
     setNotice('')
     try {
       await api.put(`/servers/groups/${groupId}/settings/waf`, { value: config })
-      setNotice('分组 WAF 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -71,20 +71,20 @@ export function GroupWAFSection({ groupId }: { groupId: string }) {
       </div>
       <div>
         <Button variant="primary" loading={saving} onClick={() => void save()}>
-          保存 WAF 设置
+          保存
         </Button>
       </div>
       {policyId > 0 && (
         <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
           <Text variant="heading" as="h3">
-            WAF 策略管理
+            WAF策略管理
           </Text>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/groups/${groupId}/waf/groups`)}>
               规则分组
             </Button>
             <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/groups/${groupId}/waf/ipadmin`)}>
-              IP 管理
+              IP管理
             </Button>
             <Button variant="secondary" size="sm" onClick={() => navigate(`/servers/components/waf/${policyId}`)}>
               策略详情
@@ -119,7 +119,7 @@ function useGroupWAFPolicyId() {
         const waf = parseObject(data.waf)
         setPolicyId(Number(waf.firewallPolicyId) || 0)
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : '加载分组 WAF 设置失败'))
+      .catch((err) => setError(err instanceof ApiError ? err.message : '加载分组 WAF设置失败'))
       .finally(() => setLoading(false))
   }, [groupId])
 
@@ -131,11 +131,11 @@ function MissingGroupWAFPolicy({ groupId }: { groupId: string }) {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
       <Text variant="heading" size="lg" as="h2">
-        未配置 WAF 策略
+        未配置 WAF策略
       </Text>
       <div>
         <Button variant="secondary" onClick={() => navigate(`/servers/groups/${groupId}/settings/waf`)}>
-          返回 WAF 设置
+          返回 WAF设置
         </Button>
       </div>
     </div>

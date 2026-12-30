@@ -2,11 +2,71 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import type { MessageItem } from '@/api/types'
 import { EmptyState, ErrorBanner, LevelBadge, LoadingState, PageHeader, PaginationBar } from '@/components/common'
 
+interface MessageLink {
+  label: string
+  to: string
+}
+
+function parseParams(raw: string): unknown {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function messageLinks(msg: MessageItem): MessageLink[] {
+  const params = parseParams(msg.params)
+  const links: MessageLink[] = []
+  const clusterId = msg.cluster?.id ?? 0
+  const nodeId = msg.node?.id ?? 0
+  const paramMap = params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : null
+  switch (msg.type) {
+    case 'HealthCheckFailed': {
+      if (Array.isArray(params)) {
+        for (const item of params) {
+          const record = item as Record<string, unknown>
+          const node = record.node as Record<string, unknown> | undefined
+          const id = Number(node?.id ?? 0)
+          if (id > 0 && clusterId > 0) {
+            links.push({ label: `${String(node?.name ?? `节点 #${id}`)}: ${String(record.error ?? '')}`, to: `/clusters/${clusterId}/nodes/${id}` })
+          }
+        }
+      }
+      break
+    }
+    case 'ClusterDNSSyncFailed':
+      if (clusterId > 0) links.push({ label: '查看问题', to: `/dns/clusters/${clusterId}` })
+      break
+    case 'SSLCertExpiring':
+    case 'SSLCertACMETaskSuccess':
+    case 'SSLCertACMETaskFailed': {
+      const certId = Number(paramMap?.certId ?? 0)
+      if (certId > 0) links.push({ label: '查看证书', to: `/servers/certs/${certId}` })
+      if (Number(paramMap?.acmeTaskId ?? 0) > 0) links.push({ label: '查看任务', to: '/servers/certs/acme' })
+      break
+    }
+    case 'serverNamesRequireAuditing': {
+      const serverId = Number(paramMap?.serverId ?? 0)
+      if (serverId > 0) links.push({ label: '去审核', to: `/servers/${serverId}/domains` })
+      break
+    }
+    case 'NodeSchedule':
+    case 'NodeOfflineDay':
+      if (clusterId > 0 && nodeId > 0) links.push({ label: '查看详情', to: `/clusters/${clusterId}/nodes/${nodeId}` })
+      break
+  }
+  return links
+}
+
 export function MessagesPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<MessageItem> | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -59,13 +119,22 @@ export function MessagesPage() {
         title="系统消息"
         description="未读告警与节点状态通知"
         actions={
-          <Button
-            variant="secondary"
-            disabled={submitting || !data || data.items.length === 0}
-            onClick={markAllRead}
-          >
-            全部标为已读
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={submitting || !data || data.items.length === 0}
+              onClick={() => data && void markRead(data.items.map((item) => item.id))}
+            >
+              当前页已读
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={submitting || !data || data.items.length === 0}
+              onClick={markAllRead}
+            >
+              全部标为已读
+            </Button>
+          </div>
         }
       />
 
@@ -106,12 +175,59 @@ export function MessagesPage() {
                   <LevelBadge level={msg.level} />
                 </Table.Cell>
                 <Table.Cell>
-                  <Text size="sm">{msg.body}</Text>
+                  <div className="flex flex-col gap-1">
+                    <Text size="sm">{msg.body}</Text>
+                    {messageLinks(msg).length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {messageLinks(msg).map((link, index) => (
+                          <button
+                            key={`${link.to}-${index}`}
+                            type="button"
+                            className="text-sm font-medium text-kumo-brand hover:underline"
+                            onClick={() => navigate(link.to)}
+                          >
+                            {link.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </Table.Cell>
                 <Table.Cell>
-                  <Text variant="secondary" size="xs">
-                    {msg.cluster?.name || msg.node?.name || msg.role || '-'}
-                  </Text>
+                  {msg.cluster || msg.node ? (
+                    <div className="flex flex-col gap-0.5">
+                      {msg.cluster && (
+                        <button
+                          type="button"
+                          className="text-left text-xs text-kumo-brand hover:underline"
+                          onClick={() =>
+                            navigate(msg.role === 'dns' ? `/dns/clusters/${msg.cluster?.id}` : `/clusters/${msg.cluster?.id}`)
+                          }
+                        >
+                          集群：{msg.cluster.name}
+                        </button>
+                      )}
+                      {msg.node && msg.cluster && (
+                        <button
+                          type="button"
+                          className="text-left text-xs text-kumo-brand hover:underline"
+                          onClick={() =>
+                            navigate(
+                              msg.role === 'dns'
+                                ? `/dns/clusters/${msg.cluster?.id}`
+                                : `/clusters/${msg.cluster?.id}/nodes/${msg.node?.id}`,
+                            )
+                          }
+                        >
+                          节点：{msg.node.name}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <Text variant="secondary" size="xs">
+                      {msg.role || '-'}
+                    </Text>
+                  )}
                 </Table.Cell>
                 <Table.Cell>
                   <Text variant="secondary" size="xs">

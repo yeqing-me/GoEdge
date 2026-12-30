@@ -48,9 +48,9 @@ describe('FastCGISection', () => {
   it('creates a FastCGI service and saves the reference', async () => {
     render(<FastCGISection baseUrl="/servers/1" />)
     await screen.findByText('127.0.0.1:9000')
-    await userEvent.click(screen.getByRole('button', { name: '添加 FastCGI 服务' }))
+    await userEvent.click(screen.getByRole('button', { name: '添加Fastcgi服务' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(within(dialog).getByLabelText('Fastcgi 地址 *'), '127.0.0.1:9001')
+    await userEvent.type(within(dialog).getByLabelText('Fastcgi地址 *'), '127.0.0.1:9001')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
@@ -59,7 +59,8 @@ describe('FastCGISection', () => {
       )
     })
     await screen.findByText('127.0.0.1:9001')
-    await userEvent.click(screen.getByRole('button', { name: '保存设置' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith('/servers/1/settings/fastcgi', {
         fastcgi: expect.objectContaining({ isOn: true, fastcgiIds: [1, 2] }),
@@ -94,7 +95,8 @@ describe('WebSocketSection', () => {
     await userEvent.type(within(dialog).getByLabelText('域名 *'), 'b.example.com')
     await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     await screen.findByText('b.example.com')
-    await userEvent.click(screen.getByRole('button', { name: '保存设置' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith(
         '/servers/1/settings/websocket',

@@ -1,9 +1,11 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
+import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Play as PlayIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -24,6 +26,13 @@ import {
 interface OptionItem {
   id: number
   name?: string
+}
+
+interface UserOption {
+  id: number
+  username: string
+  fullname: string
+  name: string
 }
 
 function CertsSubNav() {
@@ -65,6 +74,14 @@ interface AcmeTask {
   beginTime: string
   endTime: string
   createdTime: string
+  userId?: number
+  userName?: string
+  latestLog?: {
+    id: number
+    isOk: boolean
+    error: string
+    createdTime: string
+  } | null
 }
 
 interface AcmeUser {
@@ -101,25 +118,31 @@ function useAcmeOptions() {
   const [users, setUsers] = useState<AcmeUser[]>([])
   const [accounts, setAccounts] = useState<AcmeAccount[]>([])
   const [dnsProviders, setDnsProviders] = useState<OptionItem[]>([])
+  const [platformUsers, setPlatformUsers] = useState<UserOption[]>([])
   useEffect(() => {
     api.get<{ items: AcmeProvider[] }>('/servers/certs/acme/providers').then((r) => setProviders(r.items)).catch(() => {})
     api.get<PagedResult<AcmeUser>>('/servers/certs/acme/users', { page: 1, size: 200 }).then((r) => setUsers(r.items)).catch(() => {})
     api.get<PagedResult<AcmeAccount>>('/servers/certs/acme/accounts', { page: 1, size: 200 }).then((r) => setAccounts(r.items)).catch(() => {})
     api.get<PagedResult<OptionItem>>('/dns/providers', { page: 1, size: 200 }).then((r) => setDnsProviders(r.items)).catch(() => {})
+    api.get<{ items: UserOption[] }>('/servers/users/options').then((r) => setPlatformUsers(r.items ?? [])).catch(() => {})
   }, [])
-  return { providers, users, accounts, dnsProviders }
+  return { providers, users, accounts, dnsProviders, platformUsers }
 }
 
 export function AcmeTasksPage() {
-  const { users, dnsProviders } = useAcmeOptions()
+  const navigate = useNavigate()
+  const { users, dnsProviders, platformUsers } = useAcmeOptions()
   const [data, setData] = useState<PagedResult<AcmeTask> | null>(null)
   const [type, setType] = useState('')
+  const [userType, setUserType] = useState('')
+  const [userId, setUserId] = useState('0')
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [runningId, setRunningId] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -131,6 +154,7 @@ export function AcmeTasksPage() {
   const [domains, setDomains] = useState('')
   const [autoRenew, setAutoRenew] = useState(true)
   const [authURL, setAuthURL] = useState('')
+  const [platformUserId, setPlatformUserId] = useState('0')
   const [deleteTarget, setDeleteTarget] = useState<AcmeTask | null>(null)
 
   const load = useCallback(
@@ -138,12 +162,19 @@ export function AcmeTasksPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<AcmeTask>>('/servers/certs/acme/tasks', { page: p, size: pageSize, type, keyword })
+        .get<PagedResult<AcmeTask>>('/servers/certs/acme/tasks', {
+          page: p,
+          size: pageSize,
+          type,
+          keyword,
+          userType: userType || undefined,
+          userId: Number(userId) || undefined,
+        })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 ACME 任务失败'))
         .finally(() => setLoading(false))
     },
-    [page, pageSize, type, keyword],
+    [page, pageSize, type, keyword, userType, userId],
   )
   useEffect(() => {
     load(page)
@@ -158,6 +189,7 @@ export function AcmeTasksPage() {
     setDomains('')
     setAutoRenew(true)
     setAuthURL('')
+    setPlatformUserId('0')
     setDialogOpen(true)
   }
   function openEdit(t: AcmeTask) {
@@ -169,6 +201,7 @@ export function AcmeTasksPage() {
     setDomains((t.domains ?? []).join('\n'))
     setAutoRenew(t.autoRenew)
     setAuthURL(t.authURL || '')
+    setPlatformUserId(String(t.userId || 0))
     setDialogOpen(true)
   }
   async function save() {
@@ -176,6 +209,7 @@ export function AcmeTasksPage() {
     setError('')
     try {
       const payload = {
+        userId: Number(platformUserId) || 0,
         acmeUserId: Number(acmeUserId) || 0,
         authType,
         dnsProviderId: Number(dnsProviderId) || 0,
@@ -201,6 +235,7 @@ export function AcmeTasksPage() {
   async function runTask(id: number) {
     setError('')
     setNotice('')
+    setRunningId(id)
     try {
       const res = await api.post<{ isOk: boolean; error: string }>(`/servers/certs/acme/tasks/${id}/run`)
       if (res.isOk) setNotice('ACME 证书申请成功')
@@ -208,6 +243,8 @@ export function AcmeTasksPage() {
       load(page)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '运行 ACME 任务失败')
+    } finally {
+      setRunningId(0)
     }
   }
   async function removeTask() {
@@ -238,6 +275,11 @@ export function AcmeTasksPage() {
       />
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
       {notice && <SuccessBanner message={notice} />}
+      {runningId > 0 && (
+        <Text variant="secondary" size="sm">
+          任务执行中，可能需要较长时间，请耐心等待.
+        </Text>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Select
           aria-label="任务类型"
@@ -253,6 +295,31 @@ export function AcmeTasksPage() {
             { value: 'expiring7', label: '7 天内到期' },
             { value: 'expired', label: '已过期' },
           ]}
+        />
+        <Tabs
+          className="w-fit max-w-full"
+          variant="segmented"
+          value={userType}
+          onValueChange={(v) => {
+            setUserType(v)
+            setUserId('0')
+            setPage(1)
+          }}
+          tabs={[
+            { value: '', label: '管理员证书' },
+            { value: 'user', label: '用户证书' },
+          ]}
+        />
+        <Select
+          aria-label="所属用户"
+          value={userId}
+          onValueChange={(v) => {
+            const next = String(v ?? '0')
+            setUserId(next)
+            if (next !== '0') setUserType('user')
+            setPage(1)
+          }}
+          items={[{ value: '0', label: '全部用户' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
         />
         <form
           className="flex items-center gap-2"
@@ -289,16 +356,28 @@ export function AcmeTasksPage() {
         >
             <Table.Header>
               <Table.Row>
-                <Table.Head>域名</Table.Head>
-                <Table.Head>认证方式</Table.Head>
-                <Table.Head>用户</Table.Head>
-                <Table.Head>有效期</Table.Head>
+                <Table.Head>ACME 用户</Table.Head>
+                <Table.Head>证书域名</Table.Head>
+                <Table.Head>到期时间</Table.Head>
+                <Table.Head>最近执行</Table.Head>
+                <Table.Head>自动续期</Table.Head>
+                <Table.Head>关联证书</Table.Head>
+                <Table.Head>所属用户</Table.Head>
                 <Table.Head className="w-36">操作</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
               {data.items.map((task) => (
                 <Table.Row key={task.id}>
+                  <Table.Cell>
+                    <div className="flex flex-col gap-1">
+                      <Text size="sm">{task.acmeUserEmail || '-'}</Text>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="secondary">{task.authType === 'dns' ? 'DNS' : 'HTTP'}</Badge>
+                        {task.dnsProviderName && <Badge variant="secondary">{task.dnsProviderName}</Badge>}
+                      </div>
+                    </div>
+                  </Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-wrap gap-1">
                       {(task.domains ?? []).map((d) => (
@@ -309,17 +388,53 @@ export function AcmeTasksPage() {
                     </div>
                   </Table.Cell>
                   <Table.Cell>
-                    <Badge variant="secondary">{task.authType === 'dns' ? 'DNS' : 'HTTP'}</Badge>
+                    <Text variant="secondary" size="xs">
+                      {task.certId ? `${task.endTime || '-'}` : '-'}
+                    </Text>
                   </Table.Cell>
-                  <Table.Cell>{task.acmeUserEmail || '-'}</Table.Cell>
+                  <Table.Cell>
+                    {task.latestLog ? (
+                      task.latestLog.isOk ? (
+                        <Text variant="secondary" size="xs">
+                          {task.latestLog.createdTime}
+                        </Text>
+                      ) : (
+                        <span title={task.latestLog.error}>
+                          <Badge variant="error">{task.latestLog.createdTime}</Badge>
+                        </span>
+                      )
+                    ) : (
+                      <Text variant="secondary" size="xs">
+                        尚未执行
+                      </Text>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Badge variant={task.autoRenew ? 'success' : 'secondary'}>{task.autoRenew ? 'Y' : 'N'}</Badge>
+                  </Table.Cell>
+                  <Table.Cell>
+                    {task.certId ? (
+                      <Button variant="ghost" size="sm" onClick={() => navigate(`/servers/certs/${task.certId}`)}>
+                        查看证书
+                      </Button>
+                    ) : (
+                      '-'
+                    )}
+                  </Table.Cell>
                   <Table.Cell>
                     <Text variant="secondary" size="xs">
-                      {task.beginTime || '-'} ~ {task.endTime || '-'}
+                      {task.userId ? task.userName || `用户 #${task.userId}` : '管理员'}
                     </Text>
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-1">
-                      <IconActionButton label="运行任务" icon={PlayIcon} onClick={() => void runTask(task.id)} />
+                      <IconActionButton
+                        label="运行任务"
+                        icon={PlayIcon}
+                        loading={runningId === task.id}
+                        disabled={runningId > 0}
+                        onClick={() => void runTask(task.id)}
+                      />
                       <IconActionButton label="修改任务" icon={PencilSimpleIcon} onClick={() => openEdit(task)} />
                       <IconActionButton label="删除任务" icon={TrashIcon} onClick={() => setDeleteTarget(task)} />
                     </div>
@@ -339,6 +454,12 @@ export function AcmeTasksPage() {
         onSubmit={save}
       >
         <Select
+          label="所属用户"
+          value={platformUserId}
+          onValueChange={(v) => setPlatformUserId(String(v ?? '0'))}
+          items={[{ value: '0', label: '管理员' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
+        />
+        <Select
           label="ACME 用户 *"
           value={acmeUserId}
           onValueChange={(v) => setAcmeUserId(String(v ?? '0'))}
@@ -356,7 +477,7 @@ export function AcmeTasksPage() {
         {authType === 'dns' && (
           <>
             <Select
-              label="DNS 服务商 *"
+              label="DNS服务商 *"
               value={dnsProviderId}
               onValueChange={(v) => setDnsProviderId(String(v ?? '0'))}
               items={[{ value: '0', label: '请选择' }, ...dnsProviders.map((p) => ({ value: String(p.id), label: p.name || String(p.id) }))]}
@@ -387,7 +508,7 @@ export function AcmeTasksPage() {
 }
 
 export function AcmeUsersPage() {
-  const { providers, accounts } = useAcmeOptions()
+  const { providers, accounts, platformUsers } = useAcmeOptions()
   const [data, setData] = useState<PagedResult<AcmeUser> | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -400,6 +521,7 @@ export function AcmeUsersPage() {
   const [description, setDescription] = useState('')
   const [providerCode, setProviderCode] = useState('')
   const [accountId, setAccountId] = useState('0')
+  const [platformUserId, setPlatformUserId] = useState('0')
   const [deleteTarget, setDeleteTarget] = useState<AcmeUser | null>(null)
 
   const load = useCallback(async (p = page) => {
@@ -423,6 +545,7 @@ export function AcmeUsersPage() {
     setDescription('')
     setProviderCode(providers[0]?.code || '')
     setAccountId('0')
+    setPlatformUserId('0')
     setDialogOpen(true)
   }
   function openEdit(item: AcmeUser) {
@@ -441,6 +564,7 @@ export function AcmeUsersPage() {
         await api.put(`/servers/certs/acme/users/${editing.id}`, { description })
       } else {
         await api.post('/servers/certs/acme/users', {
+          userId: Number(platformUserId) || 0,
           email,
           description,
           providerCode,
@@ -542,6 +666,12 @@ export function AcmeUsersPage() {
           </>
         ) : (
           <>
+            <Select
+              label="所属用户"
+              value={platformUserId}
+              onValueChange={(v) => setPlatformUserId(String(v ?? '0'))}
+              items={[{ value: '0', label: '管理员' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
+            />
             <Input label="邮箱 *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Select
               label="ACME 服务商 *"
@@ -777,11 +907,13 @@ export function CertOcspPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
 
   const load = useCallback(
     (p = page) => {
       setLoading(true)
       setError('')
+      setSelectedIds([])
       api
         .get<PagedResult<OcspCert>>('/servers/certs/ocsp', { page: p, size: pageSize, keyword })
         .then(setData)
@@ -794,13 +926,15 @@ export function CertOcspPage() {
     load(page)
   }, [page, load])
 
-  async function action(kind: 'reset' | 'ignore', id: number) {
+  async function action(kind: 'reset' | 'ignore', ids: number[]) {
+    if (ids.length === 0) return
     setSaving(true)
     setError('')
     setNotice('')
     try {
-      await api.post(`/servers/certs/ocsp/${kind}`, { ids: [id] })
+      await api.post(`/servers/certs/ocsp/${kind}`, { ids })
       setNotice(kind === 'reset' ? '已触发重新获取 OCSP' : '已忽略该证书 OCSP 错误')
+      setSelectedIds([])
       load(page)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '操作失败')
@@ -829,9 +963,29 @@ export function CertOcspPage() {
         title="OCSP 监控"
         description="查看 OCSP 更新异常的证书并重新获取或忽略"
         actions={
-          <Button variant="secondary" loading={saving} onClick={resetAll}>
-            重置全部
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={saving}
+              disabled={selectedIds.length === 0}
+              onClick={() => void action('reset', selectedIds)}
+            >
+              批量重新获取
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={saving}
+              disabled={selectedIds.length === 0}
+              onClick={() => void action('ignore', selectedIds)}
+            >
+              批量忽略
+            </Button>
+            <Button variant="secondary" size="sm" loading={saving} onClick={resetAll}>
+              重置全部
+            </Button>
+          </div>
         }
       />
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
@@ -870,6 +1024,15 @@ export function CertOcspPage() {
         >
             <Table.Header>
               <Table.Row>
+                <Table.Head className="w-10">
+                  <Checkbox
+                    aria-label="全选 OCSP 证书"
+                    checked={data.items.length > 0 && selectedIds.length === data.items.length}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds(checked === true ? data.items.map((cert) => cert.id) : [])
+                    }
+                  />
+                </Table.Head>
                 <Table.Head>证书名称</Table.Head>
                 <Table.Head>错误信息</Table.Head>
                 <Table.Head>有效期</Table.Head>
@@ -879,6 +1042,17 @@ export function CertOcspPage() {
             <Table.Body>
               {data.items.map((cert) => (
                 <Table.Row key={cert.id}>
+                  <Table.Cell>
+                    <Checkbox
+                      aria-label={`选择 ${cert.name}`}
+                      checked={selectedIds.includes(cert.id)}
+                      onCheckedChange={(checked) =>
+                        setSelectedIds((prev) =>
+                          checked === true ? [...new Set([...prev, cert.id])] : prev.filter((id) => id !== cert.id),
+                        )
+                      }
+                    />
+                  </Table.Cell>
                   <Table.Cell>{cert.name}</Table.Cell>
                   <Table.Cell>
                     <Text variant="secondary" size="xs">
@@ -892,10 +1066,10 @@ export function CertOcspPage() {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex gap-2">
-                      <Button variant="secondary" size="sm" loading={saving} onClick={() => void action('reset', cert.id)}>
+                      <Button variant="secondary" size="sm" loading={saving} onClick={() => void action('reset', [cert.id])}>
                         重新获取
                       </Button>
-                      <Button variant="ghost" size="sm" loading={saving} onClick={() => void action('ignore', cert.id)}>
+                      <Button variant="ghost" size="sm" loading={saving} onClick={() => void action('ignore', [cert.id])}>
                         忽略
                       </Button>
                     </div>

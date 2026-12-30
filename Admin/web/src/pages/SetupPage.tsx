@@ -47,7 +47,7 @@ interface AdminInfo {
 
 const STEPS: { value: Step; label: string }[] = [
   { value: 'intro', label: '1. 介绍' },
-  { value: 'api', label: '2. 设置 API 节点' },
+  { value: 'api', label: '2. 设置 API节点' },
   { value: 'db', label: '3. 设置 MySQL 数据库' },
   { value: 'admin', label: '4. 设置管理员账号' },
   { value: 'finish', label: '5. 完成安装' },
@@ -96,6 +96,7 @@ export function SetupPage() {
   // Install
   const [installing, setInstalling] = useState(false)
   const [installStatusText, setInstallStatusText] = useState('')
+  const [installLogs, setInstallLogs] = useState<string[]>([])
   const [installed, setInstalled] = useState(false)
 
   // MySQL auto install
@@ -184,7 +185,7 @@ export function SetupPage() {
         setStep('admin')
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '校验 API 节点失败')
+      setError(err instanceof ApiError ? err.message : '校验 API节点失败')
     } finally {
       setSubmitting(false)
     }
@@ -283,10 +284,14 @@ export function SetupPage() {
     setInstalling(true)
     setError('')
     setNotice('')
+    setInstallLogs([])
     const timer = window.setInterval(() => {
       api
-        .get<{ statusText: string }>('/setup/install-status')
-        .then((res) => setInstallStatusText(res.statusText || ''))
+        .get<{ statusText: string; logs?: string[] }>('/setup/install-status')
+        .then((res) => {
+          setInstallStatusText(res.statusText || '')
+          setInstallLogs(res.logs ?? [])
+        })
         .catch(() => {})
     }, 1000)
     try {
@@ -340,6 +345,12 @@ export function SetupPage() {
               <Text variant="secondary" size="sm">
                 安装前请准备可用的 MySQL 数据库（支持 MySQL 5.7.8/8.0/8.1/TiDB 3.0 及以上版本）。
               </Text>
+              <Text variant="secondary" size="sm">
+                免责声明：GoEdge软件开发者并不对您的软件使用方法、服务对象、服务内容负道德或法律上的约束责任，在使用本软件时产生的一切法律风险自负。
+              </Text>
+              <Text variant="secondary" size="sm">
+                用户协议：请在遵守中华人民共和国政策、法律、法规的前提下使用本软件；自愿承担因不当使用本软件产生的一切法律后果；承认GoEdge开发者拥有本软件的所有著作权；点击"开始"安装表示你同意此用户协议。
+              </Text>
               <div>
                 <Button variant="primary" onClick={() => setStep('api')}>
                   开始安装
@@ -353,14 +364,14 @@ export function SetupPage() {
           <LayerCard className="p-6">
             <div className="flex flex-col gap-4">
               <Text variant="heading" as="h2">
-                设置 API 节点
+                设置 API节点
               </Text>
               <Select
-                label="API 节点类型"
+                label="API节点类型"
                 value={apiMode}
                 onValueChange={(v) => setApiMode(String(v ?? 'new'))}
                 items={[
-                  { value: 'new', label: '自动启动新 API 节点' },
+                  { value: 'new', label: '自动启动新 API节点' },
                   { value: 'old', label: '使用已安装节点' },
                 ]}
               />
@@ -527,7 +538,7 @@ export function SetupPage() {
                 确认安装信息
               </Text>
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <Text size="sm">API 节点: {apiNodeInfo?.mode === 'old' ? `${apiNodeInfo.oldProtocol}://${apiNodeInfo.oldHost}:${apiNodeInfo.oldPort}` : `${apiNodeInfo?.newHost}:${apiNodeInfo?.newPort}`}</Text>
+                <Text size="sm">API节点: {apiNodeInfo?.mode === 'old' ? `${apiNodeInfo.oldProtocol}://${apiNodeInfo.oldHost}:${apiNodeInfo.oldPort}` : `${apiNodeInfo?.newHost}:${apiNodeInfo?.newPort}`}</Text>
                 {apiNodeInfo?.mode === 'new' && (
                   <Text size="sm">
                     MySQL: {dbInfo.host}:{dbInfo.port}/{dbInfo.database}
@@ -539,6 +550,13 @@ export function SetupPage() {
                 <Text variant="secondary" size="sm">
                   {installStatusText}
                 </Text>
+              )}
+              {installLogs.length > 0 && (
+                <div className="max-h-56 overflow-y-auto rounded border border-kumo-line bg-kumo-recessed p-2 font-mono text-xs">
+                  {installLogs.map((line, index) => (
+                    <div key={`${index}-${line}`}>{line}</div>
+                  ))}
+                </div>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button variant="ghost" disabled={installing} onClick={() => setStep('admin')}>

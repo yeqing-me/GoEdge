@@ -3,13 +3,16 @@
 package apiv1
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
 	"github.com/TeaOSLab/EdgeAdmin/internal/rpc"
+	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/dao"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/shared"
@@ -218,6 +221,26 @@ func getWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerKind
 		respondRPCError(ctx, err)
 		return nil, false
 	}
+	if section == "waf" && (ownerKind == webOwnerGroup || ownerKind == webOwnerServer) {
+		firewallRefMap := parseJSONMap(jsonBytes(webCfg["firewallRef"], map[string]any{}))
+		policyId := int64Number(firewallRefMap["firewallPolicyId"])
+		if policyId <= 0 {
+			var serverGroupId int64
+			var serverId int64
+			if ownerKind == webOwnerGroup {
+				serverGroupId = ownerId
+			} else {
+				serverId = ownerId
+			}
+			newPolicyId, err := dao.SharedHTTPWebDAO.InitEmptyHTTPFirewallPolicy(adminRPCContext(ctx, rpcClient), serverGroupId, serverId, webId, boolValue(firewallRefMap["isOn"]))
+			if err == nil && newPolicyId > 0 {
+				firewallRefMap["firewallPolicyId"] = newPolicyId
+				firewallRefMap["isOn"] = true
+				policyId = newPolicyId
+			}
+		}
+		return gin.H{"waf": firewallRefMap, "firewallPolicyId": policyId, "webId": webId}, true
+	}
 	if ownerKind == webOwnerServer {
 		switch section {
 		case "http":
@@ -256,7 +279,20 @@ func getWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerKind
 			if !ok {
 				return nil, false
 			}
-			return gin.H{"tls": serverCfg["tls"]}, true
+			var tlsCfg = serverCfg["tls"]
+			var sslPolicy any = nil
+			if tlsMap, ok := tlsCfg.(map[string]any); ok {
+				var policyId = int64Number(tlsMap["sslPolicyId"])
+				if ref, ok := tlsMap["sslPolicyRef"].(map[string]any); ok {
+					policyId = int64Number(ref["sslPolicyId"])
+				}
+				if policyId > 0 {
+					if pResp, e := rpcClient.SSLPolicyRPC().FindEnabledSSLPolicyConfig(adminRPCContext(ctx, rpcClient), &pb.FindEnabledSSLPolicyConfigRequest{SslPolicyId: policyId}); e == nil && pResp != nil {
+						sslPolicy = parseJSONMap(pResp.SslPolicyJSON)
+					}
+				}
+			}
+			return gin.H{"tls": tlsCfg, "sslPolicy": sslPolicy}, true
 		case "udp":
 			_, serverCfg, ok := serverConfigById(rpcClient, ctx, ownerId)
 			if !ok {
@@ -316,6 +352,13 @@ func getWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerKind
 	}
 	if ownerKind == webOwnerLocation && section == "http" {
 		return gin.H{"redirectToHTTPS": webCfg["redirectToHTTPS"], "webId": webId}, true
+	}
+	if ownerKind == webOwnerLocation && section == "rewrite" {
+		rules := webCfg["rewriteRules"]
+		if rules == nil {
+			rules = []any{}
+		}
+		return gin.H{"rewrite": rules, "rewriteRules": rules, "rewriteRefs": webCfg["rewriteRefs"], "webId": webId}, true
 	}
 
 	switch section {
@@ -406,12 +449,267 @@ func updateReverseProxySettings(rpcClient *rpc.RPCClient, ctx *gin.Context, reve
 	return err
 }
 
+func applySSLPolicyFromBody(rpcClient *rpc.RPCClient, ctx *gin.Context, rpcCtx context.Context, body map[string]any, protocolMap map[string]any) error {
+	policy, ok := body["sslPolicy"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	var policyId = int64Number(policy["id"])
+	var certRefs = policy["certRefs"]
+	if certRefs == nil {
+		certRefs = policy["sslCerts"]
+	}
+	if certRefs == nil && policyId > 0 {
+		if existingResp, e := rpcClient.SSLPolicyRPC().FindEnabledSSLPolicyConfig(rpcCtx, &pb.FindEnabledSSLPolicyConfigRequest{SslPolicyId: policyId}); e == nil && existingResp != nil {
+			existingMap := parseJSONMap(existingResp.SslPolicyJSON)
+			if v, ok := existingMap["certRefs"]; ok {
+				certRefs = v
+			} else if certs, ok := existingMap["certs"].([]any); ok {
+				var refs = []any{}
+				for _, raw := range certs {
+					if m, ok := raw.(map[string]any); ok && int64Number(m["id"]) > 0 {
+						refs = append(refs, map[string]any{"isOn": true, "certId": int64Number(m["id"])})
+					}
+				}
+				if len(refs) > 0 {
+					certRefs = refs
+				}
+			}
+		}
+	}
+	var hsts = policy["hsts"]
+	var policyErr error
+	if policyId > 0 {
+		_, policyErr = rpcClient.SSLPolicyRPC().UpdateSSLPolicy(rpcCtx, &pb.UpdateSSLPolicyRequest{
+			SslPolicyId:       policyId,
+			Http2Enabled:      boolValue(policy["http2Enabled"]),
+			Http3Enabled:      boolValue(policy["http3Enabled"]),
+			MinVersion:        stringValue(policy["minVersion"]),
+			SslCertsJSON:      jsonBytes(certRefs, nil),
+			HstsJSON:          jsonBytes(hsts, nil),
+			ClientAuthType:    int32(int64Number(policy["clientAuthType"])),
+			ClientCACertsJSON: jsonBytes(policy["clientCARefs"], nil),
+			CipherSuites:      stringSlice(policy["cipherSuites"]),
+			CipherSuitesIsOn:  boolValue(policy["cipherSuitesIsOn"]),
+			OcspIsOn:          boolValue(policy["ocspIsOn"]),
+		})
+	} else if certRefs != nil {
+		var createResp *pb.CreateSSLPolicyResponse
+		createResp, policyErr = rpcClient.SSLPolicyRPC().CreateSSLPolicy(rpcCtx, &pb.CreateSSLPolicyRequest{
+			Http2Enabled:      boolValue(policy["http2Enabled"]),
+			Http3Enabled:      boolValue(policy["http3Enabled"]),
+			MinVersion:        stringValue(policy["minVersion"]),
+			SslCertsJSON:      jsonBytes(certRefs, nil),
+			HstsJSON:          jsonBytes(hsts, nil),
+			ClientAuthType:    int32(int64Number(policy["clientAuthType"])),
+			ClientCACertsJSON: jsonBytes(policy["clientCARefs"], nil),
+			CipherSuites:      stringSlice(policy["cipherSuites"]),
+			CipherSuitesIsOn:  boolValue(policy["cipherSuitesIsOn"]),
+			OcspIsOn:          boolValue(policy["ocspIsOn"]),
+		})
+		if createResp != nil {
+			policyId = createResp.SslPolicyId
+		}
+	}
+	if policyErr != nil {
+		return policyErr
+	}
+	if policyId > 0 {
+		protocolMap["sslPolicyRef"] = map[string]any{"isOn": true, "sslPolicyId": policyId}
+	}
+	return nil
+}
+
+func updateRewriteRulesSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerKind string, ownerId int64, body map[string]any) bool {
+	rpcCtx := adminRPCContext(ctx, rpcClient)
+	webId, _, err := loadWebOwnerConfig(rpcClient, ctx, ownerKind, ownerId)
+	if err != nil {
+		respondRPCError(ctx, err)
+		return false
+	}
+	rawRules, _ := body["value"].([]any)
+	if rawRules == nil {
+		rawRules, _ = body["rewrite"].([]any)
+	}
+	if rawRules == nil {
+		rawRules, _ = body["rewriteRules"].([]any)
+	}
+	refs := []gin.H{}
+	for _, raw := range rawRules {
+		rule, _ := raw.(map[string]any)
+		if rule == nil {
+			continue
+		}
+		pattern := stringValue(rule["pattern"])
+		replace := stringValue(rule["replace"])
+		if strings.TrimSpace(pattern) == "" || strings.TrimSpace(replace) == "" {
+			respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, "请填写重写规则的匹配规则和目标 URL")
+			return false
+		}
+		mode := stringValue(rule["mode"])
+		if mode == "" {
+			mode = "proxy"
+		}
+		redirectStatus := int32(int64Number(rule["redirectStatus"]))
+		if redirectStatus <= 0 {
+			redirectStatus = 307
+		}
+		var ruleId = int64Number(rule["id"])
+		withQuery := true
+		if _, ok := rule["withQuery"]; ok {
+			withQuery = boolValue(rule["withQuery"])
+		}
+		if ruleId > 0 {
+			if _, err := rpcClient.HTTPRewriteRuleRPC().UpdateHTTPRewriteRule(rpcCtx, &pb.UpdateHTTPRewriteRuleRequest{
+				RewriteRuleId:  ruleId,
+				Pattern:        pattern,
+				Replace:        replace,
+				Mode:           mode,
+				RedirectStatus: redirectStatus,
+				ProxyHost:      stringValue(rule["proxyHost"]),
+				WithQuery:      withQuery,
+				IsBreak:        boolValue(rule["isBreak"]),
+				IsOn:           rule["isOn"] == nil || boolValue(rule["isOn"]),
+				CondsJSON:      jsonBytes(rule["conds"], nil),
+			}); err != nil {
+				respondRPCError(ctx, err)
+				return false
+			}
+		} else {
+			createResp, err := rpcClient.HTTPRewriteRuleRPC().CreateHTTPRewriteRule(rpcCtx, &pb.CreateHTTPRewriteRuleRequest{
+				Pattern:        pattern,
+				Replace:        replace,
+				Mode:           mode,
+				RedirectStatus: redirectStatus,
+				ProxyHost:      stringValue(rule["proxyHost"]),
+				WithQuery:      withQuery,
+				IsBreak:        boolValue(rule["isBreak"]),
+				IsOn:           rule["isOn"] == nil || boolValue(rule["isOn"]),
+				CondsJSON:      jsonBytes(rule["conds"], nil),
+			})
+			if err != nil {
+				respondRPCError(ctx, err)
+				return false
+			}
+			ruleId = createResp.RewriteRuleId
+		}
+		refs = append(refs, gin.H{"isOn": rule["isOn"] == nil || boolValue(rule["isOn"]), "rewriteRuleId": ruleId})
+	}
+	if _, err := rpcClient.HTTPWebRPC().UpdateHTTPWebRewriteRules(rpcCtx, &pb.UpdateHTTPWebRewriteRulesRequest{
+		HttpWebId:        webId,
+		RewriteRulesJSON: jsonBytes(refs, []any{}),
+	}); err != nil {
+		respondRPCError(ctx, err)
+		return false
+	}
+	return true
+}
+
+type portInterval struct {
+	start int
+	end   int
+}
+
+func parsePortRange(portRange string) (portInterval, bool) {
+	portRange = strings.TrimSpace(portRange)
+	if portRange == "" {
+		return portInterval{}, false
+	}
+	parts := strings.Split(portRange, "-")
+	if len(parts) == 1 {
+		port, err := strconv.Atoi(parts[0])
+		if err != nil {
+			return portInterval{}, false
+		}
+		return portInterval{start: port, end: port}, true
+	}
+	if len(parts) == 2 {
+		start, err1 := strconv.Atoi(parts[0])
+		end, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil || end < start {
+			return portInterval{}, false
+		}
+		return portInterval{start: start, end: end}, true
+	}
+	return portInterval{}, false
+}
+
+func extractListenPorts(cfg map[string]any) ([]portInterval, string) {
+	if cfg == nil {
+		return nil, ""
+	}
+	if cfg["isOn"] != nil && !boolValue(cfg["isOn"]) {
+		return nil, ""
+	}
+	rawList, _ := cfg["listen"].([]any)
+	result := []portInterval{}
+	for _, raw := range rawList {
+		m, _ := raw.(map[string]any)
+		if m == nil {
+			continue
+		}
+		interval, ok := parsePortRange(stringValue(m["portRange"]))
+		if !ok {
+			continue
+		}
+		if interval.start < 1 || interval.end > 65535 {
+			return nil, "绑定的端口地址必须在 1-65535 之间"
+		}
+		result = append(result, interval)
+	}
+	return result, ""
+}
+
+func validateWebListenConfig(cfg map[string]any, isHTTPS bool, otherCfg map[string]any) string {
+	ports, errMsg := extractListenPorts(cfg)
+	if errMsg != "" {
+		return errMsg
+	}
+	for _, interval := range ports {
+		if isHTTPS && interval.start <= 80 && interval.end >= 80 {
+			return "端口80通常是HTTP的端口，不能用在HTTPS上"
+		}
+	}
+	if otherCfg == nil {
+		return ""
+	}
+	otherPorts, _ := extractListenPorts(otherCfg)
+	for _, a := range ports {
+		for _, b := range otherPorts {
+			if a.start <= b.end && b.start <= a.end {
+				return "HTTP和HTTPS监听端口不能冲突"
+			}
+		}
+	}
+	return ""
+}
+
 func updateWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerKind string, ownerId int64, section string, body map[string]any) bool {
 	rpcCtx := adminRPCContext(ctx, rpcClient)
+
+	if section == "rewrite" && (ownerKind == webOwnerServer || ownerKind == webOwnerLocation) {
+		return updateRewriteRulesSection(rpcClient, ctx, ownerKind, ownerId, body)
+	}
 
 	if ownerKind == webOwnerServer {
 		switch section {
 		case "http":
+			httpMap, _ := body["http"].(map[string]any)
+			if httpMap == nil {
+				httpMap = body
+			}
+			if errMsg := validateWebListenConfig(httpMap, false, nil); errMsg != "" {
+				respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, errMsg)
+				return false
+			}
+			if _, serverCfg, ok := serverConfigById(rpcClient, ctx, ownerId); ok {
+				if existingHTTPS, ok := serverCfg["https"].(map[string]any); ok {
+					if errMsg := validateWebListenConfig(httpMap, false, existingHTTPS); errMsg != "" {
+						respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, errMsg)
+						return false
+					}
+				}
+			}
 			_, err := rpcClient.ServerRPC().UpdateServerHTTP(rpcCtx, &pb.UpdateServerHTTPRequest{ServerId: ownerId, HttpJSON: jsonBytes(body["http"], nil)})
 			if err != nil {
 				respondRPCError(ctx, err)
@@ -430,6 +728,18 @@ func updateWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerK
 			httpsMap, _ := body["https"].(map[string]any)
 			if httpsMap == nil {
 				httpsMap = body
+			}
+			if errMsg := validateWebListenConfig(httpsMap, true, nil); errMsg != "" {
+				respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, errMsg)
+				return false
+			}
+			if _, serverCfg, ok := serverConfigById(rpcClient, ctx, ownerId); ok {
+				if existingHTTP, ok := serverCfg["http"].(map[string]any); ok {
+					if errMsg := validateWebListenConfig(httpsMap, true, existingHTTP); errMsg != "" {
+						respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, errMsg)
+						return false
+					}
+				}
 			}
 			if policy, ok := body["sslPolicy"].(map[string]any); ok {
 				var policyId = int64Number(policy["id"])
@@ -511,7 +821,15 @@ func updateWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerK
 			}
 			return true
 		case "tls":
-			_, err := rpcClient.ServerRPC().UpdateServerTLS(rpcCtx, &pb.UpdateServerTLSRequest{ServerId: ownerId, TlsJSON: jsonBytes(body["tls"], nil)})
+			tlsMap, _ := body["tls"].(map[string]any)
+			if tlsMap == nil {
+				tlsMap = body
+			}
+			if err := applySSLPolicyFromBody(rpcClient, ctx, rpcCtx, body, tlsMap); err != nil {
+				respondRPCError(ctx, err)
+				return false
+			}
+			_, err := rpcClient.ServerRPC().UpdateServerTLS(rpcCtx, &pb.UpdateServerTLSRequest{ServerId: ownerId, TlsJSON: jsonBytes(tlsMap, nil)})
 			if err != nil {
 				respondRPCError(ctx, err)
 				return false
@@ -525,7 +843,26 @@ func updateWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerK
 			}
 			return true
 		case "dns":
-			_, err := rpcClient.ServerRPC().UpdateServerDNSName(rpcCtx, &pb.UpdateServerDNSNameRequest{ServerId: ownerId, DnsName: strings.TrimSpace(stringValue(body["dnsName"]))})
+			dnsName := strings.ToLower(strings.TrimSpace(stringValue(body["dnsName"])))
+			if dnsName != "" {
+				if len(dnsName) > 30 {
+					respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, "CNAME长度不能超过30个字符")
+					return false
+				}
+				if !regexp.MustCompile(`^[a-z0-9]{1,30}$`).MatchString(dnsName) {
+					respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, "CNAME中只能包含数字、英文字母")
+					return false
+				}
+				if serverResp, e := rpcClient.ServerRPC().FindEnabledServer(rpcCtx, &pb.FindEnabledServerRequest{ServerId: ownerId, IgnoreSSLCerts: true}); e == nil && serverResp.Server != nil {
+					if serverResp.Server.DnsName != dnsName && serverResp.Server.NodeCluster != nil {
+						if idResp, e2 := rpcClient.ServerRPC().FindServerIdWithDNSName(rpcCtx, &pb.FindServerIdWithDNSNameRequest{NodeClusterId: serverResp.Server.NodeCluster.Id, DnsName: dnsName}); e2 == nil && idResp.ServerId > 0 && idResp.ServerId != ownerId {
+							respondError(ctx, http.StatusBadRequest, errorCodeBadRequest, "当前CNAME已被别的服务占用，请换一个")
+							return false
+						}
+					}
+				}
+			}
+			_, err := rpcClient.ServerRPC().UpdateServerDNSName(rpcCtx, &pb.UpdateServerDNSNameRequest{ServerId: ownerId, DnsName: dnsName})
 			if err != nil {
 				respondRPCError(ctx, err)
 				return false
@@ -693,6 +1030,11 @@ func updateWebSettingsSection(rpcClient *rpc.RPCClient, ctx *gin.Context, ownerK
 	var valueFromBody = func(key string) any {
 		if v, ok := body[key]; ok {
 			return v
+		}
+		if key == "fastcgiRef" {
+			if v, ok := body["fastcgi"]; ok {
+				return v
+			}
 		}
 		if v, ok := body["value"]; ok {
 			return v
@@ -971,14 +1313,32 @@ func handleServerOriginUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.OriginRPC().UpdateOrigin(adminRPCContext(c, rpcClient), &pb.UpdateOriginRequest{
+	var rpcCtx = adminRPCContext(c, rpcClient)
+	existingResp, err := rpcClient.OriginRPC().FindEnabledOriginConfig(rpcCtx, &pb.FindEnabledOriginConfigRequest{OriginId: originId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	existing := parseJSONMap(existingResp.OriginJSON)
+	description := strings.TrimSpace(req.Description)
+	if description == "" {
+		description = stringValue(existing["description"])
+	}
+	requestHost := strings.TrimSpace(req.Host)
+	if requestHost == "" {
+		requestHost = stringValue(existing["requestHost"])
+		if requestHost == "" {
+			requestHost = stringValue(existing["host"])
+		}
+	}
+	_, err = rpcClient.OriginRPC().UpdateOrigin(rpcCtx, &pb.UpdateOriginRequest{
 		OriginId:    originId,
 		Name:        strings.TrimSpace(req.Name),
 		Addr:        &pb.NetworkAddress{Protocol: proto, Host: host, PortRange: port},
-		Description: strings.TrimSpace(req.Description),
+		Description: description,
 		Weight:      req.Weight,
 		IsOn:        req.IsOn,
-		Host:        strings.TrimSpace(req.Host),
+		Host:        requestHost,
 	})
 	if err != nil {
 		respondRPCError(c, err)

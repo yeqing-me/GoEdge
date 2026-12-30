@@ -29,28 +29,45 @@ interface SetEntry {
 }
 
 interface RuleForm {
-  param: string
+  prefix: string
+  checkpointParam: string
   operator: string
   value: string
   description: string
   isCaseInsensitive: boolean
   isOn: boolean
+  paramFiltersText: string
+  checkpointOptionsText: string
+}
+
+interface CheckpointOption {
+  prefix: string
+  name: string
+  description: string
+  isRequest: boolean
+  hasParams: boolean
+  params?: { name: string; code: string }[]
+  isComposed: boolean
+  dataType?: string
 }
 
 const EMPTY_RULE: RuleForm = {
-  param: '${remoteAddr}',
+  prefix: 'remoteAddr',
+  checkpointParam: '',
   operator: 'eq',
   value: '',
   description: '',
   isCaseInsensitive: false,
   isOn: true,
+  paramFiltersText: '[]',
+  checkpointOptionsText: '{}',
 }
 
 const ACTION_OPTIONS = [
   { value: 'block', label: '阻止' },
   { value: 'page', label: '显示网页' },
   { value: 'captcha', label: 'Captcha 人机识别' },
-  { value: 'javascript_cookie', label: 'JS Cookie 验证' },
+  { value: 'js_cookie', label: 'JS Cookie 验证' },
   { value: 'record_ip', label: '记录 IP' },
   { value: 'redirect', label: '跳转' },
   { value: 'allow', label: '允许通过' },
@@ -100,6 +117,8 @@ export function WAFGroupDetailPage({
     { value: 'not match', label: '正则不匹配' },
     { value: 'contains', label: '包含' },
   ])
+  const [checkpoints, setCheckpoints] = useState<CheckpointOption[]>([])
+  const [geoOptions, setGeoOptions] = useState<Record<string, { id: number; name: string }[]>>({})
   const [ruleFormOpen, setRuleFormOpen] = useState(false)
   const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null)
   const [ruleForm, setRuleForm] = useState<RuleForm>(EMPTY_RULE)
@@ -108,7 +127,9 @@ export function WAFGroupDetailPage({
   const [actionFormOpen, setActionFormOpen] = useState(false)
   const [editingActionIndex, setEditingActionIndex] = useState<number | null>(null)
   const [actionCode, setActionCode] = useState('block')
-  const [actionOptionsText, setActionOptionsText] = useState('{}')
+  const [actionOptions, setActionOptions] = useState<JsonObject>({})
+  const [useCode, setUseCode] = useState(false)
+  const [setCodeText, setSetCodeText] = useState('{}')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -132,13 +153,24 @@ export function WAFGroupDetailPage({
 
   useEffect(() => {
     api
-      .get<{ operators?: { code: string; name: string }[] }>('/servers/waf-policies/rule-options')
+      .get<{ operators?: { code: string; name: string }[]; checkpoints?: CheckpointOption[] }>(
+        '/servers/waf-policies/rule-options',
+      )
       .then((data) => {
         if (Array.isArray(data.operators) && data.operators.length > 0) {
           setOperatorOptions(data.operators.map((item) => ({ value: item.code, label: item.name })))
         }
+        if (Array.isArray(data.checkpoints)) {
+          setCheckpoints(data.checkpoints)
+        }
       })
       .catch(() => {})
+    for (const kind of ['countries', 'provinces', 'cities', 'providers']) {
+      api
+        .get<{ items?: { id: number; name: string }[] }>(`/ui/options/${kind}`)
+        .then((res) => setGeoOptions((prev) => ({ ...prev, [kind]: res.items ?? [] })))
+        .catch(() => {})
+    }
   }, [])
 
   async function toggleGroup(isOn: boolean) {
@@ -169,7 +201,7 @@ export function WAFGroupDetailPage({
         isOn: groupOn,
       })
       setGroupDialogOpen(false)
-      setNotice('分组信息已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存分组失败')
@@ -211,6 +243,8 @@ export function WAFGroupDetailPage({
     setRuleFormOpen(false)
     setActionFormOpen(false)
     setRegexpTestResult('')
+    setUseCode(false)
+    setSetCodeText('{}')
     setDialogOpen(true)
   }
 
@@ -220,14 +254,45 @@ export function WAFGroupDetailPage({
     setRuleFormOpen(false)
     setActionFormOpen(false)
     setRegexpTestResult('')
+    setUseCode(false)
+    setSetCodeText(JSON.stringify({ ...entry.config, id: 0 }, null, 2))
     setDialogOpen(true)
+  }
+
+  function toggleUseCode() {
+    if (!useCode) {
+      const { id: _id, ...rest } = setConfig
+      void _id
+      setSetCodeText(JSON.stringify({ ...rest, id: 0 }, null, 2))
+      setUseCode(true)
+      return
+    }
+    try {
+      const parsed = JSON.parse(setCodeText) as JsonObject
+      setSetConfig({ ...parsed, id: editingId ?? 0, isOn: parsed.isOn !== false })
+      setUseCode(false)
+      setError('')
+    } catch {
+      setError('规则集代码 JSON 格式错误')
+    }
   }
 
   async function saveSet() {
     setSaving(true)
     setError('')
     try {
-      await api.post(`/servers/waf-policies/${policyId}/groups/${groupId}/sets`, { config: setConfig })
+      let payloadConfig = setConfig
+      if (useCode) {
+        try {
+          const parsed = JSON.parse(setCodeText) as JsonObject
+          payloadConfig = { ...parsed, id: editingId ?? 0, isOn: parsed.isOn !== false }
+        } catch {
+          setError('规则集代码 JSON 格式错误')
+          setSaving(false)
+          return
+        }
+      }
+      await api.post(`/servers/waf-policies/${policyId}/groups/${groupId}/sets`, { config: payloadConfig })
       setDialogOpen(false)
       setNotice(editingId ? '规则集已更新' : '规则集已添加')
       void load()
@@ -263,29 +328,33 @@ export function WAFGroupDetailPage({
 
   const setRules = Array.isArray(setConfig.rules) ? (setConfig.rules as JsonObject[]) : []
   const setActions = Array.isArray(setConfig.actions) ? (setConfig.actions as JsonObject[]) : []
+  const selectedCheckpoint = checkpoints.find((item) => item.prefix === ruleForm.prefix)
+  const geoKind =
+    ruleForm.prefix === 'geoCountryName'
+      ? 'countries'
+      : ruleForm.prefix === 'geoProvinceName'
+        ? 'provinces'
+        : ruleForm.prefix === 'geoCityName'
+          ? 'cities'
+          : ruleForm.prefix === 'ispName'
+            ? 'providers'
+            : ''
 
   function openAddAction() {
     setEditingActionIndex(null)
     setActionCode('block')
-    setActionOptionsText('{}')
+    setActionOptions({})
     setActionFormOpen(true)
   }
   function openEditAction(index: number) {
     const action = setActions[index] ?? {}
     setEditingActionIndex(index)
     setActionCode(String(action.code ?? 'block'))
-    setActionOptionsText(JSON.stringify(action.options ?? {}, null, 2))
+    setActionOptions(parseObject(action.options))
     setActionFormOpen(true)
   }
   function saveActionForm() {
-    let options: unknown = {}
-    try {
-      options = JSON.parse(actionOptionsText || '{}')
-    } catch {
-      setError('动作参数 JSON 格式错误')
-      return
-    }
-    const nextAction: JsonObject = { code: actionCode, options }
+    const nextAction: JsonObject = { code: actionCode, options: actionOptions }
     const nextActions =
       editingActionIndex !== null
         ? setActions.map((action, index) => (index === editingActionIndex ? nextAction : action))
@@ -297,6 +366,17 @@ export function WAFGroupDetailPage({
   function removeAction(index: number) {
     setSetConfig({ ...setConfig, actions: setActions.filter((_, i) => i !== index) })
   }
+  function moveAction(index: number, delta: number) {
+    const target = index + delta
+    if (target < 0 || target >= setActions.length) return
+    const next = [...setActions]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setSetConfig({ ...setConfig, actions: next })
+  }
+  function updateActionOption(key: string, value: unknown) {
+    setActionOptions({ ...actionOptions, [key]: value })
+  }
 
   function openAddRule() {
     setEditingRuleIndex(null)
@@ -307,33 +387,52 @@ export function WAFGroupDetailPage({
   }
   function openEditRule(index: number) {
     const rule = setRules[index] ?? {}
+    const param = String(rule.param ?? '')
+    const inner = param.startsWith('${') && param.endsWith('}') ? param.slice(2, -1) : param
+    const dot = inner.indexOf('.')
+    const prefix = dot > 0 ? inner.slice(0, dot) : inner
+    const checkpointParam = dot > 0 ? inner.slice(dot + 1) : ''
     setEditingRuleIndex(index)
     setRuleForm({
-      param: String(rule.param ?? ''),
+      prefix,
+      checkpointParam,
       operator: String(rule.operator ?? 'eq'),
       value: String(rule.value ?? ''),
       description: String(rule.description ?? ''),
       isCaseInsensitive: Boolean(rule.isCaseInsensitive),
       isOn: rule.isOn !== false,
+      paramFiltersText: JSON.stringify(Array.isArray(rule.paramFilters) ? rule.paramFilters : [], null, 2),
+      checkpointOptionsText: JSON.stringify(parseObject(rule.checkpointOptions), null, 2),
     })
     setRegexpTestBody('')
     setRegexpTestResult('')
     setRuleFormOpen(true)
   }
   function saveRuleForm() {
-    if (!ruleForm.param.trim()) {
-      setError('请输入规则参数')
+    if (!ruleForm.prefix.trim()) {
+      setError('请选择规则检查点')
+      return
+    }
+    let paramFilters: unknown = []
+    let checkpointOptions: unknown = {}
+    try {
+      paramFilters = JSON.parse(ruleForm.paramFiltersText || '[]')
+      checkpointOptions = JSON.parse(ruleForm.checkpointOptionsText || '{}')
+    } catch {
+      setError('参数过滤器或检查点选项 JSON 格式错误')
       return
     }
     const nextRule: JsonObject = {
       ...(editingRuleIndex !== null ? setRules[editingRuleIndex] : {}),
       id: editingRuleIndex !== null ? Number(setRules[editingRuleIndex]?.id) || 0 : 0,
       isOn: ruleForm.isOn,
-      param: ruleForm.param.trim(),
+      param: '${' + ruleForm.prefix.trim() + (ruleForm.checkpointParam.trim() ? '.' + ruleForm.checkpointParam.trim() : '') + '}',
       operator: ruleForm.operator,
       value: ruleForm.value,
       isCaseInsensitive: ruleForm.isCaseInsensitive,
       description: ruleForm.description,
+      paramFilters,
+      checkpointOptions,
     }
     const nextRules =
       editingRuleIndex !== null
@@ -540,19 +639,123 @@ export function WAFGroupDetailPage({
           {ruleFormOpen && (
             <div className="flex flex-col gap-3 rounded border border-kumo-line p-3">
               <Text size="sm">{editingRuleIndex !== null ? '修改规则' : '添加规则'}</Text>
-              <Input label="参数 *" placeholder="${remoteAddr}" value={ruleForm.param} onChange={(e) => setRuleForm({ ...ruleForm, param: e.target.value })} />
+              <Select
+                label="检查点 *"
+                value={ruleForm.prefix}
+                onValueChange={(v) => {
+                  const prefix = String(v ?? '')
+                  const checkpoint = checkpoints.find((item) => item.prefix === prefix)
+                  let operator = ruleForm.operator
+                  if (checkpoint?.dataType === 'bool' || checkpoint?.dataType === 'number') operator = 'eq'
+                  else if (checkpoint && ruleForm.operator === 'eq') operator = 'match'
+                  setRuleForm({ ...ruleForm, prefix, operator })
+                }}
+                items={[
+                  ...(checkpoints.length > 0
+                    ? checkpoints.map((item) => ({
+                        value: item.prefix,
+                        label: `${item.name}（${item.prefix}）`,
+                      }))
+                    : [{ value: 'remoteAddr', label: '客户端地址（IP）（remoteAddr）' }]),
+                  ...(ruleForm.prefix && !checkpoints.some((item) => item.prefix === ruleForm.prefix)
+                    ? [{ value: ruleForm.prefix, label: ruleForm.prefix }]
+                    : []),
+                ]}
+              />
+              {selectedCheckpoint?.hasParams && (
+                <>
+                  <Input
+                    label="子参数"
+                    placeholder={
+                      selectedCheckpoint.params && selectedCheckpoint.params.length > 0
+                        ? selectedCheckpoint.params.map((p) => p.code).join(' / ')
+                        : '例如：name / header 名称'
+                    }
+                    value={ruleForm.checkpointParam}
+                    onChange={(e) => setRuleForm({ ...ruleForm, checkpointParam: e.target.value })}
+                  />
+                  {selectedCheckpoint.params && selectedCheckpoint.params.length > 0 && (
+                    <Select
+                      label="常用子参数"
+                      value=""
+                      onValueChange={(v) => {
+                        if (v) setRuleForm({ ...ruleForm, checkpointParam: String(v) })
+                      }}
+                      items={[
+                        { value: '', label: '选择子参数' },
+                        ...selectedCheckpoint.params.map((p) => ({ value: p.code, label: `${p.name}（${p.code}）` })),
+                      ]}
+                    />
+                  )}
+                </>
+              )}
               <Select
                 label="运算符"
                 value={ruleForm.operator}
                 onValueChange={(v) => setRuleForm({ ...ruleForm, operator: String(v ?? 'eq') })}
                 items={operatorOptions}
               />
-              <Textarea
-                label="对比值"
-                rows={3}
-                value={ruleForm.value}
-                onChange={(e) => setRuleForm({ ...ruleForm, value: e.target.value })}
-              />
+              {selectedCheckpoint?.dataType === 'bool' ? (
+                <Select
+                  label="对比值"
+                  value={ruleForm.value || '0'}
+                  onValueChange={(v) => setRuleForm({ ...ruleForm, value: String(v ?? '0') })}
+                  items={[
+                    { value: '0', label: '否（0）' },
+                    { value: '1', label: '是（1）' },
+                  ]}
+                />
+              ) : geoKind ? (
+                <div className="flex flex-col gap-2">
+                  <Textarea
+                    label="对比值（可多个，用 | 分隔）"
+                    rows={2}
+                    value={ruleForm.value}
+                    onChange={(e) => setRuleForm({ ...ruleForm, value: e.target.value })}
+                  />
+                  <Select
+                    label="从区域/运营商选项添加"
+                    value=""
+                    onValueChange={(v) => {
+                      if (!v) return
+                      setRuleForm({
+                        ...ruleForm,
+                        value: ruleForm.value ? `${ruleForm.value}|${String(v)}` : String(v),
+                      })
+                    }}
+                    items={[
+                      { value: '', label: '选择要添加的条目' },
+                      ...(geoOptions[geoKind] ?? []).map((item) => ({ value: item.name, label: item.name })),
+                    ]}
+                  />
+                </div>
+              ) : (
+                <Textarea
+                  label="对比值"
+                  rows={3}
+                  value={ruleForm.value}
+                  onChange={(e) => setRuleForm({ ...ruleForm, value: e.target.value })}
+                />
+              )}
+              <details>
+                <summary className="cursor-pointer text-sm text-kumo-subtle">高级选项（参数过滤器 / 检查点选项）</summary>
+                <div className="mt-2 flex flex-col gap-3">
+                  <Textarea
+                    label="参数过滤器 paramFilters（JSON）"
+                    rows={3}
+                    value={ruleForm.paramFiltersText}
+                    onChange={(e) => setRuleForm({ ...ruleForm, paramFiltersText: e.target.value })}
+                    className="font-mono"
+                  />
+                  <Textarea
+                    label="检查点选项 checkpointOptions（JSON）"
+                    rows={3}
+                    value={ruleForm.checkpointOptionsText}
+                    onChange={(e) => setRuleForm({ ...ruleForm, checkpointOptionsText: e.target.value })}
+                    className="font-mono"
+                  />
+                </div>
+              </details>
               <Input label="描述" value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} />
               <Switch
                 label="不区分大小写"
@@ -627,7 +830,13 @@ export function WAFGroupDetailPage({
                       <span className="line-clamp-2 break-all">{JSON.stringify(action.options ?? {})}</span>
                     </Table.Cell>
                     <Table.Cell>
-                      <div className="flex gap-1">
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => moveAction(index, -1)}>
+                          上移
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={index === setActions.length - 1} onClick={() => moveAction(index, 1)}>
+                          下移
+                        </Button>
                         <IconActionButton label="修改动作" icon={PencilSimpleIcon} onClick={() => openEditAction(index)} />
                         <IconActionButton label="删除动作" icon={TrashIcon} onClick={() => removeAction(index)} />
                       </div>
@@ -646,12 +855,209 @@ export function WAFGroupDetailPage({
                 onValueChange={(v) => setActionCode(String(v ?? 'block'))}
                 items={ACTION_OPTIONS}
               />
-              <Textarea
-                label="动作参数 JSON"
-                rows={3}
-                value={actionOptionsText}
-                onChange={(e) => setActionOptionsText(e.target.value)}
-              />
+              {actionCode === 'block' && (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      label="状态码"
+                      type="number"
+                      value={String(actionOptions.statusCode ?? 403)}
+                      onChange={(e) => updateActionOption('statusCode', Number(e.target.value) || 403)}
+                    />
+                    <Input
+                      label="封禁时长（秒）"
+                      type="number"
+                      value={String(actionOptions.timeout ?? 300)}
+                      onChange={(e) => updateActionOption('timeout', Number(e.target.value) || 0)}
+                    />
+                  </div>
+                  <Textarea
+                    label="阻止提示内容"
+                    rows={2}
+                    value={String(actionOptions.body ?? 'Blocked By WAF')}
+                    onChange={(e) => updateActionOption('body', e.target.value)}
+                  />
+                </>
+              )}
+              {actionCode === 'page' && (
+                <>
+                  <Input
+                    label="状态码"
+                    type="number"
+                    value={String(actionOptions.status ?? 403)}
+                    onChange={(e) => updateActionOption('status', Number(e.target.value) || 403)}
+                  />
+                  <Textarea
+                    label="页面 HTML"
+                    rows={4}
+                    value={String(actionOptions.body ?? '')}
+                    onChange={(e) => updateActionOption('body', e.target.value)}
+                  />
+                </>
+              )}
+              {(actionCode === 'captcha' || actionCode === 'js_cookie') && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="有效期（秒）"
+                    type="number"
+                    value={String(actionOptions.life ?? 600)}
+                    onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
+                  />
+                  <Input
+                    label="最大失败次数"
+                    type="number"
+                    value={String(actionOptions.maxFails ?? 100)}
+                    onChange={(e) => updateActionOption('maxFails', Number(e.target.value) || 0)}
+                  />
+                  <Input
+                    label="失败封禁时间（秒）"
+                    type="number"
+                    value={String(actionOptions.failBlockTimeout ?? 3600)}
+                    onChange={(e) => updateActionOption('failBlockTimeout', Number(e.target.value) || 0)}
+                  />
+                  <Select
+                    label="作用范围"
+                    value={String(actionOptions.scope ?? 'service')}
+                    onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
+                    items={[
+                      { value: 'service', label: '当前网站' },
+                      { value: 'global', label: '全局' },
+                    ]}
+                  />
+                </div>
+              )}
+              {actionCode === 'captcha' && (
+                <Select
+                  label="人机识别类型"
+                  value={String(actionOptions.captchaType ?? 'default')}
+                  onValueChange={(v) => updateActionOption('captchaType', String(v ?? 'default'))}
+                  items={[
+                    { value: 'default', label: '验证码' },
+                    { value: 'oneClick', label: '点击验证' },
+                    { value: 'slide', label: '滑动解锁' },
+                    { value: 'geetest', label: '极验-行为验' },
+                  ]}
+                />
+              )}
+              {(actionCode === 'get_302' || actionCode === 'post_307') && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="有效期（秒）"
+                    type="number"
+                    value={String(actionOptions.life ?? 600)}
+                    onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
+                  />
+                  <Select
+                    label="作用范围"
+                    value={String(actionOptions.scope ?? 'service')}
+                    onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
+                    items={[
+                      { value: 'service', label: '当前网站' },
+                      { value: 'global', label: '全局' },
+                    ]}
+                  />
+                </div>
+              )}
+              {actionCode === 'go_group' && (
+                <Input
+                  label="目标规则分组 ID"
+                  value={String(actionOptions.groupId ?? '')}
+                  onChange={(e) => updateActionOption('groupId', e.target.value)}
+                />
+              )}
+              {actionCode === 'go_set' && (
+                <>
+                  <Input
+                    label="目标规则分组 ID"
+                    value={String(actionOptions.groupId ?? '')}
+                    onChange={(e) => updateActionOption('groupId', e.target.value)}
+                  />
+                  <Input
+                    label="目标规则集 ID"
+                    value={String(actionOptions.setId ?? '')}
+                    onChange={(e) => updateActionOption('setId', e.target.value)}
+                  />
+                </>
+              )}
+              {actionCode === 'record_ip' && (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Select
+                      label="名单类型"
+                      value={String(actionOptions.type ?? 'black')}
+                      onValueChange={(v) => updateActionOption('type', String(v ?? 'black'))}
+                      items={[
+                        { value: 'black', label: '黑名单' },
+                        { value: 'white', label: '白名单' },
+                        { value: 'grey', label: '灰名单' },
+                      ]}
+                    />
+                    <Input
+                      label="IP名单 ID"
+                      type="number"
+                      value={String(actionOptions.ipListId ?? 0)}
+                      onChange={(e) => updateActionOption('ipListId', Number(e.target.value) || 0)}
+                    />
+                    <Input
+                      label="封禁时长（秒）"
+                      type="number"
+                      value={String(actionOptions.timeout ?? 3600)}
+                      onChange={(e) => updateActionOption('timeout', Number(e.target.value) || 0)}
+                    />
+                    <Select
+                      label="事件级别"
+                      value={String(actionOptions.level ?? 'warning')}
+                      onValueChange={(v) => updateActionOption('level', String(v ?? 'warning'))}
+                      items={[
+                        { value: 'debug', label: '调试' },
+                        { value: 'notice', label: '通知' },
+                        { value: 'warning', label: '警告' },
+                        { value: 'error', label: '错误' },
+                        { value: 'critical', label: '严重' },
+                        { value: 'fatal', label: '致命' },
+                      ]}
+                    />
+                  </div>
+                </>
+              )}
+              {actionCode === 'tag' && (
+                <Input
+                  label="标签（逗号分隔）"
+                  value={Array.isArray(actionOptions.tags) ? (actionOptions.tags as string[]).join(',') : ''}
+                  onChange={(e) =>
+                    updateActionOption(
+                      'tags',
+                      e.target.value
+                        .split(',')
+                        .map((item) => item.trim())
+                        .filter(Boolean),
+                    )
+                  }
+                />
+              )}
+              {actionCode === 'redirect' && (
+                <Input
+                  label="跳转 URL"
+                  value={String(actionOptions.url ?? '')}
+                  onChange={(e) => updateActionOption('url', e.target.value)}
+                />
+              )}
+              <div className="flex flex-wrap items-center gap-4">
+                <Switch label="优先执行" checked={Boolean(actionOptions.isPrior)} onCheckedChange={(v) => updateActionOption('isPrior', v)} />
+                {actionCode !== 'allow' && actionCode !== 'go_group' && actionCode !== 'go_set' && actionCode !== 'tag' && (
+                  <Switch
+                    label="全局封禁"
+                    checked={Boolean(actionOptions.failBlockScopeAll)}
+                    onCheckedChange={(v) => updateActionOption('failBlockScopeAll', v)}
+                  />
+                )}
+              </div>
+              <details>
+                <summary className="cursor-pointer text-sm text-kumo-subtle">原始动作参数 JSON</summary>
+                <div className="mt-2">
+                  <ConfigForm value={actionOptions} onChange={setActionOptions} fields={[]} jsonRows={5} />
+                </div>
+              </details>
               <div className="flex gap-2">
                 <Button variant="primary" size="sm" onClick={saveActionForm}>
                   保存动作
@@ -664,9 +1070,24 @@ export function WAFGroupDetailPage({
           )}
         </div>
 
-        <div className="border-t border-kumo-line pt-4">
-          <ConfigForm value={setConfig} onChange={setSetConfig} fields={[]} jsonRows={10} />
+        <div className="flex items-center justify-between border-t border-kumo-line pt-4">
+          <Button variant="secondary" size="sm" onClick={toggleUseCode}>
+            {useCode ? '切换到常规表单' : '使用代码'}
+          </Button>
         </div>
+        {useCode ? (
+          <Textarea
+            label="规则集代码（JSON）"
+            rows={16}
+            value={setCodeText}
+            onChange={(e) => setSetCodeText(e.target.value)}
+            className="font-mono"
+          />
+        ) : (
+          <div className="border-t border-kumo-line pt-4">
+            <ConfigForm value={setConfig} onChange={setSetConfig} fields={[]} jsonRows={10} />
+          </div>
+        )}
       </FormDialog>
       <ConfirmDialog
         open={deleteTarget !== null}

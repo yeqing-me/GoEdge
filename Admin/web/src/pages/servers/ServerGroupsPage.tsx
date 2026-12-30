@@ -79,11 +79,26 @@ export function ServerGroupsPage() {
     }
   }
 
+  async function moveGroup(index: number, delta: number) {
+    const target = index + delta
+    if (target < 0 || target >= items.length) return
+    const next = [...items]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setItems(next)
+    try {
+      await api.post('/servers/groups/sort', { groupIds: next.map((g) => g.id) })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存排序失败')
+      load()
+    }
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
         title="网站分组"
-        description="将网站服务按业务分组管理，支持分组级统一配置"
+        description="将网站列表按业务分组管理，支持分组级统一配置"
         actions={
           <Button
             variant="primary"
@@ -116,7 +131,7 @@ export function ServerGroupsPage() {
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {items.map((g) => (
+              {items.map((g, index) => (
                 <Table.Row
                   key={g.id}
                   className="cursor-pointer"
@@ -130,6 +145,12 @@ export function ServerGroupsPage() {
                   </Table.Cell>
                   <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => void moveGroup(index, -1)}>
+                        上移
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={index === items.length - 1} onClick={() => void moveGroup(index, 1)}>
+                        下移
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/servers/groups/${g.id}/settings/remoteAddr`)}>
                         设置
                       </Button>

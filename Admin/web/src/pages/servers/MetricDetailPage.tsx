@@ -78,6 +78,7 @@ export function MetricDetailPage() {
   const [value, setValue] = useState('')
   const [period, setPeriod] = useState('30')
   const [periodUnit, setPeriodUnit] = useState('day')
+  const [expiresPeriod, setExpiresPeriod] = useState('0')
   const [keys, setKeys] = useState('')
   const [isOn, setIsOn] = useState(true)
   const [isPublic, setIsPublic] = useState(false)
@@ -100,9 +101,10 @@ export function MetricDetailPage() {
         const data = await api.get<MetricDetail>(`/servers/metrics/${itemId}`)
         setDetail(data)
         setName(data.name)
-        setValue(data.value || '')
+        setValue(data.value || '${countRequest}')
         setPeriod(String(data.period || 30))
         setPeriodUnit(data.periodUnit || 'day')
+        setExpiresPeriod(String(data.expiresPeriod || 0))
         setKeys((data.keys ?? []).join('\n'))
         setIsOn(data.isOn)
         setIsPublic(data.isPublic)
@@ -142,11 +144,12 @@ export function MetricDetailPage() {
         value,
         period: Number(period) || 30,
         periodUnit,
+        expiresPeriod: Number(expiresPeriod) || 0,
         keys: keys.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
         isOn,
         isPublic,
       })
-      setNotice('统计指标已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -258,11 +261,20 @@ export function MetricDetailPage() {
                   label="统计数值"
                   value={value}
                   onValueChange={(v) => setValue(String(v ?? ''))}
-                  items={[
-                    { value: 'count', label: '请求数' },
-                    { value: 'bytes', label: '流量' },
-                    { value: 'countRequests', label: '请求次数' },
-                  ]}
+                  items={
+                    detail?.category === 'http'
+                      ? [
+                          { value: '${countRequest}', label: '请求数' },
+                          { value: '${countConnection}', label: '连接数' },
+                          { value: '${countTrafficOut}', label: '下行流量' },
+                          { value: '${countTrafficIn}', label: '上行流量' },
+                        ]
+                      : [
+                          { value: '${countConnection}', label: '连接数' },
+                          { value: '${countTrafficOut}', label: '下行流量' },
+                          { value: '${countTrafficIn}', label: '上行流量' },
+                        ]
+                  }
                 />
                 <div className="grid grid-cols-2 gap-4">
                   <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
@@ -274,9 +286,17 @@ export function MetricDetailPage() {
                       { value: 'minute', label: '分钟' },
                       { value: 'hour', label: '小时' },
                       { value: 'day', label: '天' },
+                      { value: 'week', label: '周' },
+                      { value: 'month', label: '月' },
                     ]}
                   />
                 </div>
+                <Input
+                  label="数据保留周期（0 表示自动计算）"
+                  type="number"
+                  value={expiresPeriod}
+                  onChange={(e) => setExpiresPeriod(e.target.value)}
+                />
                 <Input
                   label="统计对象（逗号或换行分隔）"
                   value={keys}

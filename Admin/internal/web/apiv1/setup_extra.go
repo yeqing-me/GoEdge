@@ -36,10 +36,16 @@ import (
 
 var setupStatusLocker sync.Mutex
 var setupStatusText string
+var setupStatusLogs []string
 
 func setSetupStatusText(text string) {
 	setupStatusLocker.Lock()
 	setupStatusText = text
+	if text != "" {
+		if len(setupStatusLogs) == 0 || setupStatusLogs[len(setupStatusLogs)-1] != text {
+			setupStatusLogs = append(setupStatusLogs, text)
+		}
+	}
 	setupStatusLocker.Unlock()
 }
 
@@ -47,6 +53,20 @@ func getSetupStatusText() string {
 	setupStatusLocker.Lock()
 	defer setupStatusLocker.Unlock()
 	return setupStatusText
+}
+
+func resetSetupStatusLogs() {
+	setupStatusLocker.Lock()
+	setupStatusLogs = []string{}
+	setupStatusLocker.Unlock()
+}
+
+func getSetupStatusLogs() []string {
+	setupStatusLocker.Lock()
+	defer setupStatusLocker.Unlock()
+	result := make([]string, len(setupStatusLogs))
+	copy(result, setupStatusLogs)
+	return result
 }
 
 func ensureSetupUnconfigured(c *gin.Context) bool {
@@ -308,7 +328,7 @@ func handleSetupValidateDBConfig(c *gin.Context) {
 }
 
 func handleSetupInstallStatus(c *gin.Context) {
-	respondOK(c, gin.H{"statusText": getSetupStatusText()})
+	respondOK(c, gin.H{"statusText": getSetupStatusText(), "logs": getSetupStatusLogs()})
 }
 
 func writeSetupConfigBackup(filename string, data []byte) {
@@ -341,6 +361,7 @@ func handleSetupInstall(c *gin.Context) {
 	dbMap := parseJSONMap(jsonBytes(body["db"], map[string]any{}))
 	adminMap := parseJSONMap(jsonBytes(body["admin"], map[string]any{}))
 
+	resetSetupStatusLogs()
 	setSetupStatusText("")
 	defer setSetupStatusText("")
 	setSetupStatusText("正在检查API节点配置")
@@ -533,7 +554,18 @@ func parseJSONMapValue(v any) map[string]any {
 
 // ==================== Setup Confirm (Migrated Config) ====================
 
+func ensureSetupConfirmAllowed(c *gin.Context) bool {
+	if !edgesetup.IsNewInstalled() {
+		respondError(c, http.StatusForbidden, errorCodeForbidden, "当前不需要确认迁移配置")
+		return false
+	}
+	return true
+}
+
 func handleSetupConfirmGet(c *gin.Context) {
+	if !ensureSetupConfirmAllowed(c) {
+		return
+	}
 	var endpoints = []string{}
 	config, err := configs.LoadAPIConfig()
 	if err == nil {
@@ -558,6 +590,9 @@ func handleSetupConfirmGet(c *gin.Context) {
 }
 
 func handleSetupConfirmPost(c *gin.Context) {
+	if !ensureSetupConfirmAllowed(c) {
+		return
+	}
 	body, ok := bindJSONMap(c)
 	if !ok {
 		return

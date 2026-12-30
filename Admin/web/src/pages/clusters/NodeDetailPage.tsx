@@ -1,14 +1,14 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
-import { Input } from '@cloudflare/kumo/components/input'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
-import { ArrowLeft as ArrowLeftIcon, Play as PlayIcon, Plus as PlusIcon, Square as StopIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Play as PlayIcon, Plus as PlusIcon, Square as StopIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
@@ -39,6 +39,17 @@ interface NodeDetail {
   groupName: string
   regionId: number
   regionName: string
+  level?: number
+  lnAddrs?: string[]
+  enableIPLists?: boolean
+  dnsRoutes?: { code: string; name: string }[]
+  secondaryClusters?: { id: number; name: string }[]
+  maxCPU?: number
+  cacheDiskDir?: string
+  maxCacheDiskCapacity?: { count: number; unit: string }
+  maxCacheMemoryCapacity?: { count: number; unit: string }
+  dnsResolver?: Record<string, unknown>
+  apiNodeAddrs?: unknown[]
   status: {
     isActive?: boolean
     cpuUsage?: number
@@ -54,7 +65,18 @@ interface NodeDetail {
     port: number
     grantId: number
   }
-  ipAddresses: { id: number; ip: string; name: string; canAccess: boolean; isOn: boolean; isUp: boolean }[]
+  ipAddresses: {
+    id: number
+    ip: string
+    name: string
+    description?: string
+    backupIP?: string
+    canAccess: boolean
+    isOn: boolean
+    isUp: boolean
+    isHealthy?: boolean
+    clusters?: { id: number; name: string }[]
+  }[]
   apiEndpoints: string[]
   installStatus?: {
     isRunning: boolean
@@ -81,6 +103,7 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
   const [grants, setGrants] = useState<OptionItem[]>([])
   const [groups, setGroups] = useState<OptionItem[]>([])
   const [regions, setRegions] = useState<OptionItem[]>([])
+  const [clusters, setClusters] = useState<OptionItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -96,6 +119,10 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
   const [groupId, setGroupId] = useState('0')
   const [regionId, setRegionId] = useState('0')
   const [isOn, setIsOn] = useState(true)
+  const [level, setLevel] = useState('0')
+  const [secondaryClusterIds, setSecondaryClusterIds] = useState<number[]>([])
+  const [lnAddrsText, setLnAddrsText] = useState('')
+  const [enableIPLists, setEnableIPLists] = useState(false)
 
   // SSH form
   const [sshHost, setSshHost] = useState('')
@@ -104,8 +131,15 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
 
   // Add IP dialog
   const [addIPOpen, setAddIPOpen] = useState(false)
+  const [editingIP, setEditingIP] = useState<NodeDetail['ipAddresses'][number] | null>(null)
   const [newIP, setNewIP] = useState('')
   const [newIPName, setNewIPName] = useState('')
+  const [newIPDescription, setNewIPDescription] = useState('')
+  const [newIPBackup, setNewIPBackup] = useState('')
+  const [newIPCanAccess, setNewIPCanAccess] = useState(true)
+  const [newIPIsUp, setNewIPIsUp] = useState(true)
+  const [newIPIsOn, setNewIPIsOn] = useState(true)
+  const [newIPClusters, setNewIPClusters] = useState<number[]>([])
   const [uninstallOpen, setUninstallOpen] = useState(false)
   const [installers, setInstallers] = useState<{ name: string; os: string; arch: string; version: string }[]>([])
   const [suggestedPorts, setSuggestedPorts] = useState<number[]>([])
@@ -131,21 +165,27 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
     setLoading(true)
     setError('')
     try {
-      const [detail, grantRes, groupRes, regionRes] = await Promise.all([
+      const [detail, grantRes, groupRes, regionRes, clusterRes] = await Promise.all([
         api.get<NodeDetail>(`/clusters/${clusterId}/nodes/${nodeId}`),
         api.get<PagedResult<OptionItem>>('/clusters/grants', { page: 1, size: 100 }),
         api.get<{ items: OptionItem[] }>(`/clusters/${clusterId}/groups`),
         api.get<{ items: OptionItem[] }>('/clusters/regions'),
+        api.get<{ items: OptionItem[] }>('/clusters/options'),
       ])
       setNode(detail)
       setGrants(grantRes.items)
       setGroups(groupRes.items)
       setRegions(regionRes.items)
+      setClusters(clusterRes.items ?? [])
 
       setName(detail.name)
       setGroupId(String(detail.groupId || 0))
       setRegionId(String(detail.regionId || 0))
       setIsOn(detail.isOn)
+      setLevel(String(detail.level || 0))
+      setSecondaryClusterIds((detail.secondaryClusters ?? []).map((c) => c.id))
+      setLnAddrsText((detail.lnAddrs ?? []).join('\n'))
+      setEnableIPLists(Boolean(detail.enableIPLists))
       setSshHost(detail.ssh.host || '')
       setSshPort(String(detail.ssh.port || 22))
       setGrantId(String(detail.ssh.grantId || 0))
@@ -176,6 +216,13 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         groupId: Number(groupId) || 0,
         regionId: Number(regionId) || 0,
         isOn,
+        level: Number(level) || 0,
+        secondaryNodeClusterIds: secondaryClusterIds,
+        lnAddrs: lnAddrsText
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        enableIPLists,
       })
       setNotice('节点基础信息已更新')
       void load()
@@ -198,10 +245,10 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         port: Number(sshPort) || 22,
         grantId: Number(grantId) || 0,
       })
-      setNotice('SSH 设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存 SSH 设置失败')
+      setError(err instanceof ApiError ? err.message : '保存 SSH设置失败')
     } finally {
       setSaving(false)
     }
@@ -294,12 +341,12 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         port: Number(sshPort) || 22,
       })
       if (res.isOk) {
-        setNotice('SSH 连接测试成功')
+        setNotice('SSH连接测试成功')
       } else {
-        setError('SSH 连接测试失败：' + (res.error || '未知错误'))
+        setError('SSH连接测试失败：' + (res.error || '未知错误'))
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'SSH 连接测试失败')
+      setError(err instanceof ApiError ? err.message : 'SSH连接测试失败')
     } finally {
       setSaving(false)
     }
@@ -321,21 +368,53 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
     }
   }
 
+  function openAddIP() {
+    setEditingIP(null)
+    setNewIP('')
+    setNewIPName('')
+    setNewIPDescription('')
+    setNewIPBackup('')
+    setNewIPCanAccess(true)
+    setNewIPIsUp(true)
+    setNewIPIsOn(true)
+    setNewIPClusters([])
+    setAddIPOpen(true)
+  }
+  function openEditIP(addr: NodeDetail['ipAddresses'][number]) {
+    setEditingIP(addr)
+    setNewIP(addr.ip)
+    setNewIPName(addr.name || '')
+    setNewIPDescription(addr.description || '')
+    setNewIPBackup(addr.backupIP || '')
+    setNewIPCanAccess(addr.canAccess)
+    setNewIPIsUp(addr.isUp)
+    setNewIPIsOn(addr.isOn)
+    setNewIPClusters((addr.clusters ?? []).map((c) => c.id))
+    setAddIPOpen(true)
+  }
   async function addIPAddress() {
     if (!clusterId || !nodeId) return
     setSaving(true)
     try {
-      await api.post(`/clusters/${clusterId}/nodes/${nodeId}/ip-addresses`, {
+      const payload = {
         ip: newIP,
         name: newIPName,
-        canAccess: true,
-      })
-      setNewIP('')
-      setNewIPName('')
+        description: newIPDescription,
+        backupIP: newIPBackup,
+        canAccess: newIPCanAccess,
+        isUp: newIPIsUp,
+        isOn: newIPIsOn,
+        nodeClusterIds: newIPClusters,
+      }
+      if (editingIP) {
+        await api.put(`/clusters/${clusterId}/nodes/${nodeId}/ip-addresses/${editingIP.id}`, payload)
+      } else {
+        await api.post(`/clusters/${clusterId}/nodes/${nodeId}/ip-addresses`, payload)
+      }
       setAddIPOpen(false)
       void load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '添加 IP 失败')
+      setError(err instanceof ApiError ? err.message : '保存 IP 失败')
     } finally {
       setSaving(false)
     }
@@ -421,7 +500,7 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         onValueChange={setTab}
         tabs={[
           { value: 'detail', label: '节点详情' },
-          { value: 'ssh', label: 'SSH 设置' },
+          { value: 'ssh', label: 'SSH设置' },
           { value: 'install', label: '安装节点' },
           { value: 'basic', label: '基础设置' },
         ]}
@@ -460,6 +539,48 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
             </div>
           </LayerCard>
 
+          <LayerCard className="p-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">节点级别</Text>
+                <Text size="sm">{node.level === 1 ? 'L1' : node.level === 2 ? 'L2' : '默认'}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">主 / 从集群</Text>
+                <Text size="sm">
+                  {[node.clusterName, ...(node.secondaryClusters ?? []).map((c) => c.name)].filter(Boolean).join(' / ') || '-'}
+                </Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">Ln 地址</Text>
+                <Text size="sm">{(node.lnAddrs ?? []).join(', ') || '-'}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">DNS 线路</Text>
+                <Text size="sm">{(node.dnsRoutes ?? []).map((r) => r.name || r.code).join(', ') || '-'}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">最大 CPU</Text>
+                <Text size="sm">{node.maxCPU || 0}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">缓存目录</Text>
+                <Text size="sm">{node.cacheDiskDir || '-'}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">同步 IP名单</Text>
+                <Text size="sm">{node.enableIPLists ? '启用' : '停用'}</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Text variant="secondary" size="xs">最大磁盘 / 内存缓存</Text>
+                <Text size="sm">
+                  {node.maxCacheDiskCapacity ? `${node.maxCacheDiskCapacity.count}${node.maxCacheDiskCapacity.unit}` : '-'} /{' '}
+                  {node.maxCacheMemoryCapacity ? `${node.maxCacheMemoryCapacity.count}${node.maxCacheMemoryCapacity.unit}` : '-'}
+                </Text>
+              </div>
+            </div>
+          </LayerCard>
+
           <NodeInspectInfo
             info={inspectInfo}
             loading={inspectLoading}
@@ -470,17 +591,19 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <Text variant="heading" as="h3">
-                IP 地址列表
+                IP地址列表
               </Text>
-              <Button variant="secondary" size="sm" icon={PlusIcon} onClick={() => setAddIPOpen(true)}>
+              <Button variant="secondary" size="sm" icon={PlusIcon} onClick={openAddIP}>
                 添加 IP
               </Button>
             </div>
             <Table>
               <Table.Header>
                 <Table.Row>
-                  <Table.Head>IP 地址</Table.Head>
-                  <Table.Head>备注</Table.Head>
+                  <Table.Head>IP地址</Table.Head>
+                  <Table.Head>备注 / 描述</Table.Head>
+                  <Table.Head>备用 IP</Table.Head>
+                  <Table.Head>专属集群</Table.Head>
                   <Table.Head>状态</Table.Head>
                   <Table.Head className="w-24">操作</Table.Head>
                 </Table.Row>
@@ -489,18 +612,27 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                 {node.ipAddresses.map((addr) => (
                   <Table.Row key={addr.id}>
                     <Table.Cell>{addr.ip}</Table.Cell>
-                    <Table.Cell>{addr.name || '-'}</Table.Cell>
+                    <Table.Cell>{[addr.name, addr.description].filter(Boolean).join(' / ') || '-'}</Table.Cell>
+                    <Table.Cell>{addr.backupIP || '-'}</Table.Cell>
+                    <Table.Cell>{(addr.clusters ?? []).map((c) => c.name).join(', ') || '全部'}</Table.Cell>
                     <Table.Cell>
-                      <Badge variant={addr.canAccess ? 'success' : 'secondary'}>
-                        {addr.canAccess ? '可访问' : '不公开'}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant={addr.canAccess ? 'success' : 'secondary'}>
+                          {addr.canAccess ? '可访问' : '不公开'}
+                        </Badge>
+                        {!addr.isOn && <Badge variant="secondary">停用</Badge>}
+                        {!addr.isUp && <Badge variant="secondary">未上线</Badge>}
+                      </div>
                     </Table.Cell>
                     <Table.Cell>
-                      <IconActionButton
-                        label="删除 IP"
-                        icon={TrashIcon}
-                        onClick={() => deleteIPAddress(addr.id)}
-                      />
+                      <div className="flex gap-1">
+                        <IconActionButton label="修改 IP" icon={PencilSimpleIcon} onClick={() => openEditIP(addr)} />
+                        <IconActionButton
+                          label="删除 IP"
+                          icon={TrashIcon}
+                          onClick={() => deleteIPAddress(addr.id)}
+                        />
+                      </div>
                     </Table.Cell>
                   </Table.Row>
                 ))}
@@ -513,10 +645,10 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
       {tab === 'ssh' && (
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
-            <Input label="SSH 主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+            <Input label="SSH主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
             <div className="flex items-end gap-2">
               <Input
-                label="SSH 端口 *"
+                label="SSH端口 *"
                 type="number"
                 className="flex-1"
                 value={sshPort}
@@ -546,10 +678,10 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
             />
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" loading={saving} onClick={saveSSH}>
-                保存 SSH 设置
+                保存
               </Button>
               <Button variant="secondary" loading={saving} onClick={() => void testSSH()}>
-                测试 SSH 连接
+                测试 SSH连接
               </Button>
             </div>
           </div>
@@ -602,7 +734,7 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                   方式一：通过 SSH 远程安装
                 </Text>
                 <Text variant="secondary" size="sm">
-                  使用已配置的 SSH 连接信息自动下载并安装边缘节点服务。
+                  使用已配置的 SSH连接信息自动下载并安装边缘节点服务。
                 </Text>
                 <div>
                   <Button variant="primary" loading={saving} onClick={() => runAction('install')}>
@@ -622,6 +754,22 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                 将边缘节点安装包解压到目标服务器后，将以下内容写入 configs/api_node.yaml 并执行 bin/edge-node start。
               </Text>
               <ClipboardText text={manualConfigYaml} />
+              <div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const blob = new Blob([manualConfigYaml], { type: 'text/yaml' })
+                    const link = document.createElement('a')
+                    link.href = URL.createObjectURL(blob)
+                    link.download = 'api_node.yaml'
+                    link.click()
+                    URL.revokeObjectURL(link.href)
+                  }}
+                >
+                  下载 api_node.yaml
+                </Button>
+              </div>
             </div>
           </LayerCard>
 
@@ -686,10 +834,46 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                 ...regions.map((r) => ({ value: String(r.id), label: r.name })),
               ]}
             />
+            <Select
+              label="节点级别"
+              value={level}
+              onValueChange={(v) => setLevel(String(v ?? '0'))}
+              items={[
+                { value: '0', label: '默认' },
+                { value: '1', label: 'L1 一级节点' },
+                { value: '2', label: 'L2 二级节点' },
+              ]}
+            />
+            <div className="flex flex-col gap-2">
+              <Text size="sm">从集群</Text>
+              <div className="flex flex-wrap gap-2">
+                {clusters
+                  .filter((c) => c.id !== node?.clusterId)
+                  .map((c) => (
+                    <label key={c.id} className="flex items-center gap-1.5 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={secondaryClusterIds.includes(c.id)}
+                        onChange={(e) =>
+                          setSecondaryClusterIds((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)))
+                        }
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+              </div>
+            </div>
+            <Textarea
+              label="Ln 节点访问地址（每行一个）"
+              rows={3}
+              value={lnAddrsText}
+              onChange={(e) => setLnAddrsText(e.target.value)}
+            />
+            <Switch label="同步 IP名单" checked={enableIPLists} onCheckedChange={setEnableIPLists} />
             <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
             <div>
               <Button variant="primary" loading={saving} onClick={saveBasic}>
-                保存修改
+                保存
               </Button>
             </div>
           </div>
@@ -699,13 +883,35 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
       <FormDialog
         open={addIPOpen}
         onOpenChange={setAddIPOpen}
-        title="添加 IP 地址"
-        submitText="添加"
+        title={editingIP ? '修改 IP地址' : '添加 IP地址'}
+        submitText={editingIP ? '保存' : '添加'}
         loading={saving}
         onSubmit={addIPAddress}
       >
-        <Input label="IP 地址" placeholder="例如：1.2.3.4" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
-        <Input label="备注（可选）" value={newIPName} onChange={(e) => setNewIPName(e.target.value)} />
+        <Input label="IP地址 / CIDR / IP 范围" placeholder="例如：1.2.3.4 或 1.2.3.0/24" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
+        <Input label="备注" value={newIPName} onChange={(e) => setNewIPName(e.target.value)} />
+        <Input label="描述" value={newIPDescription} onChange={(e) => setNewIPDescription(e.target.value)} />
+        <Input label="备用 IP" value={newIPBackup} onChange={(e) => setNewIPBackup(e.target.value)} />
+        <div className="flex flex-wrap gap-4">
+          <Switch label="公开访问" checked={newIPCanAccess} onCheckedChange={setNewIPCanAccess} />
+          <Switch label="已上线" checked={newIPIsUp} onCheckedChange={setNewIPIsUp} />
+          {editingIP && <Switch label="启用" checked={newIPIsOn} onCheckedChange={setNewIPIsOn} />}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Text size="sm">专属集群：</Text>
+          {clusters.map((c) => (
+            <label key={c.id} className="flex items-center gap-1 text-sm">
+              <input
+                type="checkbox"
+                checked={newIPClusters.includes(c.id)}
+                onChange={(e) =>
+                  setNewIPClusters((prev) => (e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)))
+                }
+              />
+              {c.name}
+            </label>
+          ))}
+        </div>
       </FormDialog>
 
       <ConfirmDialog

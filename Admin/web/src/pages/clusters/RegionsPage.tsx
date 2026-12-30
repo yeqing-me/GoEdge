@@ -23,6 +23,7 @@ interface RegionItem {
   name: string
   description: string
   isOn: boolean
+  countNodes?: number
 }
 
 export function RegionsPage() {
@@ -86,6 +87,21 @@ export function RegionsPage() {
     }
   }
 
+  async function moveRegion(index: number, delta: number) {
+    const target = index + delta
+    if (target < 0 || target >= items.length) return
+    const next = [...items]
+    const [item] = next.splice(index, 1)
+    next.splice(target, 0, item)
+    setItems(next)
+    try {
+      await api.post('/clusters/regions/sort', { regionIds: next.map((r) => r.id) })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存区域排序失败')
+      void load()
+    }
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return
     setSaving(true)
@@ -103,12 +119,17 @@ export function RegionsPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="区域监控"
+        title="区域设置"
         description="按地理位置或机房划分边缘节点区域"
         actions={
-          <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
-            添加区域
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/clusters/regions/nodes')}>
+              所有区域节点
+            </Button>
+            <Button variant="primary" icon={PlusIcon} onClick={openCreate}>
+              添加区域
+            </Button>
+          </div>
         }
       />
 
@@ -124,12 +145,13 @@ export function RegionsPage() {
             <Table.Row>
               <Table.Head>区域名称</Table.Head>
                 <Table.Head>描述</Table.Head>
+                <Table.Head>节点数</Table.Head>
                 <Table.Head className="w-28">状态</Table.Head>
-                <Table.Head className="w-28">操作</Table.Head>
+                <Table.Head className="w-48">操作</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {items.map((item) => (
+              {items.map((item, index) => (
                 <Table.Row
                   key={item.id}
                   className="cursor-pointer"
@@ -141,11 +163,18 @@ export function RegionsPage() {
                       {item.description || '-'}
                     </Text>
                   </Table.Cell>
+                  <Table.Cell>{item.countNodes ?? 0}</Table.Cell>
                   <Table.Cell>
                     <StatusBadge active={item.isOn} />
                   </Table.Cell>
                   <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => void moveRegion(index, -1)}>
+                        上移
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={index === items.length - 1} onClick={() => void moveRegion(index, 1)}>
+                        下移
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/regions/${item.id}/nodes`)}>
                         节点
                       </Button>

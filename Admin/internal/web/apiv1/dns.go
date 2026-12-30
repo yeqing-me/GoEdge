@@ -128,11 +128,13 @@ func handleDNSProvidersList(c *gin.Context) {
 	}
 	var ctx = adminRPCContext(c, rpcClient)
 	var keyword = strings.TrimSpace(c.Query("keyword"))
+	var domainKeyword = strings.TrimSpace(c.Query("domain"))
 	var providerType = strings.TrimSpace(c.Query("type"))
 	page, size, offset := parsePagination(c, 20)
 
 	countResp, err := rpcClient.DNSProviderRPC().CountAllEnabledDNSProviders(ctx, &pb.CountAllEnabledDNSProvidersRequest{
 		Keyword: keyword,
+		Domain:  domainKeyword,
 		Type:    providerType,
 	})
 	if err != nil {
@@ -144,6 +146,7 @@ func handleDNSProvidersList(c *gin.Context) {
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.DNSProviderRPC().ListEnabledDNSProviders(ctx, &pb.ListEnabledDNSProvidersRequest{
 			Keyword: keyword,
+			Domain:  domainKeyword,
 			Type:    providerType,
 			Offset:  offset,
 			Size:    size,
@@ -157,12 +160,18 @@ func handleDNSProvidersList(c *gin.Context) {
 			if r, err := rpcClient.DNSDomainRPC().CountAllDNSDomainsWithDNSProviderId(ctx, &pb.CountAllDNSDomainsWithDNSProviderIdRequest{DnsProviderId: p.Id}); err == nil && r != nil {
 				countDomains = r.Count
 			}
+			var countClusters int64
+			if r, err := rpcClient.NodeClusterRPC().CountAllEnabledNodeClustersWithDNSProviderId(ctx, &pb.CountAllEnabledNodeClustersWithDNSProviderIdRequest{DnsProviderId: p.Id}); err == nil && r != nil {
+				countClusters = r.Count
+			}
 			items = append(items, gin.H{
 				"id":              p.Id,
 				"name":            p.Name,
 				"type":            p.Type,
 				"typeName":        p.TypeName,
+				"minTTL":          p.MinTTL,
 				"countDomains":    countDomains,
+				"countClusters":   countClusters,
 				"dataUpdatedTime": timeutil.FormatTime("Y-m-d H:i:s", p.DataUpdatedAt),
 			})
 		}
@@ -178,6 +187,7 @@ func handleDNSProviderCreate(c *gin.Context) {
 	var req struct {
 		Name      string         `json:"name"`
 		Type      string         `json:"type"`
+		MinTTL    int32          `json:"minTTL"`
 		ApiParams map[string]any `json:"apiParams"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -196,9 +206,13 @@ func handleDNSProviderCreate(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if req.MinTTL <= 0 {
+		req.MinTTL = 600
+	}
 	resp, err := rpcClient.DNSProviderRPC().CreateDNSProvider(adminRPCContext(c, rpcClient), &pb.CreateDNSProviderRequest{
 		Name:          req.Name,
 		Type:          req.Type,
+		MinTTL:        req.MinTTL,
 		ApiParamsJSON: paramsJSON,
 	})
 	if err != nil {
@@ -221,7 +235,16 @@ func handleDNSProviderDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.DNSProviderRPC().DeleteDNSProvider(adminRPCContext(c, rpcClient), &pb.DeleteDNSProviderRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if resp, err := rpcClient.DNSDomainRPC().CountAllDNSDomainsWithDNSProviderId(ctx, &pb.CountAllDNSDomainsWithDNSProviderIdRequest{DnsProviderId: providerId}); err == nil && resp != nil && resp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此服务商下还有域名，不能删除")
+		return
+	}
+	if resp, err := rpcClient.NodeClusterRPC().CountAllEnabledNodeClustersWithDNSProviderId(ctx, &pb.CountAllEnabledNodeClustersWithDNSProviderIdRequest{DnsProviderId: providerId}); err == nil && resp != nil && resp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此服务商正被集群使用，不能删除")
+		return
+	}
+	_, err := rpcClient.DNSProviderRPC().DeleteDNSProvider(ctx, &pb.DeleteDNSProviderRequest{
 		DnsProviderId: providerId,
 	})
 	if err != nil {
@@ -331,12 +354,18 @@ func handleDNSTasksList(c *gin.Context) {
 	}
 	var items = []gin.H{}
 	for _, t := range resp.DnsTasks {
-		var clusterName, domainName string
+		var clusterName, domainName, nodeName, serverName string
 		if t.NodeCluster != nil {
 			clusterName = t.NodeCluster.Name
 		}
 		if t.DnsDomain != nil {
 			domainName = t.DnsDomain.Name
+		}
+		if t.Node != nil {
+			nodeName = t.Node.Name
+		}
+		if t.Server != nil {
+			serverName = t.Server.Name
 		}
 		items = append(items, gin.H{
 			"id":          t.Id,
@@ -347,6 +376,8 @@ func handleDNSTasksList(c *gin.Context) {
 			"updatedTime": timeutil.FormatTime("Y-m-d H:i:s", t.UpdatedAt),
 			"clusterName": clusterName,
 			"domainName":  domainName,
+			"nodeName":    nodeName,
+			"serverName":  serverName,
 		})
 	}
 	respondOK(c, gin.H{"items": items})

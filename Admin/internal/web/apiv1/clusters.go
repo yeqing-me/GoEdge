@@ -69,18 +69,27 @@ func handleClustersList(c *gin.Context) {
 					dnsDomainName = dnsInfo.Domain.Name
 				}
 			}
+			var countServers int64
+			if r, err := rpcClient.ServerRPC().CountAllEnabledServersMatch(ctx, &pb.CountAllEnabledServersMatchRequest{NodeClusterId: cluster.Id}); err == nil && r != nil {
+				countServers = r.Count
+			}
+			var timeZone = cluster.TimeZone
+			if timeZone == "" {
+				timeZone = nodeconfigs.DefaultTimeZoneLocation
+			}
 
 			items = append(items, gin.H{
 				"id":                cluster.Id,
 				"name":              cluster.Name,
 				"installDir":        cluster.InstallDir,
-				"timeZone":          cluster.TimeZone,
+				"timeZone":          timeZone,
 				"dnsName":           cluster.DnsName,
 				"dnsDomainId":       cluster.DnsDomainId,
 				"dnsDomainName":     dnsDomainName,
 				"countAllNodes":     countAllNodes,
 				"countActiveNodes":  countActiveNodes,
 				"countUpgradeNodes": countUpgradeNodes,
+				"countServers":      countServers,
 				"isPinned":          cluster.IsPinned,
 				"uniqueId":          cluster.UniqueId,
 			})
@@ -102,6 +111,13 @@ func handleClusterCreate(c *gin.Context) {
 		HttpFirewallPolicyId int64  `json:"httpFirewallPolicyId"`
 		DnsDomainId          int64  `json:"dnsDomainId"`
 		DnsName              string `json:"dnsName"`
+		DnsTTL               int32  `json:"dnsTTL"`
+		AutoInstallNftables  *bool  `json:"autoInstallNftables"`
+		AutoSystemTuning     *bool  `json:"autoSystemTuning"`
+		AutoTrimDisks        *bool  `json:"autoTrimDisks"`
+		AutoEnableBBR        *bool  `json:"autoEnableBBR"`
+		MaxConcurrentReads   int32  `json:"maxConcurrentReads"`
+		MaxConcurrentWrites  int32  `json:"maxConcurrentWrites"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -117,6 +133,22 @@ func handleClusterCreate(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var autoNftables = true
+	if req.AutoInstallNftables != nil {
+		autoNftables = *req.AutoInstallNftables
+	}
+	var autoSystemTuning = true
+	if req.AutoSystemTuning != nil {
+		autoSystemTuning = *req.AutoSystemTuning
+	}
+	var autoTrimDisks = false
+	if req.AutoTrimDisks != nil {
+		autoTrimDisks = *req.AutoTrimDisks
+	}
+	var autoBBR = true
+	if req.AutoEnableBBR != nil {
+		autoBBR = *req.AutoEnableBBR
+	}
 	resp, err := rpcClient.NodeClusterRPC().CreateNodeCluster(adminRPCContext(c, rpcClient), &pb.CreateNodeClusterRequest{
 		Name:                 req.Name,
 		NodeGrantId:          req.GrantId,
@@ -124,7 +156,14 @@ func handleClusterCreate(c *gin.Context) {
 		HttpCachePolicyId:    req.CachePolicyId,
 		HttpFirewallPolicyId: req.HttpFirewallPolicyId,
 		DnsDomainId:          req.DnsDomainId,
-		DnsName:              strings.TrimSpace(req.DnsName),
+		DnsName:              strings.ToLower(strings.TrimSpace(req.DnsName)),
+		DnsTTL:               req.DnsTTL,
+		AutoInstallNftables:  autoNftables,
+		AutoSystemTuning:     autoSystemTuning,
+		AutoTrimDisks:        autoTrimDisks,
+		AutoEnableBBR:        autoBBR,
+		MaxConcurrentReads:   req.MaxConcurrentReads,
+		MaxConcurrentWrites:  req.MaxConcurrentWrites,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -236,7 +275,7 @@ func handleClusterUpdate(c *gin.Context) {
 		SshPort             int    `json:"sshPort"`
 		InstallDir          string `json:"installDir"`
 		TimeZone            string `json:"timeZone"`
-		NodeMaxThreads      int32  `json:"nodeMaxThreads"`
+		NodeMaxThreads      *int32 `json:"nodeMaxThreads"`
 		AutoOpenPorts       bool   `json:"autoOpenPorts"`
 		ClockAutoSync       bool   `json:"clockAutoSync"`
 		ClockServer         string `json:"clockServer"`
@@ -245,8 +284,8 @@ func handleClusterUpdate(c *gin.Context) {
 		AutoEnableBBR       bool   `json:"autoEnableBBR"`
 		AutoSystemTuning    bool   `json:"autoSystemTuning"`
 		AutoTrimDisks       bool   `json:"autoTrimDisks"`
-		MaxConcurrentReads  int32  `json:"maxConcurrentReads"`
-		MaxConcurrentWrites int32  `json:"maxConcurrentWrites"`
+		MaxConcurrentReads  *int32 `json:"maxConcurrentReads"`
+		MaxConcurrentWrites *int32 `json:"maxConcurrentWrites"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -273,13 +312,36 @@ func handleClusterUpdate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.NodeClusterRPC().UpdateNodeCluster(adminRPCContext(c, rpcClient), &pb.UpdateNodeClusterRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	existingResp, err := rpcClient.NodeClusterRPC().FindEnabledNodeCluster(ctx, &pb.FindEnabledNodeClusterRequest{NodeClusterId: clusterId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if existingResp.NodeCluster == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到集群")
+		return
+	}
+	var existing = existingResp.NodeCluster
+	var nodeMaxThreads = existing.NodeMaxThreads
+	if req.NodeMaxThreads != nil {
+		nodeMaxThreads = *req.NodeMaxThreads
+	}
+	var maxConcurrentReads = existing.MaxConcurrentReads
+	if req.MaxConcurrentReads != nil {
+		maxConcurrentReads = *req.MaxConcurrentReads
+	}
+	var maxConcurrentWrites = existing.MaxConcurrentWrites
+	if req.MaxConcurrentWrites != nil {
+		maxConcurrentWrites = *req.MaxConcurrentWrites
+	}
+	_, err = rpcClient.NodeClusterRPC().UpdateNodeCluster(ctx, &pb.UpdateNodeClusterRequest{
 		NodeClusterId:       clusterId,
 		Name:                req.Name,
 		NodeGrantId:         req.GrantId,
 		InstallDir:          strings.TrimSpace(req.InstallDir),
 		TimeZone:            strings.TrimSpace(req.TimeZone),
-		NodeMaxThreads:      req.NodeMaxThreads,
+		NodeMaxThreads:      nodeMaxThreads,
 		AutoOpenPorts:       req.AutoOpenPorts,
 		ClockJSON:           clockConfigJSON,
 		AutoRemoteStart:     req.AutoRemoteStart,
@@ -288,8 +350,8 @@ func handleClusterUpdate(c *gin.Context) {
 		AutoSystemTuning:    req.AutoSystemTuning,
 		AutoTrimDisks:       req.AutoTrimDisks,
 		SshParamsJSON:       sshParamsJSON,
-		MaxConcurrentReads:  req.MaxConcurrentReads,
-		MaxConcurrentWrites: req.MaxConcurrentWrites,
+		MaxConcurrentReads:  maxConcurrentReads,
+		MaxConcurrentWrites: maxConcurrentWrites,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -311,7 +373,12 @@ func handleClusterDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.NodeClusterRPC().DeleteNodeCluster(adminRPCContext(c, rpcClient), &pb.DeleteNodeClusterRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if countResp, err := rpcClient.ServerRPC().CountAllEnabledServersMatch(ctx, &pb.CountAllEnabledServersMatchRequest{NodeClusterId: clusterId}); err == nil && countResp != nil && countResp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此集群下还有网站，请先删除或迁移网站后再删除集群")
+		return
+	}
+	_, err := rpcClient.NodeClusterRPC().DeleteNodeCluster(ctx, &pb.DeleteNodeClusterRequest{
 		NodeClusterId: clusterId,
 	})
 	if err != nil {
@@ -420,13 +487,18 @@ func handleClusterNodeCreate(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name        string   `json:"name"`
-		IpAddresses []string `json:"ipAddresses"`
-		SshHost     string   `json:"sshHost"`
-		SshPort     int      `json:"sshPort"`
-		GrantId     int64    `json:"grantId"`
-		GroupId     int64    `json:"groupId"`
-		RegionId    int64    `json:"regionId"`
+		Name                    string   `json:"name"`
+		IpAddresses             []string `json:"ipAddresses"`
+		SshHost                 string   `json:"sshHost"`
+		SshPort                 int      `json:"sshPort"`
+		GrantId                 int64    `json:"grantId"`
+		GroupId                 int64    `json:"groupId"`
+		RegionId                int64    `json:"regionId"`
+		DnsRoutes               []string `json:"dnsRoutes"`
+		SecondaryClusterIds     []int64  `json:"secondaryClusterIds"`
+		Level                   int32    `json:"level"`
+		LnAddrs                 []string `json:"lnAddrs"`
+		EnableIPLists           bool     `json:"enableIPLists"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -480,6 +552,7 @@ func handleClusterNodeCreate(c *gin.Context) {
 		NodeClusterId: clusterId,
 		NodeGroupId:   req.GroupId,
 		NodeRegionId:  req.RegionId,
+		DnsRoutes:     req.DnsRoutes,
 		NodeLogin: &pb.NodeLogin{
 			Id:     0,
 			Name:   "SSH",
@@ -492,6 +565,20 @@ func handleClusterNodeCreate(c *gin.Context) {
 		return
 	}
 	var nodeId = createResp.NodeId
+	if len(req.SecondaryClusterIds) > 0 || req.Level > 0 || len(req.LnAddrs) > 0 || req.EnableIPLists {
+		_, _ = rpcClient.NodeRPC().UpdateNode(ctx, &pb.UpdateNodeRequest{
+			NodeId:                  nodeId,
+			Name:                    req.Name,
+			NodeClusterId:           clusterId,
+			SecondaryNodeClusterIds: req.SecondaryClusterIds,
+			IsOn:                    true,
+			NodeGroupId:             req.GroupId,
+			NodeRegionId:            req.RegionId,
+			Level:                   req.Level,
+			LnAddrs:                 req.LnAddrs,
+			EnableIPLists:           req.EnableIPLists,
+		})
+	}
 
 	for _, ip := range cleanIPs {
 		_, _ = rpcClient.NodeIPAddressRPC().CreateNodeIPAddress(ctx, &pb.CreateNodeIPAddressRequest{
@@ -704,13 +791,21 @@ func handleClusterNodeDetail(c *gin.Context) {
 		Role:   nodeconfigs.NodeRoleNode,
 	}); err == nil && addrsResp != nil {
 		for _, addr := range addrsResp.NodeIPAddresses {
+			clusters := []gin.H{}
+			for _, c := range addr.NodeClusters {
+				clusters = append(clusters, gin.H{"id": c.Id, "name": c.Name})
+			}
 			ipList = append(ipList, gin.H{
-				"id":        addr.Id,
-				"ip":        addr.Ip,
-				"name":      addr.Name,
-				"canAccess": addr.CanAccess,
-				"isOn":      addr.IsOn,
-				"isUp":      addr.IsUp,
+				"id":          addr.Id,
+				"ip":          addr.Ip,
+				"name":        addr.Name,
+				"description": addr.Description,
+				"backupIP":    addr.BackupIP,
+				"canAccess":   addr.CanAccess,
+				"isOn":        addr.IsOn,
+				"isUp":        addr.IsUp,
+				"isHealthy":   addr.IsHealthy,
+				"clusters":    clusters,
 			})
 		}
 	}
@@ -754,6 +849,23 @@ func handleClusterNodeDetail(c *gin.Context) {
 		regionName = node.NodeRegion.Name
 	}
 
+	secondaryClusters := []gin.H{}
+	for _, sc := range node.SecondaryNodeClusters {
+		secondaryClusters = append(secondaryClusters, gin.H{"id": sc.Id, "name": sc.Name})
+	}
+	dnsRoutes := []gin.H{}
+	for _, route := range node.DnsRoutes {
+		dnsRoutes = append(dnsRoutes, gin.H{"code": route.Code, "name": route.Name})
+	}
+	resolverResp, _ := rpcClient.NodeRPC().FindNodeDNSResolver(ctx, &pb.FindNodeDNSResolverRequest{NodeId: nodeId})
+	apiConfigResp, _ := rpcClient.NodeRPC().FindNodeAPIConfig(ctx, &pb.FindNodeAPIConfigRequest{NodeId: nodeId})
+	var maxCacheDisk, maxCacheMemory any
+	if node.MaxCacheDiskCapacity != nil {
+		maxCacheDisk = gin.H{"count": node.MaxCacheDiskCapacity.Count, "unit": node.MaxCacheDiskCapacity.Unit}
+	}
+	if node.MaxCacheMemoryCapacity != nil {
+		maxCacheMemory = gin.H{"count": node.MaxCacheMemoryCapacity.Count, "unit": node.MaxCacheMemoryCapacity.Unit}
+	}
 	respondOK(c, gin.H{
 		"id":            node.Id,
 		"name":          node.Name,
@@ -768,6 +880,17 @@ func handleClusterNodeDetail(c *gin.Context) {
 		"groupName":     groupName,
 		"regionId":      regionId,
 		"regionName":    regionName,
+		"level":         node.Level,
+		"lnAddrs":       node.LnAddrs,
+		"enableIPLists": node.EnableIPLists,
+		"dnsRoutes":     dnsRoutes,
+		"secondaryClusters": secondaryClusters,
+		"maxCPU":        node.MaxCPU,
+		"cacheDiskDir":  node.CacheDiskDir,
+		"maxCacheDiskCapacity":   maxCacheDisk,
+		"maxCacheMemoryCapacity": maxCacheMemory,
+		"dnsResolver":   parseJSONMap(resolverResp.GetDnsResolverJSON()),
+		"apiNodeAddrs":  parseJSONList(apiConfigResp.GetApiNodeAddrsJSON()),
 		"status":        statusObj,
 		"installStatus": installStatus,
 		"ssh": gin.H{
@@ -794,10 +917,14 @@ func handleClusterNodeUpdate(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name     string `json:"name"`
-		GroupId  int64  `json:"groupId"`
-		RegionId int64  `json:"regionId"`
-		IsOn     bool   `json:"isOn"`
+		Name                    string   `json:"name"`
+		GroupId                 int64    `json:"groupId"`
+		RegionId                int64    `json:"regionId"`
+		IsOn                    bool     `json:"isOn"`
+		SecondaryNodeClusterIds []int64  `json:"secondaryNodeClusterIds"`
+		Level                   int32    `json:"level"`
+		LnAddrs                 []string `json:"lnAddrs"`
+		EnableIPLists           bool     `json:"enableIPLists"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -813,12 +940,16 @@ func handleClusterNodeUpdate(c *gin.Context) {
 		return
 	}
 	_, err := rpcClient.NodeRPC().UpdateNode(adminRPCContext(c, rpcClient), &pb.UpdateNodeRequest{
-		NodeId:        nodeId,
-		NodeClusterId: clusterId,
-		Name:          req.Name,
-		NodeGroupId:   req.GroupId,
-		NodeRegionId:  req.RegionId,
-		IsOn:          req.IsOn,
+		NodeId:                  nodeId,
+		NodeClusterId:           clusterId,
+		SecondaryNodeClusterIds: req.SecondaryNodeClusterIds,
+		Name:                    req.Name,
+		NodeGroupId:             req.GroupId,
+		NodeRegionId:            req.RegionId,
+		IsOn:                    req.IsOn,
+		Level:                   req.Level,
+		LnAddrs:                 req.LnAddrs,
+		EnableIPLists:           req.EnableIPLists,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -958,7 +1089,11 @@ func handleClusterNodeAction(action string) gin.HandlerFunc {
 		case "upgrade":
 			_, err = rpcClient.NodeRPC().UpgradeNode(ctx, &pb.UpgradeNodeRequest{NodeId: nodeId})
 		case "delete":
-			_, err = rpcClient.NodeRPC().DeleteNode(ctx, &pb.DeleteNodeRequest{NodeId: nodeId})
+			clusterId, clusterOk := parseInt64Param(c, "clusterId")
+			if !clusterOk {
+				return
+			}
+			_, err = rpcClient.NodeRPC().DeleteNodeFromNodeCluster(ctx, &pb.DeleteNodeFromNodeClusterRequest{NodeId: nodeId, NodeClusterId: clusterId})
 		}
 		if err != nil {
 			respondRPCError(c, err)
@@ -978,9 +1113,14 @@ func handleClusterNodeAddIP(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Ip        string `json:"ip"`
-		Name      string `json:"name"`
-		CanAccess bool   `json:"canAccess"`
+		Ip             string  `json:"ip"`
+		Name           string  `json:"name"`
+		CanAccess      bool    `json:"canAccess"`
+		Description    string  `json:"description"`
+		BackupIP       string  `json:"backupIP"`
+		IsUp           *bool   `json:"isUp"`
+		IsOn           *bool   `json:"isOn"`
+		NodeClusterIds []int64 `json:"nodeClusterIds"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -995,13 +1135,18 @@ func handleClusterNodeAddIP(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var isUp = true
+	if req.IsUp != nil {
+		isUp = *req.IsUp
+	}
 	resp, err := rpcClient.NodeIPAddressRPC().CreateNodeIPAddress(adminRPCContext(c, rpcClient), &pb.CreateNodeIPAddressRequest{
-		NodeId:    nodeId,
-		Role:      nodeconfigs.NodeRoleNode,
-		Ip:        req.Ip,
-		Name:      strings.TrimSpace(req.Name),
-		CanAccess: req.CanAccess,
-		IsUp:      true,
+		NodeId:         nodeId,
+		Role:           nodeconfigs.NodeRoleNode,
+		Ip:             req.Ip,
+		Name:           strings.TrimSpace(req.Name),
+		CanAccess:      req.CanAccess,
+		IsUp:           isUp,
+		NodeClusterIds: req.NodeClusterIds,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -1049,10 +1194,16 @@ func handleClusterGroupsList(c *gin.Context) {
 		return
 	}
 	var items = []gin.H{}
+	ctx := adminRPCContext(c, rpcClient)
 	for _, g := range resp.NodeGroups {
+		var countNodes int64
+		if r, e := rpcClient.NodeRPC().CountAllEnabledNodesMatch(ctx, &pb.CountAllEnabledNodesMatchRequest{NodeClusterId: clusterId, NodeGroupId: g.Id}); e == nil && r != nil {
+			countNodes = r.Count
+		}
 		items = append(items, gin.H{
-			"id":   g.Id,
-			"name": g.Name,
+			"id":         g.Id,
+			"name":       g.Name,
+			"countNodes": countNodes,
 		})
 	}
 	respondOK(c, gin.H{"items": items})
@@ -1100,7 +1251,12 @@ func handleClusterGroupDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.NodeGroupRPC().DeleteNodeGroup(adminRPCContext(c, rpcClient), &pb.DeleteNodeGroupRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if countResp, err := rpcClient.NodeRPC().CountAllEnabledNodesMatch(ctx, &pb.CountAllEnabledNodesMatchRequest{NodeGroupId: groupId}); err == nil && countResp != nil && countResp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此分组下还有节点，不能删除")
+		return
+	}
+	_, err := rpcClient.NodeGroupRPC().DeleteNodeGroup(ctx, &pb.DeleteNodeGroupRequest{
 		NodeGroupId: groupId,
 	})
 	if err != nil {

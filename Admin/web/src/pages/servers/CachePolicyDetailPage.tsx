@@ -75,6 +75,7 @@ export function CachePolicyDetailPage() {
   const [statResult, setStatResult] = useState<CacheMessageResponse | null>(null)
   const [cleanResult, setCleanResult] = useState<CacheMessageResponse | null>(null)
   const [cleanOpen, setCleanOpen] = useState(false)
+  const [cleanReason, setCleanReason] = useState('')
   const [purgeKeyType, setPurgeKeyType] = useState('key')
   const [purgeKeys, setPurgeKeys] = useState('')
   const [fetchKeys, setFetchKeys] = useState('')
@@ -114,7 +115,7 @@ export function CachePolicyDetailPage() {
     setNotice('')
     try {
       await api.put(`/servers/cache-policies/${policyId}`, config)
-      setNotice('缓存策略已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -181,7 +182,46 @@ export function CachePolicyDetailPage() {
 
   const name = String(config.name ?? '')
   const capacity = parseObject(config.capacity)
+  const maxSize = parseObject(config.maxSize)
+  const fetchTimeout = parseObject(config.fetchTimeout)
   const options = parseObject(config.options)
+  const memoryPolicy = parseObject(options.memoryPolicy)
+  const memoryCapacity = parseObject(memoryPolicy.capacity)
+  const minFreeSize = parseObject(options.minFreeSize)
+  const openFileCache = parseObject(options.openFileCache)
+  const policyType = String(config.type ?? 'file')
+
+  function updateCapacity(key: 'capacity' | 'maxSize' | 'fetchTimeout', field: 'count' | 'unit', value: string | number) {
+    const source = key === 'fetchTimeout' ? fetchTimeout : key === 'maxSize' ? maxSize : capacity
+    setConfig({
+      ...config,
+      [key]: {
+        ...source,
+        count: field === 'count' ? Number(value) || 0 : Number(source.count ?? 0),
+        unit: field === 'unit' ? String(value) : String(source.unit ?? (key === 'fetchTimeout' ? 'second' : 'gb')),
+      },
+    })
+  }
+  function updateOption(key: string, value: unknown) {
+    setConfig({ ...config, options: { ...options, [key]: value } })
+  }
+  function updateMemoryCapacity(field: 'count' | 'unit', value: string | number) {
+    updateOption('memoryPolicy', {
+      ...memoryPolicy,
+      capacity: {
+        ...memoryCapacity,
+        count: field === 'count' ? Number(value) || 0 : Number(memoryCapacity.count ?? 0),
+        unit: field === 'unit' ? String(value) : String(memoryCapacity.unit ?? 'gb'),
+      },
+    })
+  }
+  function updateMinFreeSize(field: 'count' | 'unit', value: string | number) {
+    updateOption('minFreeSize', {
+      ...minFreeSize,
+      count: field === 'count' ? Number(value) || 0 : Number(minFreeSize.count ?? 0),
+      unit: field === 'unit' ? String(value) : String(minFreeSize.unit ?? 'gb'),
+    })
+  }
   const groups: SideNavGroup[] = [
     {
       title: '缓存策略',
@@ -410,8 +450,21 @@ export function CachePolicyDetailPage() {
           <div className="border-t border-kumo-line pt-5">{clusterSelect}</div>
           {clusterSelect && (
             <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+              <Select
+                label="操作原因 *"
+                value={cleanReason}
+                onValueChange={(v) => setCleanReason(String(v ?? ''))}
+                items={[
+                  { value: '', label: '请选择操作原因' },
+                  { value: 'newbie', label: '我是一名新手，我不知道怎么清除缓存' },
+                  { value: 'batch', label: '要清理的域名太多，我比较懒，我不想用刷新预热功能' },
+                  { value: 'maintains', label: '因节点硬盘空间不足或缓存设置错误，想清除所有缓存重新开始' },
+                  { value: 'issue', label: '我怀疑刷新预热功能不起作用' },
+                ]}
+                className="max-w-xl"
+              />
               <div>
-                <Button variant="destructive" loading={saving} onClick={() => setCleanOpen(true)}>
+                <Button variant="destructive" loading={saving} disabled={!cleanReason} onClick={() => setCleanOpen(true)}>
                   清理全部缓存
                 </Button>
               </div>
@@ -422,7 +475,7 @@ export function CachePolicyDetailPage() {
             open={cleanOpen}
             onOpenChange={setCleanOpen}
             title="清理全部缓存"
-            description="确定要清理所选集群中当前策略产生的全部缓存吗？"
+            description={`确定要清理所选集群中当前策略产生的全部缓存吗？操作原因：${cleanReason}`}
             confirmText="清理"
             loading={saving}
             onConfirm={() => {
@@ -503,45 +556,338 @@ export function CachePolicyDetailPage() {
                   value={String(config.name ?? '')}
                   onChange={(e) => setConfig({ ...config, name: e.target.value })}
                 />
-                <Input
-                  label="描述"
-                  value={String(config.description ?? '')}
-                  onChange={(e) => setConfig({ ...config, description: e.target.value })}
-                />
                 <Select
                   label="存储类型"
-                  value={String(config.type ?? 'file')}
+                  value={policyType}
                   onValueChange={(v) => setConfig({ ...config, type: String(v ?? 'file') })}
                   items={[
                     { value: 'file', label: '文件磁盘缓存' },
                     { value: 'memory', label: '内存缓存' },
                   ]}
                 />
+                {policyType === 'file' && (
+                  <Input
+                    label="缓存目录 *"
+                    value={String(options.dir ?? '')}
+                    onChange={(e) => updateOption('dir', e.target.value)}
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label={policyType === 'file' ? '缓存硬盘最大用量' : '缓存最大容量'}
+                    type="number"
+                    value={String(capacity.count ?? 0)}
+                    onChange={(e) => updateCapacity('capacity', 'count', e.target.value)}
+                  />
+                  <Select
+                    label="容量单位"
+                    value={String(capacity.unit ?? 'gb')}
+                    onValueChange={(v) => updateCapacity('capacity', 'unit', String(v ?? 'gb'))}
+                    items={[
+                      { value: 'kb', label: 'KB' },
+                      { value: 'mb', label: 'MB' },
+                      { value: 'gb', label: 'GB' },
+                      { value: 'tb', label: 'TB' },
+                    ]}
+                  />
+                </div>
+                {policyType === 'file' && (
+                  <>
+                    <div className="grid grid-cols-2 gap-4">
+                      <Input
+                        label="内存最大容量"
+                        type="number"
+                        value={String(memoryCapacity.count ?? 0)}
+                        onChange={(e) => updateMemoryCapacity('count', e.target.value)}
+                      />
+                      <Select
+                        label="内存容量单位"
+                        value={String(memoryCapacity.unit ?? 'gb')}
+                        onValueChange={(v) => updateMemoryCapacity('unit', String(v ?? 'gb'))}
+                        items={[
+                          { value: 'mb', label: 'MB' },
+                          { value: 'gb', label: 'GB' },
+                        ]}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <Input
+                        label="缓存硬盘最小空余空间"
+                        type="number"
+                        value={String(minFreeSize.count ?? 0)}
+                        onChange={(e) => updateMinFreeSize('count', e.target.value)}
+                      />
+                      <Select
+                        label="最小空余空间单位"
+                        value={String(minFreeSize.unit ?? 'gb')}
+                        onValueChange={(v) => updateMinFreeSize('unit', String(v ?? 'gb'))}
+                        items={[
+                          { value: 'mb', label: 'MB' },
+                          { value: 'gb', label: 'GB' },
+                        ]}
+                      />
+                    </div>
+                    <Input
+                      label="缓存文件句柄缓存数量（0 表示不启用）"
+                      type="number"
+                      value={String(openFileCache.max ?? 0)}
+                      onChange={(e) =>
+                        updateOption('openFileCache', {
+                          ...openFileCache,
+                          isOn: Number(e.target.value) > 0,
+                          max: Number(e.target.value) || 0,
+                        })
+                      }
+                    />
+                    <Switch
+                      label="允许读取不完整的 Partial Content"
+                      checked={options.enableIncompletePartialContent !== false}
+                      onCheckedChange={(v) => updateOption('enableIncompletePartialContent', v)}
+                    />
+                    <Switch
+                      label="启用 MMAP"
+                      checked={Boolean(options.enableMMAP)}
+                      onCheckedChange={(v) => updateOption('enableMMAP', v)}
+                    />
+                  </>
+                )}
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="最大内容长度（0 表示不限）"
+                    type="number"
+                    value={String(maxSize.count ?? 0)}
+                    onChange={(e) => updateCapacity('maxSize', 'count', e.target.value)}
+                  />
+                  <Select
+                    label="最大内容长度单位"
+                    value={String(maxSize.unit ?? 'mb')}
+                    onValueChange={(v) => updateCapacity('maxSize', 'unit', String(v ?? 'mb'))}
+                    items={[
+                      { value: 'kb', label: 'KB' },
+                      { value: 'mb', label: 'MB' },
+                      { value: 'gb', label: 'GB' },
+                    ]}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="预热超时时间（默认 20 分钟）"
+                    type="number"
+                    value={String(fetchTimeout.count ?? 0)}
+                    onChange={(e) => updateCapacity('fetchTimeout', 'count', e.target.value)}
+                  />
+                  <Select
+                    label="超时时间单位"
+                    value={String(fetchTimeout.unit ?? 'second')}
+                    onValueChange={(v) => updateCapacity('fetchTimeout', 'unit', String(v ?? 'second'))}
+                    items={[
+                      { value: 'second', label: '秒' },
+                      { value: 'minute', label: '分钟' },
+                      { value: 'hour', label: '小时' },
+                    ]}
+                  />
+                </div>
+                <Switch
+                  label="同步压缩缓存"
+                  checked={Boolean(config.syncCompressionCache)}
+                  onCheckedChange={(v) => setConfig({ ...config, syncCompressionCache: v })}
+                />
                 <Input
-                  label="缓存目录"
-                  value={String(options.dir ?? '')}
-                  onChange={(e) => setConfig({ ...config, options: { ...options, dir: e.target.value } })}
+                  label="描述"
+                  value={String(config.description ?? '')}
+                  onChange={(e) => setConfig({ ...config, description: e.target.value })}
                 />
                 <Switch
                   label="启用策略"
                   checked={config.isOn !== false}
                   onCheckedChange={(v) => setConfig({ ...config, isOn: v })}
                 />
-                <Switch
-                  label="同步压缩缓存"
-                  checked={Boolean(config.syncCompressionCache)}
-                  onCheckedChange={(v) => setConfig({ ...config, syncCompressionCache: v })}
-                />
               </div>
-              <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
-                <Text variant="heading" as="h3">
-                  高级配置
-                </Text>
-                <ConfigForm value={config} onChange={setConfig} fields={[]} jsonRows={16} />
+              <section className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
+                <div className="flex items-center justify-between">
+                  <Text variant="heading" as="h3">
+                    默认缓存条件
+                  </Text>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const refs = Array.isArray(config.cacheRefs) ? (config.cacheRefs as JsonObject[]) : []
+                      setConfig({
+                        ...config,
+                        cacheRefs: [
+                          ...refs,
+                          {
+                            isOn: true,
+                            key: '${host}${requestURI}',
+                            life: { count: 1, unit: 'hour' },
+                            status: [200, 301, 302],
+                            methods: [],
+                            skipSetCookie: true,
+                            skipCacheControlValues: ['private', 'no-cache', 'no-store'],
+                          },
+                        ],
+                      })
+                    }}
+                  >
+                    添加条件
+                  </Button>
+                </div>
+                {(() => {
+                  const refs = Array.isArray(config.cacheRefs) ? (config.cacheRefs as JsonObject[]) : []
+                  if (refs.length === 0) {
+                    return (
+                      <Text variant="secondary" size="sm">
+                        暂无缓存条件
+                      </Text>
+                    )
+                  }
+                  const updateRef = (index: number, next: JsonObject) => {
+                    setConfig({
+                      ...config,
+                      cacheRefs: refs.map((item, i) => (i === index ? next : item)),
+                    })
+                  }
+                  return refs.map((ref, index) => {
+                    const life = parseObject(ref.life)
+                    const conds = parseObject(ref.conds)
+                    const simpleCond = parseObject(ref.simpleCond)
+                    return (
+                      <div key={index} className="flex flex-col gap-3 rounded-md border border-kumo-line p-4">
+                        <div className="flex items-center justify-between">
+                          <Switch
+                            label={`条件 #${index + 1}`}
+                            checked={ref.isOn !== false}
+                            onCheckedChange={(v) => updateRef(index, { ...ref, isOn: v })}
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfig({ ...config, cacheRefs: refs.filter((_, i) => i !== index) })}
+                          >
+                            删除
+                          </Button>
+                        </div>
+                        <Input
+                          label="缓存 Key"
+                          value={String(ref.key ?? '')}
+                          onChange={(e) => updateRef(index, { ...ref, key: e.target.value })}
+                        />
+                        <div className="grid grid-cols-2 gap-3">
+                          <Input
+                            label="缓存时间"
+                            type="number"
+                            value={String(life.count ?? 0)}
+                            onChange={(e) =>
+                              updateRef(index, { ...ref, life: { ...life, count: Number(e.target.value) || 0 } })
+                            }
+                          />
+                          <Select
+                            label="时间单位"
+                            value={String(life.unit ?? 'hour')}
+                            onValueChange={(v) => updateRef(index, { ...ref, life: { ...life, unit: String(v ?? 'hour') } })}
+                            items={[
+                              { value: 'second', label: '秒' },
+                              { value: 'minute', label: '分钟' },
+                              { value: 'hour', label: '小时' },
+                              { value: 'day', label: '天' },
+                              { value: 'week', label: '周' },
+                            ]}
+                          />
+                        </div>
+                        <Input
+                          label="缓存状态码（逗号分隔）"
+                          value={(Array.isArray(ref.status) ? (ref.status as unknown[]) : []).join(', ')}
+                          onChange={(e) =>
+                            updateRef(index, {
+                              ...ref,
+                              status: e.target.value
+                                .split(/[\s,]+/)
+                                .map((s) => Number(s.trim()))
+                                .filter((n) => Number.isFinite(n) && n > 0),
+                            })
+                          }
+                        />
+                        <Input
+                          label="请求方法（逗号分隔，留空表示全部）"
+                          value={(Array.isArray(ref.methods) ? (ref.methods as unknown[]) : []).join(', ')}
+                          onChange={(e) =>
+                            updateRef(index, {
+                              ...ref,
+                              methods: e.target.value
+                                .split(/[\s,]+/)
+                                .map((s) => s.trim().toUpperCase())
+                                .filter(Boolean),
+                            })
+                          }
+                        />
+                        <Input
+                          label="跳过的 Cache-Control（逗号分隔）"
+                          value={(Array.isArray(ref.skipCacheControlValues) ? (ref.skipCacheControlValues as unknown[]) : []).join(', ')}
+                          onChange={(e) =>
+                            updateRef(index, {
+                              ...ref,
+                              skipCacheControlValues: e.target.value
+                                .split(/[\s,]+/)
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                            })
+                          }
+                        />
+                        <Switch
+                          label="跳过包含 Set-Cookie 的响应"
+                          checked={Boolean(ref.skipSetCookie)}
+                          onCheckedChange={(v) => updateRef(index, { ...ref, skipSetCookie: v })}
+                        />
+                        <Switch
+                          label="允许缓存分段内容"
+                          checked={Boolean(ref.allowPartialContent)}
+                          onCheckedChange={(v) => updateRef(index, { ...ref, allowPartialContent: v })}
+                        />
+                        <Switch
+                          label="支持 If-None-Match"
+                          checked={Boolean(ref.enableIfNoneMatch)}
+                          onCheckedChange={(v) => updateRef(index, { ...ref, enableIfNoneMatch: v })}
+                        />
+                        <Switch
+                          label="支持 If-Modified-Since"
+                          checked={Boolean(ref.enableIfModifiedSince)}
+                          onCheckedChange={(v) => updateRef(index, { ...ref, enableIfModifiedSince: v })}
+                        />
+                        {Object.keys(conds).length > 0 && (
+                          <details>
+                            <summary className="cursor-pointer text-xs text-kumo-subtle">复杂请求条件</summary>
+                            <div className="mt-2">
+                              <ConfigForm
+                                value={{ conds }}
+                                onChange={(next) => updateRef(index, { ...ref, conds: next.conds })}
+                                fields={[]}
+                                jsonRows={6}
+                              />
+                            </div>
+                          </details>
+                        )}
+                        {Object.keys(simpleCond).length > 0 && (
+                          <details>
+                            <summary className="cursor-pointer text-xs text-kumo-subtle">简单条件</summary>
+                            <div className="mt-2">
+                              <ConfigForm
+                                value={{ simpleCond }}
+                                onChange={(next) => updateRef(index, { ...ref, simpleCond: next.simpleCond })}
+                                fields={[]}
+                                jsonRows={4}
+                              />
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    )
+                  })
+                })()}
               </section>
               <div>
                 <Button variant="primary" loading={saving} onClick={() => void savePolicy()}>
-                  保存策略
+                  保存
                 </Button>
               </div>
             </>

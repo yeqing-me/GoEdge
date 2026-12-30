@@ -42,7 +42,7 @@ export function LogSettingsPage() {
     setNotice('')
     try {
       await api.put('/logs/settings', config)
-      setNotice('日志设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -53,7 +53,7 @@ export function LogSettingsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <PageHeader title="日志设置" description="配置审计日志的清理权限与保留策略" />
+      <PageHeader title="日志设置" description="配置日志审计的清理权限与保留策略" />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
@@ -85,7 +85,7 @@ export function LogSettingsPage() {
       )}
       <div>
         <Button variant="primary" loading={saving} onClick={save}>
-          保存设置
+          保存
         </Button>
       </div>
     </div>
@@ -143,7 +143,7 @@ export function LogCleanPage() {
     try {
       await api.post('/logs/clean-all')
       setAllOpen(false)
-      setNotice('已清空全部审计日志')
+      setNotice('已清空全部日志审计')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '清理失败')
@@ -154,7 +154,7 @@ export function LogCleanPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <PageHeader title="清理审计日志" description="永久删除历史审计日志" />
+      <PageHeader title="清理日志审计" description="永久删除历史日志审计" />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
@@ -188,7 +188,7 @@ export function LogCleanPage() {
         open={allOpen}
         onOpenChange={setAllOpen}
         title="清空全部日志"
-        description="确定要永久清空所有审计日志吗？"
+        description="确定要永久清空所有日志审计吗？"
         confirmText="清空"
         loading={saving}
         onConfirm={cleanAll}

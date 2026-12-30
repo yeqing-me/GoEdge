@@ -67,7 +67,7 @@ const EMPTY_REWRITE: RewriteForm = {
   mode: 'proxy',
   redirectStatus: '307',
   proxyHost: '',
-  withQuery: false,
+  withQuery: true,
   isBreak: false,
   isOn: true,
   conds: {},
@@ -76,7 +76,7 @@ const EMPTY_REWRITE: RewriteForm = {
 const EMPTY_REDIRECT: RedirectForm = {
   index: -1,
   type: 'url',
-  status: '301',
+  status: '0',
   isOn: true,
   mode: 'equal',
   beforeURL: '',
@@ -162,7 +162,7 @@ export function RewriteSection({ baseUrl }: { baseUrl: string }) {
       mode: String(rule.mode || 'proxy'),
       redirectStatus: String(Number(rule.redirectStatus) || 307),
       proxyHost: String(rule.proxyHost || ''),
-      withQuery: Boolean(rule.withQuery),
+      withQuery: rule.withQuery !== false,
       isBreak: Boolean(rule.isBreak),
       isOn: rule.isOn !== false,
       conds: parseObject(rule.conds) as RequestCondsConfig,
@@ -360,7 +360,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
       const data = await api.get<JsonObject>(`${baseUrl}/settings/redirects`)
       setRules(Array.isArray(data.redirects) ? (data.redirects as JsonObject[]) : [])
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载重定向失败')
+      setError(err instanceof ApiError ? err.message : '加载URL跳转失败')
     } finally {
       setLoading(false)
     }
@@ -379,7 +379,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
       setRules(nextRules)
       setNotice(message)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存重定向失败')
+      setError(err instanceof ApiError ? err.message : '保存URL跳转失败')
       void load()
     } finally {
       setSaving(false)
@@ -396,7 +396,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
     setForm({
       index,
       type: String(rule.type || 'url'),
-      status: String(Number(rule.status) || 301),
+      status: String(Number(rule.status) || 0),
       isOn: rule.isOn !== false,
       mode: rule.matchRegexp ? 'matchRegexp' : rule.matchPrefix ? 'matchPrefix' : 'equal',
       beforeURL: String(rule.beforeURL || ''),
@@ -422,7 +422,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
   async function saveForm() {
     const rule: JsonObject = {
       type: form.type,
-      status: Number(form.status) || 301,
+      status: Number(form.status) || 0,
       isOn: form.isOn,
       mode: form.type === 'url' ? form.mode : '',
       beforeURL: form.type === 'url' ? form.beforeURL.trim() : '',
@@ -450,7 +450,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
     } else {
       nextRules.push(rule)
     }
-    await saveRules(nextRules, form.index >= 0 ? '重定向已更新' : '重定向已创建')
+    await saveRules(nextRules, form.index >= 0 ? 'URL跳转已更新' : 'URL跳转已创建')
     setDialogOpen(false)
     void load()
   }
@@ -459,7 +459,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
     if (deleteIndex === null) return
     const nextRules = rules.filter((_, index) => index !== deleteIndex)
     setDeleteIndex(null)
-    await saveRules(nextRules, '重定向已删除')
+    await saveRules(nextRules, 'URL跳转已删除')
     void load()
   }
 
@@ -467,21 +467,21 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
   return (
     <div className="flex flex-col gap-5">
       <Text variant="heading" size="lg" as="h2">
-        重定向
+        URL跳转
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex items-center justify-between border-t border-kumo-line pt-5">
         <Text variant="secondary" size="sm">
-          共 {rules.length} 条重定向
+          共 {rules.length} 条URL跳转
         </Text>
         <Button variant="secondary" size="sm" icon={PlusIcon} onClick={openCreate}>
-          添加重定向
+          添加URL跳转
         </Button>
       </div>
       {rules.length === 0 ? (
         <Text variant="secondary" size="sm">
-          尚未配置重定向
+          尚未配置URL跳转
         </Text>
       ) : (
         <Table>
@@ -512,7 +512,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
                   <Table.Cell>
                     <Text size="sm">{summary}</Text>
                   </Table.Cell>
-                  <Table.Cell>{Number(rule.status) || 301}</Table.Cell>
+                  <Table.Cell>{Number(rule.status) || 0}</Table.Cell>
                   <Table.Cell>
                     <Badge variant={rule.isOn === false ? 'secondary' : 'success'}>
                       {rule.isOn === false ? '停用' : '启用'}
@@ -520,8 +520,8 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-1">
-                      <IconActionButton label="修改重定向" icon={PencilSimpleIcon} onClick={() => openEdit(index)} />
-                      <IconActionButton label="删除重定向" icon={TrashIcon} onClick={() => setDeleteIndex(index)} />
+                      <IconActionButton label="修改URL跳转" icon={PencilSimpleIcon} onClick={() => openEdit(index)} />
+                      <IconActionButton label="删除URL跳转" icon={TrashIcon} onClick={() => setDeleteIndex(index)} />
                     </div>
                   </Table.Cell>
                 </Table.Row>
@@ -534,7 +534,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
       <FormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={form.index >= 0 ? '修改重定向' : '添加重定向'}
+        title={form.index >= 0 ? '修改URL跳转' : '添加URL跳转'}
         loading={saving}
         size="lg"
         onSubmit={saveForm}
@@ -552,8 +552,9 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
         <Select
           label="跳转状态码"
           value={form.status}
-          onValueChange={(v) => setForm({ ...form, status: String(v ?? '301') })}
+          onValueChange={(v) => setForm({ ...form, status: String(v ?? '0') })}
           items={[
+            { value: '0', label: '默认（302）' },
             { value: '301', label: '301' },
             { value: '302', label: '302' },
             { value: '303', label: '303' },
@@ -648,7 +649,7 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
           value={form.exceptDomainsText}
           onChange={(e) => setForm({ ...form, exceptDomainsText: e.target.value })}
         />
-        <Switch label="启用重定向" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />
+        <Switch label="启用URL跳转" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />
         <div className="flex flex-col gap-2">
           <Text size="sm">匹配条件</Text>
           <CondsEditor value={form.conds} onChange={(next) => setForm({ ...form, conds: next })} />
@@ -658,8 +659,8 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
       <ConfirmDialog
         open={deleteIndex !== null}
         onOpenChange={(open) => !open && setDeleteIndex(null)}
-        title="删除重定向"
-        description="确定要删除该重定向吗？"
+        title="删除URL跳转"
+        description="确定要删除该URL跳转吗？"
         confirmText="删除"
         loading={saving}
         onConfirm={confirmDelete}

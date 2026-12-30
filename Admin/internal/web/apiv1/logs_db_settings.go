@@ -11,6 +11,8 @@ import (
 	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	teaconst "github.com/TeaOSLab/EdgeAdmin/internal/const"
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/iplibrary"
+	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
 	"github.com/gin-gonic/gin"
@@ -60,6 +62,10 @@ func handleAuditLogsList(c *gin.Context) {
 			return
 		}
 		for _, l := range listResp.Logs {
+			regionName := ""
+			if ipRegion := iplibrary.LookupIP(l.Ip); ipRegion != nil && ipRegion.IsOk() {
+				regionName = ipRegion.Summary()
+			}
 			items = append(items, gin.H{
 				"id":          l.Id,
 				"level":       l.Level,
@@ -68,6 +74,7 @@ func handleAuditLogsList(c *gin.Context) {
 				"adminId":     l.AdminId,
 				"userId":      l.UserId,
 				"ip":          l.Ip,
+				"region":      regionName,
 				"action":      l.Action,
 				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", l.CreatedAt),
 			})
@@ -77,8 +84,37 @@ func handleAuditLogsList(c *gin.Context) {
 	respondOK(c, pagedResponse(items, countResp.Count, page, size))
 }
 
+func ensureLogCanClean(c *gin.Context) bool {
+	config, err := configloaders.LoadLogConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return false
+	}
+	if !config.CanClean {
+		respondError(c, http.StatusForbidden, errorCodeForbidden, "已设置不能清理日志")
+		return false
+	}
+	return true
+}
+
+func ensureLogCanDelete(c *gin.Context) bool {
+	config, err := configloaders.LoadLogConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return false
+	}
+	if !config.CanDelete {
+		respondError(c, http.StatusForbidden, errorCodeForbidden, "已设置不能删除日志")
+		return false
+	}
+	return true
+}
+
 func handleAuditLogsClean(c *gin.Context) {
 	if denyDemoMode(c) {
+		return
+	}
+	if !ensureLogCanClean(c) {
 		return
 	}
 	var req struct {
@@ -101,6 +137,9 @@ func handleAuditLogsClean(c *gin.Context) {
 
 func handleAuditLogDelete(c *gin.Context) {
 	if denyDemoMode(c) {
+		return
+	}
+	if !ensureLogCanDelete(c) {
 		return
 	}
 	logId, ok := parseInt64Param(c, "logId")
@@ -150,9 +189,13 @@ func handleDBNodesList(c *gin.Context) {
 		for _, n := range listResp.DbNodes {
 			var statusOk = false
 			var statusError = ""
+			var version = ""
+			var size int64
 			if st, err := rpcClient.DBNodeRPC().CheckDBNodeStatus(ctx, &pb.CheckDBNodeStatusRequest{DbNodeId: n.Id}); err == nil && st != nil && st.DbNodeStatus != nil {
 				statusOk = st.DbNodeStatus.IsOk
 				statusError = st.DbNodeStatus.Error
+				version = st.DbNodeStatus.Version
+				size = st.DbNodeStatus.Size
 			}
 			items = append(items, gin.H{
 				"id":          n.Id,
@@ -165,6 +208,9 @@ func handleDBNodesList(c *gin.Context) {
 				"description": n.Description,
 				"statusOk":    statusOk,
 				"statusError": statusError,
+				"version":     version,
+				"size":        size,
+				"sizeText":    formatBytesShort(uint64(size)),
 			})
 		}
 	}
@@ -184,6 +230,7 @@ func handleDBNodeCreate(c *gin.Context) {
 		Username    string `json:"username"`
 		Password    string `json:"password"`
 		Description string `json:"description"`
+		IsOn        *bool  `json:"isOn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
@@ -202,8 +249,12 @@ func handleDBNodeCreate(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var isOn = true
+	if req.IsOn != nil {
+		isOn = *req.IsOn
+	}
 	resp, err := rpcClient.DBNodeRPC().CreateDBNode(adminRPCContext(c, rpcClient), &pb.CreateDBNodeRequest{
-		IsOn:        true,
+		IsOn:        isOn,
 		Name:        req.Name,
 		Host:        req.Host,
 		Port:        req.Port,
@@ -318,19 +369,83 @@ func handleSettingsUIGet(c *gin.Context) {
 		respondRPCError(c, err)
 		return
 	}
-	respondOK(c, uiConfig)
+	if uiConfig.DefaultPageSize <= 0 {
+		uiConfig.DefaultPageSize = 10
+	}
+	if uiConfig.TimeZone == "" {
+		uiConfig.TimeZone = nodeconfigs.DefaultTimeZoneLocation
+	}
+	var result = parseJSONMap(jsonBytes(uiConfig, map[string]any{}))
+	result["timeZoneGroups"] = nodeconfigs.FindAllTimeZoneGroups()
+	result["timeZoneLocations"] = nodeconfigs.FindAllTimeZoneLocations()
+	respondOK(c, result)
 }
 
 func handleSettingsUIUpdate(c *gin.Context) {
 	if denyDemoMode(c) {
 		return
 	}
-	var req systemconfigs.AdminUIConfig
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
+	body, ok := bindJSONMap(c)
+	if !ok {
 		return
 	}
-	if err := configloaders.UpdateAdminUIConfig(&req); err != nil {
+	existing, err := configloaders.LoadAdminUIConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if existing == nil {
+		existing = &systemconfigs.AdminUIConfig{}
+	}
+	if v, ok := body["productName"]; ok {
+		existing.ProductName = strings.TrimSpace(stringValue(v))
+	}
+	if v, ok := body["adminSystemName"]; ok {
+		existing.AdminSystemName = strings.TrimSpace(stringValue(v))
+	}
+	if v, ok := body["showVersion"]; ok {
+		existing.ShowVersion = boolValue(v)
+	}
+	if v, ok := body["version"]; ok {
+		existing.Version = strings.TrimSpace(stringValue(v))
+	}
+	if v, ok := body["showFinance"]; ok {
+		existing.ShowFinance = boolValue(v)
+	}
+	if v, ok := body["faviconFileId"]; ok {
+		existing.FaviconFileId = int64Number(v)
+	}
+	if v, ok := body["logoFileId"]; ok {
+		existing.LogoFileId = int64Number(v)
+	}
+	if v, ok := body["defaultPageSize"]; ok {
+		existing.DefaultPageSize = int(int64Number(v))
+	}
+	if v, ok := body["timeZone"]; ok {
+		existing.TimeZone = strings.TrimSpace(stringValue(v))
+	}
+	if v, ok := body["dnsResolver"].(map[string]any); ok {
+		existing.DNSResolver.Type = strings.TrimSpace(stringValue(v["type"]))
+	}
+	if v, ok := body["modules"]; ok {
+		existing.Modules = stringSlice(v)
+	}
+	if strings.TrimSpace(existing.ProductName) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入产品名称")
+		return
+	}
+	if strings.TrimSpace(existing.AdminSystemName) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入管理员系统名称")
+		return
+	}
+	if existing.DefaultPageSize <= 0 {
+		existing.DefaultPageSize = 10
+	}
+	if existing.DefaultPageSize > 100 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "默认每页显示数不能大于100")
+		return
+	}
+	if err := configloaders.UpdateAdminUIConfig(existing); err != nil {
 		respondRPCError(c, err)
 		return
 	}
@@ -442,19 +557,7 @@ func handleAPINodesList(c *gin.Context) {
 			return
 		}
 		for _, n := range listResp.ApiNodes {
-			var statusMap = map[string]any{}
-			if len(n.StatusJSON) > 0 {
-				_ = json.Unmarshal(n.StatusJSON, &statusMap)
-			}
-			items = append(items, gin.H{
-				"id":          n.Id,
-				"name":        n.Name,
-				"description": n.Description,
-				"isOn":        n.IsOn,
-				"isPrimary":   n.IsPrimary,
-				"accessAddrs": n.AccessAddrs,
-				"status":      statusMap,
-			})
+			items = append(items, apiNodeItem(n))
 		}
 	}
 
@@ -473,7 +576,20 @@ func handleAPINodeDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.APINodeRPC().DeleteAPINode(adminRPCContext(c, rpcClient), &pb.DeleteAPINodeRequest{
+	ctx := adminRPCContext(c, rpcClient)
+	if listResp, err := rpcClient.APINodeRPC().ListEnabledAPINodes(ctx, &pb.ListEnabledAPINodesRequest{Offset: 0, Size: 1000}); err == nil && listResp != nil {
+		var remainingEnabled = 0
+		for _, n := range listResp.ApiNodes {
+			if n.IsOn && n.Id != nodeId {
+				remainingEnabled++
+			}
+		}
+		if remainingEnabled == 0 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "不能删除最后一个可用的 API 节点")
+			return
+		}
+	}
+	_, err := rpcClient.APINodeRPC().DeleteAPINode(ctx, &pb.DeleteAPINodeRequest{
 		ApiNodeId: nodeId,
 	})
 	if err != nil {

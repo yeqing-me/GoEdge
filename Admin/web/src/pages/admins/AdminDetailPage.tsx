@@ -22,12 +22,13 @@ import {
 
 const ALL_MODULES = [
   { code: 'dashboard', label: '仪表盘' },
-  { code: 'server', label: '网站服务' },
+  { code: 'server', label: '网站列表' },
   { code: 'node', label: '边缘节点' },
   { code: 'dns', label: '域名解析' },
   { code: 'user', label: '平台用户' },
   { code: 'admin', label: '系统用户' },
-  { code: 'log', label: '审计日志' },
+  { code: 'finance', label: '财务管理' },
+  { code: 'log', label: '日志审计' },
   { code: 'setting', label: '系统设置' },
 ]
 
@@ -40,7 +41,9 @@ interface AdminDetail {
   canLogin: boolean
   modules: string[]
   otpIsOn: boolean
-  accessKeys: { id: number; uniqueId: string; secret: string; description: string; isOn: boolean }[]
+  otpSecret?: string
+  hasWeakPassword?: boolean
+  accessKeys: { id: number; uniqueId: string; secret: string; description: string; isOn: boolean; accessedTime?: string }[]
 }
 
 export function AdminDetailPage() {
@@ -58,6 +61,7 @@ export function AdminDetailPage() {
   const [isSuper, setIsSuper] = useState(false)
   const [isOn, setIsOn] = useState(true)
   const [canLogin, setCanLogin] = useState(true)
+  const [otpOn, setOtpOn] = useState(false)
   const [modules, setModules] = useState<string[]>([])
 
   const [keyOpen, setKeyOpen] = useState(false)
@@ -76,6 +80,7 @@ export function AdminDetailPage() {
       setIsSuper(data.isSuper)
       setIsOn(data.isOn)
       setCanLogin(data.canLogin)
+      setOtpOn(Boolean(data.otpIsOn))
       setModules(data.modules ?? [])
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载管理员信息失败')
@@ -92,9 +97,9 @@ export function AdminDetailPage() {
     setError('')
     setNotice('')
     try {
-      await api.put(`/admins/${adminId}`, { username, password, fullname, isSuper, isOn, canLogin, modules })
+      await api.put(`/admins/${adminId}`, { username, password, fullname, isSuper, isOn, canLogin, otpOn, modules })
       setPassword('')
-      setNotice('管理员信息已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -206,6 +211,29 @@ export function AdminDetailPage() {
               <Badge variant={admin.otpIsOn ? 'success' : 'secondary'}>{admin.otpIsOn ? '已开启' : '未开启'}</Badge>
             </div>
           </div>
+          {admin.otpIsOn && (
+            <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+              <Text variant="heading" as="h3">
+                OTP 认证
+              </Text>
+              <div className="flex flex-wrap items-start gap-4">
+                <img
+                  src={`/api/v1/admins/${adminId}/otp-qrcode`}
+                  alt="OTP 二维码"
+                  className="size-48 rounded border border-kumo-line bg-white p-2"
+                />
+                <div className="flex flex-col gap-2">
+                  <Text variant="secondary" size="sm">
+                    使用验证器应用扫描二维码，或下载二维码图片。
+                  </Text>
+                  {admin.otpSecret && <Text size="sm">密钥：{admin.otpSecret}</Text>}
+                  <a className="text-sm font-medium text-kumo-brand hover:underline" href={`/api/v1/admins/${adminId}/otp-qrcode?download=1`}>
+                    下载二维码
+                  </a>
+                </div>
+              </div>
+            </section>
+          )}
           <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
             <Text variant="heading" as="h3">
               模块权限
@@ -232,16 +260,32 @@ export function AdminDetailPage() {
       {section === 'update' && (
         <div className="flex flex-col gap-5">
           <Text variant="heading" size="lg" as="h2">
-            修改管理员
+            修改系统用户
           </Text>
           <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-            <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-            <Input label="新密码（留空不修改）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <Input label="全名" value={fullname} onChange={(e) => setFullname(e.target.value)} />
-            <Switch label="超级管理员" checked={isSuper} onCheckedChange={setIsSuper} />
+            <div className="flex flex-col gap-1">
+              <Input label="全名 *" value={fullname} onChange={(e) => setFullname(e.target.value)} />
+              <Text variant="secondary" size="xs">可以输入姓名、公司名等容易识别的名称。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="登录用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+              <Text variant="secondary" size="xs">用户名只能英文、数字、下划线的组合。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="登录密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Text variant="secondary" size="xs">留空表示不修改。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="允许登录" checked={canLogin} onCheckedChange={setCanLogin} />
+              <Text variant="secondary" size="xs">选中后，当前管理员才可以登录当前的管理平台。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="超级管理员" checked={isSuper} onCheckedChange={setIsSuper} />
+              <Text variant="secondary" size="xs">选中后，表示当前管理员为超级管理员；超级管理员自动拥有所有的管理权限。</Text>
+            </div>
             {!isSuper && (
               <div className="flex flex-col gap-2">
-                <Text size="sm">模块权限</Text>
+                <Text size="sm">权限</Text>
                 <div className="grid grid-cols-2 gap-2">
                   {ALL_MODULES.map((m) => (
                     <Checkbox
@@ -258,11 +302,14 @@ export function AdminDetailPage() {
                 </div>
               </div>
             )}
-            <Switch label="允许登录控制台" checked={canLogin} onCheckedChange={setCanLogin} />
-            <Switch label="启用账号" checked={isOn} onCheckedChange={setIsOn} />
+            <div className="flex flex-col gap-1">
+              <Switch label="启用OTP" checked={otpOn} onCheckedChange={setOtpOn} />
+              <Text variant="secondary" size="xs">启用OTP认证后，在用户登录的时候需要同时填写OTP动态密码。</Text>
+            </div>
+            <Switch label="启用当前管理员" checked={isOn} onCheckedChange={setIsOn} />
             <div>
               <Button variant="primary" loading={saving} onClick={saveAdmin}>
-                保存修改
+                保存
               </Button>
             </div>
           </div>
@@ -291,6 +338,7 @@ export function AdminDetailPage() {
                   <Table.Head>Secret</Table.Head>
                   <Table.Head>描述</Table.Head>
                   <Table.Head>状态</Table.Head>
+                  <Table.Head>最后访问时间</Table.Head>
                   <Table.Head className="w-24">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
@@ -308,6 +356,11 @@ export function AdminDetailPage() {
                     <Table.Cell>{key.description || '-'}</Table.Cell>
                     <Table.Cell>
                       <Switch checked={key.isOn} onCheckedChange={(v) => void toggleKey(key.id, v)} />
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {key.accessedTime && key.accessedTime !== '1970-01-01 08:00:00' ? key.accessedTime : '-'}
+                      </Text>
                     </Table.Cell>
                     <Table.Cell>
                       <IconActionButton label="删除 AccessKey" icon={TrashIcon} onClick={() => setDeleteKeyId(key.id)} />

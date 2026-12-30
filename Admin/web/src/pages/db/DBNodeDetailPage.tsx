@@ -1,6 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
+import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
@@ -16,8 +17,17 @@ import {
   LevelBadge,
   LoadingState,
   PageHeader,
+  PaginationBar,
   SuccessBanner,
 } from '@/components/common'
+
+function parseSize(text: string): number {
+  const match = text.trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)?$/i)
+  if (!match) return 0
+  const value = Number(match[1]) || 0
+  const units: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 }
+  return value * (units[(match[2] || 'b').toLowerCase()] || 1)
+}
 
 interface DBNodeDetail {
   id: number
@@ -31,12 +41,16 @@ interface DBNodeDetail {
   charset: string
   statusOk: boolean
   statusError: string
+  version?: string
+  size?: number
+  sizeText?: string
 }
 
 interface DBTableItem {
   name: string
   rows: number
   size: string
+  sizeBytes?: number
   canClean: boolean
   canDelete: boolean
   comment: string
@@ -71,6 +85,16 @@ export function DBNodeDetailPage() {
   const [description, setDescription] = useState('')
   const [isOn, setIsOn] = useState(true)
   const [cleanTarget, setCleanTarget] = useState<{ name: string; action: 'clean' | 'delete' } | null>(null)
+  const [logPage, setLogPage] = useState(1)
+  const [logPageSize, setLogPageSize] = useState(20)
+  const [logLevel, setLogLevel] = useState('')
+  const [logKeyword, setLogKeyword] = useState('')
+  const [logKeywordInput, setLogKeywordInput] = useState('')
+  const [logDayFrom, setLogDayFrom] = useState('')
+  const [logDayTo, setLogDayTo] = useState('')
+  const [tableSort, setTableSort] = useState<'name' | 'size'>('name')
+  const [tableSortDesc, setTableSortDesc] = useState(false)
+  const [tableKeyword, setTableKeyword] = useState('')
 
   const load = useCallback(async () => {
     if (!nodeId) return
@@ -93,14 +117,23 @@ export function DBNodeDetailPage() {
         setTables(res.items ?? [])
       }
       if (section === 'logs') {
-        setLogs(await api.get<PagedResult<DBLogItem>>(`/db/${nodeId}/logs`, { page: 1, size: 50 }))
+        setLogs(
+          await api.get<PagedResult<DBLogItem>>(`/db/${nodeId}/logs`, {
+            page: logPage,
+            size: logPageSize,
+            level: logLevel || undefined,
+            keyword: logKeyword || undefined,
+            dayFrom: logDayFrom || undefined,
+            dayTo: logDayTo || undefined,
+          }),
+        )
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载数据库节点失败')
     } finally {
       setLoading(false)
     }
-  }, [nodeId, section])
+  }, [nodeId, section, logPage, logPageSize, logLevel, logKeyword, logDayFrom, logDayTo])
   useEffect(() => {
     void load()
   }, [load])
@@ -112,7 +145,7 @@ export function DBNodeDetailPage() {
     try {
       await api.put(`/db/${nodeId}`, { name, host, port: Number(port) || 3306, database, username, password, description, isOn })
       setPassword('')
-      setNotice('数据库节点已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -197,6 +230,18 @@ export function DBNodeDetailPage() {
                 </div>
                 <div className="flex flex-col gap-1">
                   <Text variant="secondary" size="xs">
+                    版本
+                  </Text>
+                  <Text size="sm">{node.version || '-'}</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Text variant="secondary" size="xs">
+                    用量
+                  </Text>
+                  <Text size="sm">{node.sizeText || '-'}</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Text variant="secondary" size="xs">
                     连接状态
                   </Text>
                   <div>
@@ -253,7 +298,7 @@ export function DBNodeDetailPage() {
               <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
               <div>
                 <Button variant="primary" loading={saving} onClick={save}>
-                  保存修改
+                  保存
                 </Button>
               </div>
             </div>
@@ -266,6 +311,13 @@ export function DBNodeDetailPage() {
           <Text variant="heading" size="lg" as="h2">
             清理数据表
           </Text>
+          <Input
+            placeholder="筛选表名..."
+            aria-label="筛选表名"
+            value={tableKeyword}
+            onChange={(e) => setTableKeyword(e.target.value)}
+            className="w-56"
+          />
           {loading ? (
             <LoadingState />
           ) : tables.length === 0 ? (
@@ -274,14 +326,49 @@ export function DBNodeDetailPage() {
             <Table>
               <Table.Header>
                 <Table.Row>
-                  <Table.Head>表名</Table.Head>
-                  <Table.Head>占用空间</Table.Head>
+                  <Table.Head>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (tableSort === 'name') setTableSortDesc(!tableSortDesc)
+                        else {
+                          setTableSort('name')
+                          setTableSortDesc(false)
+                        }
+                      }}
+                    >
+                      表名 {tableSort === 'name' ? (tableSortDesc ? '↓' : '↑') : ''}
+                    </button>
+                  </Table.Head>
+                  <Table.Head>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (tableSort === 'size') setTableSortDesc(!tableSortDesc)
+                        else {
+                          setTableSort('size')
+                          setTableSortDesc(true)
+                        }
+                      }}
+                    >
+                      占用空间 {tableSort === 'size' ? (tableSortDesc ? '↓' : '↑') : ''}
+                    </button>
+                  </Table.Head>
                   <Table.Head>用途</Table.Head>
                   <Table.Head className="w-32">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
               <Table.Body>
-                {tables.map((table) => (
+                {tables
+                  .filter((t) => !tableKeyword.trim() || t.name.toLowerCase().includes(tableKeyword.trim().toLowerCase()))
+                  .sort((a, b) => {
+                    const result =
+                      tableSort === 'name'
+                        ? a.name.localeCompare(b.name)
+                        : (a.sizeBytes ?? parseSize(a.size) ?? 0) - (b.sizeBytes ?? parseSize(b.size) ?? 0)
+                    return tableSortDesc ? -result : result
+                  })
+                  .map((table) => (
                   <Table.Row key={table.name}>
                     <Table.Cell>{table.name}</Table.Cell>
                     <Table.Cell>
@@ -316,12 +403,49 @@ export function DBNodeDetailPage() {
           <Text variant="heading" size="lg" as="h2">
             运行日志
           </Text>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setLogPage(1)
+              setLogKeyword(logKeywordInput.trim())
+            }}
+          >
+            <Input type="date" aria-label="开始日期" value={logDayFrom} onChange={(e) => { setLogDayFrom(e.target.value); setLogPage(1) }} className="w-40" />
+            <Input type="date" aria-label="结束日期" value={logDayTo} onChange={(e) => { setLogDayTo(e.target.value); setLogPage(1) }} className="w-40" />
+            <Select
+              aria-label="日志级别"
+              value={logLevel}
+              onValueChange={(v) => { setLogLevel(String(v ?? '')); setLogPage(1) }}
+              items={[
+                { value: '', label: '全部级别' },
+                { value: 'error', label: '错误' },
+                { value: 'warning', label: '警告' },
+                { value: 'info', label: '信息' },
+              ]}
+            />
+            <Input placeholder="搜索日志关键词..." aria-label="搜索日志关键词" value={logKeywordInput} onChange={(e) => setLogKeywordInput(e.target.value)} className="w-56" />
+            <Button type="submit" variant="secondary">搜索</Button>
+          </form>
           {loading ? (
             <LoadingState />
           ) : !logs || logs.items.length === 0 ? (
             <EmptyState title="暂无运行日志" />
           ) : (
-            <Table>
+            <Table
+              footer={
+                <PaginationBar
+                  page={logs.page}
+                  perPage={logs.size}
+                  total={logs.total}
+                  onPageChange={setLogPage}
+                  onPerPageChange={(size) => {
+                    setLogPageSize(size)
+                    setLogPage(1)
+                  }}
+                />
+              }
+            >
               <Table.Header>
                 <Table.Row>
                   <Table.Head className="w-24">级别</Table.Head>

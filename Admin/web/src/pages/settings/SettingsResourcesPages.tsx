@@ -100,7 +100,7 @@ export function SettingsServerPage() {
   }
 
   return (
-    <SettingsShell title="管理平台服务设置" subtitle="HTTP / HTTPS 监听">
+    <SettingsShell title="Web服务" subtitle="通过HTTP和HTTPS访问管理平台">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {changed && (
@@ -114,10 +114,10 @@ export function SettingsServerPage() {
         <>
           <section className="flex flex-col gap-4 border-t border-kumo-line pt-5">
             <Text variant="heading" size="lg" as="h2">
-              HTTP 访问
+              通过HTTP访问管理平台
             </Text>
             <div className="flex max-w-xl flex-col gap-4">
-              <Switch label="启用 HTTP" checked={httpOn} onCheckedChange={setHttpOn} />
+              <Switch label="启用HTTP访问" checked={httpOn} onCheckedChange={setHttpOn} />
               {httpOn && (
                 <TagInput
                   label="绑定地址"
@@ -126,14 +126,17 @@ export function SettingsServerPage() {
                   onValueChange={setHttpListens}
                 />
               )}
+              {httpOn && (
+                <Text variant="secondary" size="xs">访问当前管理系统的HTTP地址；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
+              )}
             </div>
           </section>
           <section className="flex flex-col gap-4 border-t border-kumo-line pt-5">
             <Text variant="heading" size="lg" as="h2">
-              HTTPS 访问
+              通过HTTPS访问管理平台
             </Text>
             <div className="flex max-w-xl flex-col gap-4">
-              <Switch label="启用 HTTPS" checked={httpsOn} onCheckedChange={setHttpsOn} />
+              <Switch label="启用HTTPS访问" checked={httpsOn} onCheckedChange={setHttpsOn} />
               {httpsOn && (
                 <>
                   <TagInput
@@ -142,6 +145,7 @@ export function SettingsServerPage() {
                     value={httpsListens}
                     onValueChange={setHttpsListens}
                   />
+                  <Text variant="secondary" size="xs">访问当前管理系统的HTTPS地址；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
                   <Select
                     label="HTTPS 证书"
                     value={certId}
@@ -154,7 +158,7 @@ export function SettingsServerPage() {
           </section>
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
-              保存设置
+              保存
             </Button>
           </div>
         </>
@@ -198,7 +202,7 @@ export function SettingsLoginPage() {
       await api.put('/settings/login', { username, password, password2 })
       setPassword('')
       setPassword2('')
-      setNotice('登录设置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -215,12 +219,21 @@ export function SettingsLoginPage() {
         <LoadingState />
       ) : (
         <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-          <Input label="登录用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-          <Input label="新密码（留空不修改）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Input label="确认新密码" type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} />
+                    <div className="flex flex-col gap-1">
+            <Input label="登录用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Text variant="secondary" size="xs">只能含有英文、数字或下划线。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="登录密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Text variant="secondary" size="xs">不填表示保留原有密码。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="确认密码" type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} />
+            <Text variant="secondary" size="xs">不填表示保留原有密码。</Text>
+          </div>
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
-              保存登录设置
+              保存
             </Button>
           </div>
         </div>
@@ -269,7 +282,7 @@ export function SettingsDatabasePage() {
     try {
       await api.put('/settings/database', { host, port: Number(port) || 3306, database, username, password })
       setPassword('')
-      setNotice('数据库配置已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -279,7 +292,7 @@ export function SettingsDatabasePage() {
   }
 
   return (
-    <SettingsShell title="数据库配置" subtitle="API 节点数据库连接">
+    <SettingsShell title="数据库配置" subtitle="API节点数据库连接">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
@@ -323,9 +336,18 @@ interface DBSettingsTable {
   name: string
   rows: number
   size: string
+  sizeBytes?: number
   canClean: boolean
   canDelete: boolean
   comment: string
+}
+
+function parseDBSize(text: string): number {
+  const match = text.trim().match(/^([\d.]+)\s*(B|KB|MB|GB|TB)?$/i)
+  if (!match) return 0
+  const value = Number(match[1]) || 0
+  const units: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 }
+  return value * (units[(match[2] || 'b').toLowerCase()] || 1)
 }
 
 export function SettingsDatabaseCleanPage() {
@@ -335,6 +357,9 @@ export function SettingsDatabaseCleanPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [target, setTarget] = useState<{ name: string; action: 'clean' | 'delete' } | null>(null)
+  const [sortField, setSortField] = useState<'name' | 'size'>('name')
+  const [sortDesc, setSortDesc] = useState(false)
+  const [tableKeyword, setTableKeyword] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -376,6 +401,13 @@ export function SettingsDatabaseCleanPage() {
     <SettingsShell title="数据库清理" subtitle="管理平台数据库数据表">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
+      <Input
+        placeholder="筛选表名..."
+        aria-label="筛选表名"
+        value={tableKeyword}
+        onChange={(e) => setTableKeyword(e.target.value)}
+        className="w-56"
+      />
       {loading ? (
         <LoadingState />
       ) : items.length === 0 ? (
@@ -384,14 +416,49 @@ export function SettingsDatabaseCleanPage() {
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.Head>表名</Table.Head>
-              <Table.Head>占用空间</Table.Head>
+              <Table.Head>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (sortField === 'name') setSortDesc(!sortDesc)
+                    else {
+                      setSortField('name')
+                      setSortDesc(false)
+                    }
+                  }}
+                >
+                  表名 {sortField === 'name' ? (sortDesc ? '↓' : '↑') : ''}
+                </button>
+              </Table.Head>
+              <Table.Head>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (sortField === 'size') setSortDesc(!sortDesc)
+                    else {
+                      setSortField('size')
+                      setSortDesc(true)
+                    }
+                  }}
+                >
+                  占用空间 {sortField === 'size' ? (sortDesc ? '↓' : '↑') : ''}
+                </button>
+              </Table.Head>
               <Table.Head>用途</Table.Head>
               <Table.Head className="w-32">操作</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {items.map((table) => (
+            {items
+              .filter((table) => !tableKeyword.trim() || table.name.toLowerCase().includes(tableKeyword.trim().toLowerCase()))
+              .sort((a, b) => {
+                const result =
+                  sortField === 'name'
+                    ? a.name.localeCompare(b.name)
+                    : (a.sizeBytes ?? parseDBSize(a.size)) - (b.sizeBytes ?? parseDBSize(b.size))
+                return sortDesc ? -result : result
+              })
+              .map((table) => (
               <Table.Row key={table.name}>
                 <Table.Cell>{table.name}</Table.Cell>
                 <Table.Cell>
@@ -463,7 +530,7 @@ export function SettingsDatabaseCleanSettingPage() {
     setNotice('')
     try {
       await api.put('/settings/database/clean-setting', config)
-      setNotice('自动清理策略已保存')
+      setNotice('保存成功')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -503,7 +570,7 @@ export function SettingsDatabaseCleanSettingPage() {
       )}
       <div>
         <Button variant="primary" loading={saving} onClick={save}>
-          保存策略
+          保存
         </Button>
       </div>
     </SettingsShell>

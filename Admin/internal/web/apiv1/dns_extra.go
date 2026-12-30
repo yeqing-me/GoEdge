@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
+	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/dns/domains/domainutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/gin-gonic/gin"
 	timeutil "github.com/iwind/TeaGo/utils/time"
@@ -134,16 +135,24 @@ func handleDNSClusterDetail(c *gin.Context) {
 		for _, issue := range iResp.Issues {
 			issues = append(issues, gin.H{
 				"target": issue.Target, "targetId": issue.TargetId, "type": issue.Type,
-				"description": issue.Description, "params": issue.Params,
+				"description": issue.Description, "params": issue.Params, "mustFix": issue.MustFix,
 			})
 		}
 	}
 	tasks := []gin.H{}
 	if tResp, e := rpcClient.DNSTaskRPC().FindAllDoingDNSTasks(ctx, &pb.FindAllDoingDNSTasksRequest{NodeClusterId: clusterId}); e == nil && tResp != nil {
 		for _, task := range tResp.DnsTasks {
+			var nodeName, serverName string
+			if task.Node != nil {
+				nodeName = task.Node.Name
+			}
+			if task.Server != nil {
+				serverName = task.Server.Name
+			}
 			tasks = append(tasks, gin.H{
 				"id": task.Id, "type": task.Type, "isDone": task.IsDone, "isOk": task.IsOk, "error": task.Error,
 				"updatedTime": timeutil.FormatTime("Y-m-d H:i:s", task.UpdatedAt),
+				"nodeName": nodeName, "serverName": serverName,
 			})
 		}
 	}
@@ -173,6 +182,10 @@ func handleDNSClusterUpdate(c *gin.Context) {
 	ctx := adminRPCContext(c, rpcClient)
 	dnsName := strings.TrimSpace(stringValue(body["dnsName"]))
 	if dnsName != "" {
+		if !domainutils.ValidateDomainFormat(dnsName) {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的DNS子域名")
+			return
+		}
 		if checkResp, err := rpcClient.NodeClusterRPC().CheckNodeClusterDNSName(ctx, &pb.CheckNodeClusterDNSNameRequest{NodeClusterId: clusterId, DnsName: dnsName}); err == nil && checkResp != nil && checkResp.IsUsed {
 			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此DNS子域名已经被使用")
 			return
@@ -329,6 +342,10 @@ func handleDNSDomainCreate(c *gin.Context) {
 		return
 	}
 	name := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(req.Name), " ", ""))
+	if !domainutils.ValidateDomainFormat(name) || !strings.Contains(name, ".") {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的域名格式")
+		return
+	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
 		return
@@ -401,6 +418,10 @@ func handleDNSDomainUpdate(c *gin.Context) {
 		return
 	}
 	name := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(req.Name), " ", ""))
+	if !domainutils.ValidateDomainFormat(name) || !strings.Contains(name, ".") {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入正确的域名格式")
+		return
+	}
 	rpcClient, ok := getRPC(c)
 	if !ok {
 		return
@@ -425,7 +446,12 @@ func handleDNSDomainDelete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	_, err := rpcClient.DNSDomainRPC().DeleteDNSDomain(adminRPCContext(c, rpcClient), &pb.DeleteDNSDomainRequest{DnsDomainId: domainId})
+	ctx := adminRPCContext(c, rpcClient)
+	if resp, err := rpcClient.NodeClusterRPC().CountAllEnabledNodeClustersWithDNSDomainId(ctx, &pb.CountAllEnabledNodeClustersWithDNSDomainIdRequest{DnsDomainId: domainId}); err == nil && resp != nil && resp.Count > 0 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此域名正被集群使用，不能删除")
+		return
+	}
+	_, err := rpcClient.DNSDomainRPC().DeleteDNSDomain(ctx, &pb.DeleteDNSDomainRequest{DnsDomainId: domainId})
 	if err != nil {
 		respondRPCError(c, err)
 		return
@@ -480,14 +506,24 @@ func handleDNSDomainRecover(c *gin.Context) {
 // ==================== DNS Issues / Tasks ====================
 
 func handleDNSIssueUpdateNode(c *gin.Context) {
-	if denyDemoMode(c) {
-		return
+	var nodeId int64
+	var body map[string]any
+	if c.Request.Method == http.MethodGet {
+		nodeId, _ = parseInt64Param(c, "nodeId")
+		if nodeId <= 0 {
+			nodeId = parseInt64Query(c, "nodeId")
+		}
+	} else {
+		if denyDemoMode(c) {
+			return
+		}
+		var ok bool
+		body, ok = bindJSONMap(c)
+		if !ok {
+			return
+		}
+		nodeId = int64Number(body["nodeId"])
 	}
-	body, ok := bindJSONMap(c)
-	if !ok {
-		return
-	}
-	nodeId := int64Number(body["nodeId"])
 	if nodeId <= 0 {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "缺少节点 ID")
 		return

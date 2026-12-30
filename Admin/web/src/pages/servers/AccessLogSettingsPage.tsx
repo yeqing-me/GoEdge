@@ -52,7 +52,7 @@ export function AccessLogSettingsPage() {
     setNotice('')
     try {
       await api.put('/servers/logs/settings', config)
-      setNotice('访问日志队列设置已保存')
+      setNotice('保存成功')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
@@ -120,7 +120,7 @@ export function AccessLogSettingsPage() {
           </section>
           <div>
             <Button variant="primary" loading={saving} onClick={() => void save()}>
-              保存设置
+              保存
             </Button>
           </div>
         </>
