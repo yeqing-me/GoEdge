@@ -36,9 +36,6 @@ interface ServerItem {
   type: string
   typeName: string
   isOn: boolean
-  isAuditing: boolean
-  auditingIsOk?: boolean
-  auditingTime?: string
   clusterId: number
   clusterName: string
   userId?: number
@@ -61,7 +58,6 @@ interface OptionItem {
 
 interface ServersMeta {
   latestServers: OptionItem[]
-  countAuditing: number
   countNeedFixLogs: number
   hasUsers: boolean
 }
@@ -76,7 +72,6 @@ export function ServersPage() {
   const [clusterId, setClusterId] = useState('0')
   const [groupId, setGroupId] = useState('0')
   const [userId, setUserId] = useState('0')
-  const [auditingFlag, setAuditingFlag] = useState('0')
   const [keyword, setKeyword] = useState('')
   const [sort, setSort] = useState('')
   const [checkDNS, setCheckDNS] = useState(false)
@@ -125,7 +120,6 @@ export function ServersPage() {
       if (gid > 0 && !(s.groupIds ?? []).includes(gid)) return false
       if (gid < 0 && (s.groupIds ?? []).length > 0) return false
       if (uid > 0 && Number(s.userId ?? 0) !== uid) return false
-      if (auditingFlag === '1' && !s.isAuditing) return false
       if (!kw) return true
       if (String(s.id).includes(kw)) return true
       if (s.name.toLowerCase().includes(kw)) return true
@@ -146,7 +140,7 @@ export function ServersPage() {
       const bv = Number(b[field as keyof ServerItem] ?? 0)
       return (av - bv) * factor
     })
-  }, [allServers, clusterId, groupId, userId, auditingFlag, keyword, sort])
+  }, [allServers, clusterId, groupId, userId, keyword, sort])
 
   const pagedServers = useMemo(() => {
     const start = (page - 1) * pageSize
@@ -189,7 +183,7 @@ export function ServersPage() {
     }
   }, [checkDNS, pagedServers])
 
-  const hasSearch = Number(clusterId) > 0 || Number(groupId) !== 0 || Number(userId) > 0 || auditingFlag === '1' || keyword.trim().length > 0 || sort !== ''
+  const hasSearch = Number(clusterId) > 0 || Number(groupId) !== 0 || Number(userId) > 0 || keyword.trim().length > 0 || sort !== ''
 
   async function handleBatchDelete() {
     if (selectedIds.length === 0) return
@@ -325,16 +319,6 @@ export function ServersPage() {
         <div className="flex items-center gap-2">
           <Switch label="检查域名解析" checked={checkDNS} onCheckedChange={setCheckDNS} />
         </div>
-        <Button
-          variant={auditingFlag === '1' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => {
-            setAuditingFlag(auditingFlag === '1' ? '0' : '1')
-            setPage(1)
-          }}
-        >
-          待审核{meta && meta.countAuditing > 0 ? ` (${meta.countAuditing})` : ''}
-        </Button>
         {hasSearch && (
           <Button
             variant="ghost"
@@ -343,7 +327,6 @@ export function ServersPage() {
               setClusterId('0')
               setGroupId('0')
               setUserId('0')
-              setAuditingFlag('0')
               setKeyword('')
               setSort('')
               setPage(1)
@@ -428,10 +411,7 @@ export function ServersPage() {
                   />
                 </Table.Cell>
                 <Table.Cell>
-                  <div className="flex flex-col gap-1">
-                    <span className="truncate font-medium text-kumo-default">{server.name}</span>
-                    <Badge variant="secondary">{server.typeName || server.type}</Badge>
-                  </div>
+                  <span className="truncate font-medium text-kumo-default">{server.name}</span>
                 </Table.Cell>
                 <Table.Cell>
                   {server.userId ? (
@@ -474,30 +454,6 @@ export function ServersPage() {
                           </span>
                         )}
                       </div>
-                      {server.isAuditing && (
-                        <button
-                          type="button"
-                          className="w-fit text-left text-xs text-kumo-danger hover:underline"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(`/servers/${server.id}/domains`)
-                          }}
-                        >
-                          审核中{server.auditingTime ? `（${server.auditingTime}）` : ''}
-                        </button>
-                      )}
-                      {server.auditingIsOk === false && (
-                        <button
-                          type="button"
-                          className="w-fit text-left text-xs text-kumo-danger hover:underline"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(`/servers/${server.id}/domains`)
-                          }}
-                        >
-                          审核不通过
-                        </button>
-                      )}
                     </div>
                   ) : (
                     <Text variant="secondary" size="xs">
@@ -559,7 +515,6 @@ export function ServersPage() {
                   ) : (
                     <div className="flex flex-wrap gap-1">
                       <StatusBadge active={server.isOn} />
-                      {server.isAuditing && <Badge variant="beta">审核中</Badge>}
                     </div>
                   )}
                 </Table.Cell>

@@ -526,7 +526,6 @@ func newEngine() *gin.Engine {
 	servers.PUT("/:serverId/https", handleServerUpdateHTTPS)
 	servers.GET("/:serverId/settings/:section", handleWebSettingsGet(webOwnerServer))
 	servers.PUT("/:serverId/settings/:section", handleWebSettingsUpdate(webOwnerServer))
-	servers.POST("/:serverId/domains/audit", handleServerNamesAudit)
 	servers.POST("/:serverId/dns/regenerate-cname", handleServerDNSRegenerate)
 	servers.POST("/:serverId/settings/rewrite/sort", handleServerRewriteSort)
 	servers.POST("/:serverId/settings/access/random", handleServerAccessRandom)

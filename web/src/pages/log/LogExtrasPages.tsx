@@ -8,7 +8,6 @@ import {
   ConfirmDialog,
   ErrorBanner,
   LoadingState,
-  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -52,14 +51,13 @@ export function LogSettingsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <PageHeader title="日志设置" description="配置日志审计的清理权限与保留策略" />
+    <div className="flex flex-col gap-6">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
         <LoadingState />
       ) : (
-        <div className="max-w-xl border-t border-kumo-line pt-5">
+        <div className="max-w-xl">
           <ConfigForm
             value={config}
             onChange={setConfig}
@@ -153,8 +151,7 @@ export function LogCleanPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <PageHeader title="清理日志审计" description="永久删除历史日志审计" />
+    <div className="flex flex-col gap-6">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
@@ -164,7 +161,7 @@ export function LogCleanPage() {
           已设置不能清理
         </Text>
       ) : (
-        <div className="flex flex-col gap-6 border-t border-kumo-line pt-5">
+        <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-3">
             <Text variant="secondary" size="sm">
               当前日志占用空间

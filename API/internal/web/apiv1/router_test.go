@@ -231,7 +231,6 @@ func TestNewActionEndpointsRequireAuthJSON(t *testing.T) {
 		{http.MethodGet, "/api/v1/servers/logs/has-logs"},
 		{http.MethodGet, "/api/v1/servers/logs/partitions"},
 		{http.MethodGet, "/api/v1/servers/logs/detail"},
-		{http.MethodPost, "/api/v1/servers/1/domains/audit"},
 		{http.MethodPost, "/api/v1/servers/1/dns/regenerate-cname"},
 		{http.MethodPost, "/api/v1/servers/1/settings/access/policies"},
 		{http.MethodPut, "/api/v1/servers/1/settings/access/policies/1"},

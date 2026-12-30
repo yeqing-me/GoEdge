@@ -374,9 +374,6 @@ function SectionsPage({ section }: { section: string }) {
   const [clusters, setClusters] = useState<{ id: number; name: string }[]>([])
   const [groups, setGroups] = useState<{ id: number; name: string }[]>([])
   const [users, setUsers] = useState<{ id: number; name: string }[]>([])
-  const [auditOpen, setAuditOpen] = useState(false)
-  const [auditOK, setAuditOK] = useState(true)
-  const [auditReason, setAuditReason] = useState('')
 
   // domains
   const [domainsText, setDomainsText] = useState(server.domains.join('\n'))
@@ -540,46 +537,8 @@ function SectionsPage({ section }: { section: string }) {
             <Button variant="primary" loading={saving} onClick={save}>
               保存
             </Button>
-            {server.isAuditing && (
-              <Button variant="secondary" loading={saving} onClick={() => setAuditOpen(true)}>
-                审核域名
-              </Button>
-            )}
           </div>
         </div>
-        <FormDialog
-          open={auditOpen}
-          onOpenChange={setAuditOpen}
-          title="审核域名"
-          loading={saving}
-          onSubmit={async () => {
-            setSaving(true)
-            setError('')
-            setNotice('')
-            try {
-              await api.post(`/servers/${serverId}/domains/audit`, {
-                auditingOK: auditOK,
-                auditingReason: auditReason,
-              })
-              setAuditOpen(false)
-              setNotice('审核结果已提交')
-              await reload()
-            } catch (err) {
-              setError(err instanceof ApiError ? err.message : '提交审核结果失败')
-            } finally {
-              setSaving(false)
-            }
-          }}
-        >
-          <Switch label="审核通过" checked={auditOK} onCheckedChange={setAuditOK} />
-          {!auditOK && (
-            <Input
-              label="审核不通过原因 *"
-              value={auditReason}
-              onChange={(e) => setAuditReason(e.target.value)}
-            />
-          )}
-        </FormDialog>
       </div>
     )
   }

@@ -28,7 +28,6 @@ interface GroupServerItem {
   type?: string
   clusterName?: string
   domains?: string[]
-  isAuditing?: boolean
 }
 
 interface GroupDetail {
@@ -206,13 +205,9 @@ function GroupOverview({ groupId, onNameChange }: { groupId: string; onNameChang
                       </Table.Cell>
                       <Table.Cell>{server.clusterName || '-'}</Table.Cell>
                       <Table.Cell>
-                        {server.isAuditing ? (
-                          <Badge variant="beta">审核中</Badge>
-                        ) : (
-                          <Badge variant={server.isOn === false ? 'secondary' : 'success'}>
-                            {server.isOn === false ? '停用' : '启用'}
-                          </Badge>
-                        )}
+                        <Badge variant={server.isOn === false ? 'secondary' : 'success'}>
+                          {server.isOn === false ? '停用' : '启用'}
+                        </Badge>
                       </Table.Cell>
                     </Table.Row>
                   ))}

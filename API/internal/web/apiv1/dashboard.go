@@ -46,7 +46,6 @@ type localLowerVersionAPINodeItem struct {
 type dashboardResponse struct {
 	DefaultNodeClusterId int64 `json:"defaultNodeClusterId"`
 	CountServers         int64 `json:"countServers"`
-	CountAuditingServers int64 `json:"countAuditingServers"`
 	CountNodeClusters    int64 `json:"countNodeClusters"`
 	CountNodes           int64 `json:"countNodes"`
 	CountOfflineNodes    int64 `json:"countOfflineNodes"`
@@ -101,7 +100,6 @@ func handleDashboard(c *gin.Context) {
 	var result = dashboardResponse{
 		DefaultNodeClusterId:  resp.DefaultNodeClusterId,
 		CountServers:          resp.CountServers,
-		CountAuditingServers:  resp.CountAuditingServers,
 		CountNodeClusters:     resp.CountNodeClusters,
 		CountNodes:            resp.CountNodes,
 		CountOfflineNodes:     resp.CountOfflineNodes,

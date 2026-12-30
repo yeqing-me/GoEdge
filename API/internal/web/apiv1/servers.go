@@ -15,7 +15,6 @@ import (
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs/sslconfigs"
 	"github.com/gin-gonic/gin"
-	timeutil "github.com/iwind/TeaGo/utils/time"
 )
 
 func handleServersList(c *gin.Context) {
@@ -28,7 +27,6 @@ func handleServersList(c *gin.Context) {
 	var groupId = parseInt64Query(c, "groupId")
 	var userId = parseInt64Query(c, "userId")
 	var keyword = strings.TrimSpace(c.Query("keyword"))
-	var auditingFlag = parseInt32Query(c, "auditingFlag")
 	var fetchAll = parseBoolQuery(c, "all")
 	var trafficOutOrder = strings.TrimSpace(c.Query("trafficOutOrder"))
 	var requestsOrder = strings.TrimSpace(c.Query("requestsOrder"))
@@ -40,7 +38,6 @@ func handleServersList(c *gin.Context) {
 		ServerGroupId: groupId,
 		UserId:        userId,
 		Keyword:       keyword,
-		AuditingFlag:  auditingFlag,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -64,7 +61,6 @@ func handleServersList(c *gin.Context) {
 			ServerGroupId:      groupId,
 			UserId:             userId,
 			Keyword:            keyword,
-			AuditingFlag:       auditingFlag,
 			TrafficOutAsc:      trafficOutOrder == "asc",
 			TrafficOutDesc:     trafficOutOrder == "desc",
 			RequestsAsc:        requestsOrder == "asc",
@@ -147,23 +143,12 @@ func handleServersList(c *gin.Context) {
 					}
 				}
 			}
-			var auditingIsOk = true
-			if !s.IsAuditing && s.AuditingResult != nil && !s.AuditingResult.IsOk {
-				auditingIsOk = false
-			}
-			var auditingTime = ""
-			if s.AuditingAt > 0 {
-				auditingTime = timeutil.FormatTime("Y-m-d", s.AuditingAt)
-			}
 			items = append(items, gin.H{
 				"id":           s.Id,
 				"name":         s.Name,
 				"type":         s.Type,
 				"typeName":     serverconfigs.FindServerType(s.Type).GetString("name"),
 				"isOn":         s.IsOn,
-				"isAuditing":   s.IsAuditing,
-				"auditingIsOk": auditingIsOk,
-				"auditingTime": auditingTime,
 				"clusterId":    sClusterId,
 				"clusterName":  clusterName,
 				"userId":       s.UserId,
@@ -197,10 +182,6 @@ func handleServersMeta(c *gin.Context) {
 			latestServers = append(latestServers, gin.H{"id": server.Id, "name": server.Name})
 		}
 	}
-	var countAuditing int64
-	if resp, err := rpcClient.ServerRPC().CountAllEnabledServersMatch(ctx, &pb.CountAllEnabledServersMatchRequest{AuditingFlag: 1}); err == nil && resp != nil {
-		countAuditing = resp.Count
-	}
 	var countNeedFixLogs int64
 	if resp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, &pb.CountNodeLogsRequest{
 		Role:       nodeconfigs.NodeRoleNode,
@@ -215,7 +196,6 @@ func handleServersMeta(c *gin.Context) {
 	}
 	respondOK(c, gin.H{
 		"latestServers":    latestServers,
-		"countAuditing":    countAuditing,
 		"countNeedFixLogs": countNeedFixLogs,
 		"hasUsers":         hasUsers,
 	})
@@ -761,7 +741,6 @@ func handleServerDetail(c *gin.Context) {
 		"type":             s.Type,
 		"typeName":         serverconfigs.FindServerType(s.Type).GetString("name"),
 		"isOn":             s.IsOn,
-		"isAuditing":       s.IsAuditing,
 		"clusterId":        clusterId,
 		"clusterName":      clusterName,
 		"userId":           s.UserId,

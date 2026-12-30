@@ -1002,45 +1002,6 @@ func handleServerDNSRegenerate(c *gin.Context) {
 	respondOK(c, gin.H{"ok": true})
 }
 
-func handleServerNamesAudit(c *gin.Context) {
-	if denyDemoMode(c) {
-		return
-	}
-	serverId, ok := parseInt64Param(c, "serverId")
-	if !ok {
-		return
-	}
-	var req struct {
-		AuditingOK     bool   `json:"auditingOK"`
-		AuditingReason string `json:"auditingReason"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
-		return
-	}
-	req.AuditingReason = strings.TrimSpace(req.AuditingReason)
-	if !req.AuditingOK && req.AuditingReason == "" {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入审核不通过原因")
-		return
-	}
-	rpcClient, ok := getRPC(c)
-	if !ok {
-		return
-	}
-	if _, err := rpcClient.ServerRPC().UpdateServerNamesAuditing(adminRPCContext(c, rpcClient), &pb.UpdateServerNamesAuditingRequest{
-		ServerId: serverId,
-		AuditingResult: &pb.ServerNameAuditingResult{
-			IsOk:   req.AuditingOK,
-			Reason: req.AuditingReason,
-		},
-	}); err != nil {
-		respondRPCError(c, err)
-		return
-	}
-	createAuditLog(c, rpcClient, oplogs.LevelInfo, "审核网站域名")
-	respondOK(c, gin.H{"ok": true})
-}
-
 func handleServerHeaderOptions(c *gin.Context) {
 	headerType := strings.TrimSpace(c.Query("type"))
 	if headerType == "" && c.Request.Method == http.MethodPost {

@@ -477,7 +477,6 @@ export function DashboardPage() {
               <StatCard
                 label="网站列表"
                 value={formatNumber(data.countServers)}
-                hint={data.countAuditingServers > 0 ? `待审核 ${data.countAuditingServers}` : undefined}
                 icon={GlobeIcon}
                 onClick={data.canGoServers ? () => navigate('/servers') : undefined}
               />

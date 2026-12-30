@@ -7,6 +7,7 @@ import { WindowMinimalScrollbar } from '@/components/MinimalScrollbar'
 import { ConsoleLayout } from '@/layouts/ConsoleLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegionValidatePage } from '@/pages/RegionValidatePage'
+import { LogTabsLayout } from '@/pages/log/LogTopTabs'
 import { SettingsTabsLayout } from '@/pages/settings/SettingsTopTabs'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -466,9 +467,11 @@ export function App() {
             <Route path="/admins" element={<AdminsPage />} />
             <Route path="/admins/:adminId" element={<AdminDetailPage />} />
             <Route path="/admins/:adminId/:section" element={<AdminDetailPage />} />
-            <Route path="/log" element={<AuditLogsPage />} />
-            <Route path="/log/settings" element={<LogSettingsPage />} />
-            <Route path="/log/clean" element={<LogCleanPage />} />
+            <Route element={<LogTabsLayout />}>
+              <Route path="/log" element={<AuditLogsPage />} />
+              <Route path="/log/settings" element={<LogSettingsPage />} />
+              <Route path="/log/clean" element={<LogCleanPage />} />
+            </Route>
             <Route path="/profile" element={<ProfilePage />} />
 
             {/* DB & Settings */}

@@ -261,11 +261,6 @@ export function ConsoleLayout() {
         label: '日志审计',
         path: '/log',
         icon: ClockCounterClockwiseIcon,
-        subItems: [
-          { label: '日志列表', path: '/log' },
-          { label: '日志设置', path: '/log/settings' },
-          { label: '清理日志', path: '/log/clean' },
-        ],
       },
       {
         code: 'settings',
@@ -442,8 +437,7 @@ export function ConsoleLayout() {
                               sub.path === '/servers' ||
                               sub.path === '/clusters' ||
                               sub.path === '/dns' ||
-                              sub.path === '/settings' ||
-                              sub.path === '/log'
+                              sub.path === '/settings'
                             const subActive =
                               item.code === 'settings'
                                 ? sub.path === '/settings/advanced'

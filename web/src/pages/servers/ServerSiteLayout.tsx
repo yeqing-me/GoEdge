@@ -20,7 +20,6 @@ export interface ServerSummary {
   type: string
   typeName: string
   isOn: boolean
-  isAuditing?: boolean
   clusterId: number
   clusterName: string
   userId?: number

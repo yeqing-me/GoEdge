@@ -5,7 +5,6 @@ import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -14,7 +13,6 @@ import {
   IconActionButton,
   LevelBadge,
   LoadingState,
-  PageHeader,
   PaginationBar,
   SuccessBanner,
 } from '@/components/common'
@@ -31,7 +29,6 @@ interface AuditLogItem {
 }
 
 export function AuditLogsPage() {
-  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<AuditLogItem> | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -105,41 +102,29 @@ export function AuditLogsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader
-        title="日志审计"
-        description="记录管理员与平台用户的系统操作行为"
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => navigate('/log/settings')}>
-              日志设置
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => navigate('/log/clean')}>
-              清理日志
-            </Button>
-            {logConfig.canClean !== false && (
-              <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
-                清理 30 天前日志
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                const search = new URLSearchParams()
-                if (dayFrom) search.set('dayFrom', dayFrom)
-                if (dayTo) search.set('dayTo', dayTo)
-                if (keyword) search.set('keyword', keyword)
-                if (level) search.set('level', level)
-                if (userType) search.set('userType', userType)
-                window.location.href = `/api/v1/logs/export?${search.toString()}`
-              }}
-            >
-              导出 Excel
-            </Button>
-          </div>
-        }
-      />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {logConfig.canClean !== false && (
+          <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
+            清理 30 天前日志
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            const search = new URLSearchParams()
+            if (dayFrom) search.set('dayFrom', dayFrom)
+            if (dayTo) search.set('dayTo', dayTo)
+            if (keyword) search.set('keyword', keyword)
+            if (level) search.set('level', level)
+            if (userType) search.set('userType', userType)
+            window.location.href = `/api/v1/logs/export?${search.toString()}`
+          }}
+        >
+          导出 Excel
+        </Button>
+      </div>
 
       <form
         className="flex flex-wrap items-center gap-2"

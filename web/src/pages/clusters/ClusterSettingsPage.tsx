@@ -1452,7 +1452,6 @@ export function ClusterSettingsPage() {
             { path: 'httpAll.matchDomainStrictly', label: '禁止未绑定域名访问', type: 'switch', description: '选中后，表示禁止未在网站绑定的域名和IP访问。' },
             { path: 'httpAll.allowNodeIP', label: '允许使用节点IP访问', type: 'switch', description: '选中后，表示允许直接使用节点IP访问网站。' },
             { path: 'httpAll.defaultDomain', label: '默认域名', description: '例外域名或使用节点IP访问时使用的默认域名；如果指定的域名在集群里已经绑定到某个网站，则相当于直接访问该网站。' },
-            { path: 'httpAll.domainAudit', label: '域名变更时需要审核', type: 'number', description: '选中后，用户在创建和修改域名时需要管理员审核通过才能生效。' },
             { path: 'httpAccessLog.isOn', label: '允许记录访问日志', type: 'switch', description: '选中后，表示允许当前集群下的网站记录访问日志，否则当前集群下的所有网站都不会记录访问日志。' },
             { path: 'httpAccessLog.enableRequestHeaders', label: '记录请求报头', type: 'switch', description: '选中后，表示在访问日志中记录请求报头。' },
             { path: 'httpAccessLog.enableResponseHeaders', label: '记录响应报头', type: 'switch', description: '选中后，表示在访问日志中记录响应报头。' },
