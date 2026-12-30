@@ -27,7 +27,7 @@ describe('ProfilePage', () => {
     expect(screen.getByDisplayValue('cdn')).toBeTruthy()
     expect(screen.getByDisplayValue('管理员')).toBeTruthy()
 
-    await userEvent.click(screen.getByRole('button', { name: '保存个人资料' }))
+    await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith('/settings/profile', {
         fullname: '管理员',

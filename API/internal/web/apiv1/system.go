@@ -43,8 +43,9 @@ func handleSystemStatus(c *gin.Context) {
 
 	uiConfig, err := configloaders.LoadAdminUIConfig()
 	if err == nil && uiConfig != nil {
-		if len(uiConfig.AdminSystemName) > 0 {
-			result.SystemName = uiConfig.AdminSystemName
+		if len(uiConfig.ProductName) > 0 {
+			result.ProductName = uiConfig.ProductName
+			result.SystemName = uiConfig.ProductName
 		}
 		if len(uiConfig.Version) > 0 {
 			result.Version = uiConfig.Version

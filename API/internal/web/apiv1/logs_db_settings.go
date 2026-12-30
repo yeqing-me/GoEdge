@@ -376,6 +376,7 @@ func handleSettingsUIGet(c *gin.Context) {
 		uiConfig.TimeZone = nodeconfigs.DefaultTimeZoneLocation
 	}
 	var result = parseJSONMap(jsonBytes(uiConfig, map[string]any{}))
+	delete(result, "adminSystemName")
 	result["timeZoneGroups"] = nodeconfigs.FindAllTimeZoneGroups()
 	result["timeZoneLocations"] = nodeconfigs.FindAllTimeZoneLocations()
 	respondOK(c, result)
@@ -399,9 +400,7 @@ func handleSettingsUIUpdate(c *gin.Context) {
 	}
 	if v, ok := body["productName"]; ok {
 		existing.ProductName = strings.TrimSpace(stringValue(v))
-	}
-	if v, ok := body["adminSystemName"]; ok {
-		existing.AdminSystemName = strings.TrimSpace(stringValue(v))
+		existing.AdminSystemName = existing.ProductName
 	}
 	if v, ok := body["showVersion"]; ok {
 		existing.ShowVersion = boolValue(v)
@@ -432,10 +431,6 @@ func handleSettingsUIUpdate(c *gin.Context) {
 	}
 	if strings.TrimSpace(existing.ProductName) == "" {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入产品名称")
-		return
-	}
-	if strings.TrimSpace(existing.AdminSystemName) == "" {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入管理员系统名称")
 		return
 	}
 	if existing.DefaultPageSize <= 0 {

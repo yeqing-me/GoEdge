@@ -20,7 +20,6 @@ interface TimeZoneLocation {
 
 interface UIConfig {
   productName: string
-  adminSystemName: string
   showVersion: boolean
   version: string
   showFinance: boolean
@@ -82,7 +81,6 @@ export function SettingsPage() {
 
   const [ui, setUi] = useState<UIConfig>({
     productName: '',
-    adminSystemName: '',
     showVersion: true,
     version: '',
     showFinance: false,
@@ -134,7 +132,6 @@ export function SettingsPage() {
         const value = uiRes.value as UIConfig & { timeZoneLocations?: TimeZoneLocation[] }
         setUi({
           productName: value.productName || '',
-          adminSystemName: value.adminSystemName || '',
           showVersion: Boolean(value.showVersion),
           version: value.version || '',
           showFinance: Boolean(value.showFinance),
@@ -314,14 +311,6 @@ export function SettingsPage() {
             </div>
             <div className="flex flex-col gap-1">
               <Input
-                label="管理员系统名称 *"
-                value={ui.adminSystemName}
-                onChange={(e) => setUi({ ...ui, adminSystemName: e.target.value })}
-              />
-              <Text variant="secondary" size="xs">当前管理系统界面上显示的名称。</Text>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Input
                 label="定制版本号"
                 value={ui.version}
                 onChange={(e) => setUi({ ...ui, version: e.target.value })}
@@ -418,10 +407,14 @@ export function SettingsPage() {
           <div className="flex max-w-xl flex-col gap-4">
             <Text variant="secondary" size="xs">当前安全设置只适用于管理系统，对用户网站没有任何影响。</Text>
             <div className="flex flex-col gap-1">
-              <Input
+              <Select
                 label="Frame嵌套条件"
                 value={sec.frame}
-                onChange={(e) => setSec({ ...sec, frame: e.target.value })}
+                onValueChange={(v) => setSec({ ...sec, frame: String(v ?? '') })}
+                items={[
+                  { value: '', label: '不限制' },
+                  { value: 'SAMEORIGIN', label: '仅限同域名' },
+                ]}
               />
               <Text variant="secondary" size="xs">当前服务被别的网页框架嵌套的条件限制。</Text>
             </div>
@@ -561,84 +554,99 @@ export function SettingsPage() {
       )}
 
       {tab === 'updates' && (
-        <LayerCard className="p-6">
-          <div className="flex max-w-xl flex-col gap-4">
-            {(upgrading || upgradingDB) && (
-              <Text variant="secondary" size="sm">
-                {upgradingDB ? '正在升级数据库...' : `正在下载并升级到新版本, 请耐心等待 ${upgradeProgress.toFixed(2)}% ...`}
-              </Text>
-            )}
-            <div className="flex items-center justify-between">
-              <Text variant="secondary" size="sm">
-                当前已安装版本
-              </Text>
-              <Badge variant="secondary">v{updates.currentVersion}</Badge>
+        <div className="flex max-w-2xl flex-col gap-4">
+          <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+            <div className="flex items-center justify-between gap-4 px-4 py-4">
+              <div className="flex flex-col gap-1">
+                <div className="text-sm font-medium text-kumo-default">当前版本</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">v{updates.currentVersion}</Badge>
+                  {updates.newVersion && !updateResult?.hasNew && (
+                    <Badge variant="success">可用新版本 v{updates.newVersion}</Badge>
+                  )}
+                </div>
+              </div>
+              <Button variant="secondary" size="sm" loading={checking} onClick={() => void checkUpdates()}>
+                检查更新
+              </Button>
             </div>
+
             {updates.ignoredVersion && (
-              <div className="flex items-center justify-between">
-                <Text variant="secondary" size="sm">
-                  已忽略版本 v{updates.ignoredVersion}
-                </Text>
-                <Button variant="ghost" size="sm" loading={saving} onClick={() => void resetIgnoredVersion()}>
+              <div className="flex items-center justify-between gap-4 px-4 py-4">
+                <div className="flex flex-col gap-1">
+                  <div className="text-sm font-medium text-kumo-default">已忽略版本</div>
+                  <Text variant="secondary" size="xs">
+                    v{updates.ignoredVersion}
+                  </Text>
+                </div>
+                <Button variant="secondary" size="sm" loading={saving} onClick={() => void resetIgnoredVersion()}>
                   重置
                 </Button>
               </div>
             )}
-            {updates.newVersion && !updateResult?.hasNew && (
-              <div className="flex items-center justify-between">
-                <Text variant="secondary" size="sm">
-                  可用新版本
+
+            <div className="flex items-center justify-between gap-4 px-4 py-4">
+              <div className="flex flex-col gap-0.5">
+                <div className="text-sm font-medium text-kumo-default">自动检查版本更新</div>
+                <Text variant="secondary" size="xs">
+                  选中后系统将定时检查是否有新版本更新。
                 </Text>
-                <Badge variant="success">v{updates.newVersion}</Badge>
               </div>
-            )}
-            <div className="flex flex-col gap-1">
               <Switch
-                label="自动检查版本更新"
                 checked={updates.autoCheck}
                 onCheckedChange={(v) => setUpdates({ ...updates, autoCheck: v })}
               />
-              <Text variant="secondary" size="xs">选中后系统将定时检查是否有新版本更新。</Text>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" loading={saving} onClick={() => void saveUpdates()}>
-                保存更新设置
-              </Button>
-              <Button variant="secondary" loading={checking} onClick={() => void checkUpdates()}>
-                检查更新
-              </Button>
-            </div>
-            {updateResult && (
-              <div className="flex flex-col gap-2 border-t border-kumo-line pt-4">
-                <Text variant={updateResult.isOk ? 'success' : 'secondary'} size="sm">
-                  {updateResult.message}
-                </Text>
-                {updateResult.hasNew && updateResult.version && updateResult.dlURL && (
+
+            {(upgrading || upgradingDB || updateResult) && (
+              <div className="flex flex-col gap-3 px-4 py-4">
+                {(upgrading || upgradingDB) && (
+                  <Text variant="secondary" size="sm">
+                    {upgradingDB
+                      ? '正在升级数据库...'
+                      : `正在下载并升级到新版本，请耐心等待 ${upgradeProgress.toFixed(2)}% ...`}
+                  </Text>
+                )}
+                {updateResult && (
                   <>
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="primary" size="sm" loading={upgrading} onClick={() => void installUpdate(updateResult.dlURL || '')}>
-                        安装此版本
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={saving}
-                        onClick={() => void ignoreVersion(updateResult.version || '')}
-                      >
-                        忽略此版本
-                      </Button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Text variant={updateResult.isOk ? 'success' : 'secondary'} size="sm">
+                        {updateResult.message}
+                      </Text>
+                      {updateResult.hasNew && updateResult.version && updateResult.dlURL && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={upgrading}
+                            onClick={() => void installUpdate(updateResult.dlURL || '')}
+                          >
+                            安装此版本
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={saving}
+                            onClick={() => void ignoreVersion(updateResult.version || '')}
+                          >
+                            忽略此版本
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    {updateResult.day && (
-                      <Text variant="secondary" size="sm">
-                        发布日期: {updateResult.day}
+                    {updateResult.hasNew && updateResult.day && (
+                      <Text variant="secondary" size="xs">
+                        发布日期：{updateResult.day}
                       </Text>
                     )}
-                    {updateResult.description && (
-                      <pre className="whitespace-pre-wrap break-all text-sm text-kumo-subtle">{updateResult.description}</pre>
+                    {updateResult.hasNew && updateResult.description && (
+                      <pre className="whitespace-pre-wrap break-all rounded-lg bg-kumo-recessed p-3 text-xs text-kumo-subtle">
+                        {updateResult.description}
+                      </pre>
                     )}
-                    {updateResult.docURL && (
+                    {updateResult.hasNew && updateResult.docURL && (
                       <Text variant="secondary" size="xs">
-                        完整变更说明: {updateResult.docURL}
+                        完整变更说明：{updateResult.docURL}
                       </Text>
                     )}
                   </>
@@ -646,7 +654,13 @@ export function SettingsPage() {
               </div>
             )}
           </div>
-        </LayerCard>
+
+          <div>
+            <Button variant="primary" loading={saving} onClick={() => void saveUpdates()}>
+              保存
+            </Button>
+          </div>
+        </div>
       )}
 
     </div>

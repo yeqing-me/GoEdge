@@ -112,7 +112,6 @@ func loadAdminUIConfig() (*systemconfigs.AdminUIConfig, error) {
 func defaultAdminUIConfig() *systemconfigs.AdminUIConfig {
 	var config = &systemconfigs.AdminUIConfig{
 		ProductName:     langs.DefaultMessage(codes.AdminUI_DefaultProductName),
-		AdminSystemName: langs.DefaultMessage(codes.AdminUI_DefaultSystemName),
 		ShowVersion:     true,
 		ShowFinance:     true,
 		DefaultPageSize: 10,

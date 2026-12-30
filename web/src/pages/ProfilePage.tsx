@@ -1,6 +1,7 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
 import { ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
@@ -18,6 +19,7 @@ export function ProfilePage() {
   const [notice, setNotice] = useState('')
   const [profile, setProfile] = useState<ProfileConfig>({ id: 0, username: '', fullname: '' })
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -37,6 +39,10 @@ export function ProfilePage() {
   }, [load])
 
   async function saveProfile() {
+    if (newPassword && newPassword !== confirmPassword) {
+      setError('两次输入的密码不一致')
+      return
+    }
     setSaving(true)
     setError('')
     setNotice('')
@@ -47,6 +53,7 @@ export function ProfilePage() {
         password: newPassword,
       })
       setNewPassword('')
+      setConfirmPassword('')
       setNotice('个人资料与登录信息已更新')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -66,25 +73,40 @@ export function ProfilePage() {
 
       <LayerCard className="p-6">
         <div className="flex max-w-xl flex-col gap-4">
-          <Input
-            label="用户名"
-            value={profile.username}
-            onChange={(e) => setProfile({ ...profile, username: e.target.value })}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label="登录用户名 *"
+              value={profile.username}
+              onChange={(e) => setProfile({ ...profile, username: e.target.value })}
+            />
+            <Text variant="secondary" size="xs">只能含有英文、数字或下划线。</Text>
+          </div>
           <Input
             label="全名 / 显示名称"
             value={profile.fullname}
             onChange={(e) => setProfile({ ...profile, fullname: e.target.value })}
           />
-          <Input
-            label="新密码（留空表示不修改）"
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label="新密码"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">不填表示保留原有密码。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input
+              label="确认密码"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">不填表示保留原有密码。</Text>
+          </div>
           <div>
             <Button variant="primary" loading={saving} onClick={saveProfile}>
-              保存个人资料
+              保存
             </Button>
           </div>
         </div>

@@ -1320,7 +1320,7 @@ func handleAdminOTPQRCode(c *gin.Context) {
 	uiConfig, _ := configloaders.LoadAdminUIConfig()
 	issuer := ""
 	if uiConfig != nil {
-		issuer = uiConfig.AdminSystemName
+		issuer = uiConfig.ProductName
 	}
 	respondOTPQRCode(c, stringValue(loginParams["secret"]), adminResp.Admin.Username, issuer, "OTP-ADMIN-"+adminResp.Admin.Username+".png")
 }
@@ -1447,7 +1447,7 @@ func handleUIOptions(kind string) gin.HandlerFunc {
 				if codes == nil {
 					codes = []string{}
 				}
-				items = append(items, gin.H{"id": country.Id, "name": country.Name, "fullname": strings.TrimSpace(letter + " " + country.Name), "codes": codes})
+				items = append(items, gin.H{"id": country.Id, "name": country.Name, "letter": letter, "fullname": strings.TrimSpace(letter + " " + country.Name), "codes": codes})
 			}
 			respondOK(c, gin.H{"countries": items, "items": items})
 		case "provinces":

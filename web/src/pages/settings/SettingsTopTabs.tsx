@@ -33,12 +33,6 @@ export const BASIC_SETTINGS_TABS: SettingsTabDef[] = [
     isActive: (pathname, queryTab) =>
       pathname === '/settings/updates' || (pathname === '/settings' && queryTab === 'updates'),
   },
-  {
-    key: 'login',
-    label: '登录设置',
-    to: '/settings/login',
-    isActive: (pathname) => pathname === '/settings/login',
-  },
 ]
 
 export const ADVANCED_SETTINGS_TABS: SettingsTabDef[] = [

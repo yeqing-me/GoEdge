@@ -64,10 +64,10 @@ export function FileUploadField({
           if (file) void upload(file)
         }}
       >
-        {fileId && fileId > 0 && previewUrl && (
+        {(fileId ?? 0) > 0 && previewUrl && (
           <img src={previewUrl} alt="" className="size-8 rounded border border-kumo-line object-contain" />
         )}
-        {fileId && fileId > 0 && (
+        {(fileId ?? 0) > 0 && (
           <a
             href={previewUrl || `/api/v1/files/${fileId}`}
             target="_blank"
@@ -91,7 +91,7 @@ export function FileUploadField({
         <Button variant="secondary" size="sm" icon={UploadIcon} loading={uploading} onClick={() => inputRef.current?.click()}>
           选择文件
         </Button>
-        {fileId && fileId > 0 && onClear && (
+        {(fileId ?? 0) > 0 && onClear && (
           <Button variant="ghost" size="sm" onClick={onClear}>
             清除
           </Button>
