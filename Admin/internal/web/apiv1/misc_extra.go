@@ -1,0 +1,1013 @@
+// Copyright 2026 YeqingKy. All rights reserved. https://github.com/yeqing-me/GoEdge
+
+package apiv1
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
+	"github.com/TeaOSLab/EdgeAdmin/internal/configs"
+	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
+	"github.com/TeaOSLab/EdgeAdmin/internal/utils/apinodeutils"
+	adminserverutils "github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/settings/server/admin-server-utils"
+	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
+	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
+	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
+	"github.com/gin-gonic/gin"
+	"github.com/iwind/TeaGo/Tea"
+	timeutil "github.com/iwind/TeaGo/utils/time"
+	"gopkg.in/yaml.v3"
+)
+
+// ==================== DB Node Detail / Update / Tables / Logs ====================
+
+func handleDBNodeDetail(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	resp, err := rpcClient.DBNodeRPC().FindEnabledDBNode(ctx, &pb.FindEnabledDBNodeRequest{DbNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if resp.DbNode == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到数据库节点")
+		return
+	}
+	n := resp.DbNode
+	statusOk := false
+	statusError := ""
+	if st, err := rpcClient.DBNodeRPC().CheckDBNodeStatus(ctx, &pb.CheckDBNodeStatusRequest{DbNodeId: nodeId}); err == nil && st != nil && st.DbNodeStatus != nil {
+		statusOk = st.DbNodeStatus.IsOk
+		statusError = st.DbNodeStatus.Error
+	}
+	respondOK(c, gin.H{
+		"id": n.Id, "name": n.Name, "host": n.Host, "port": n.Port, "database": n.Database,
+		"username": n.Username, "isOn": n.IsOn, "description": n.Description,
+		"charset": n.Charset, "statusOk": statusOk, "statusError": statusError,
+	})
+}
+
+func handleDBNodeUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	var req struct {
+		Name        string `json:"name"`
+		Host        string `json:"host"`
+		Port        int32  `json:"port"`
+		Database    string `json:"database"`
+		Username    string `json:"username"`
+		Password    string `json:"password"`
+		Description string `json:"description"`
+		IsOn        bool   `json:"isOn"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Host) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入节点名称和主机地址")
+		return
+	}
+	if req.Port <= 0 {
+		req.Port = 3306
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	existing, err := rpcClient.DBNodeRPC().FindEnabledDBNode(ctx, &pb.FindEnabledDBNodeRequest{DbNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if existing.DbNode == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到数据库节点")
+		return
+	}
+	password := req.Password
+	if password == "" {
+		password = existing.DbNode.Password
+	}
+	_, err = rpcClient.DBNodeRPC().UpdateDBNode(ctx, &pb.UpdateDBNodeRequest{
+		DbNodeId: nodeId, IsOn: req.IsOn, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description),
+		Host: strings.TrimSpace(req.Host), Port: req.Port, Database: strings.TrimSpace(req.Database),
+		Username: strings.TrimSpace(req.Username), Password: password,
+	})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+func handleDBNodeTables(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.DBNodeRPC().FindAllDBNodeTables(adminRPCContext(c, rpcClient), &pb.FindAllDBNodeTablesRequest{DbNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	items := []gin.H{}
+	for _, t := range resp.DbNodeTables {
+		if !t.IsBaseTable || (!t.CanClean && !t.CanDelete) {
+			continue
+		}
+		items = append(items, gin.H{
+			"name": t.Name, "rows": t.Rows, "size": formatBytesShort(uint64(t.DataLength + t.IndexLength)),
+			"canClean": t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
+		})
+	}
+	respondOK(c, gin.H{"items": items})
+}
+
+func handleDBNodeTableAction(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if denyDemoMode(c) {
+			return
+		}
+		nodeId, ok := parseInt64Param(c, "nodeId")
+		if !ok {
+			return
+		}
+		table := strings.TrimSpace(c.Param("table"))
+		if table == "" {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "缺少表名")
+			return
+		}
+		rpcClient, ok := getRPC(c)
+		if !ok {
+			return
+		}
+		ctx := adminRPCContext(c, rpcClient)
+		var err error
+		if action == "clean" {
+			_, err = rpcClient.DBNodeRPC().TruncateDBNodeTable(ctx, &pb.TruncateDBNodeTableRequest{DbNodeId: nodeId, DbNodeTable: table})
+		} else {
+			_, err = rpcClient.DBNodeRPC().DeleteDBNodeTable(ctx, &pb.DeleteDBNodeTableRequest{DbNodeId: nodeId, DbNodeTable: table})
+		}
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		respondOK(c, gin.H{"ok": true})
+	}
+}
+
+func handleDBNodeLogs(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	page, size, offset := parsePagination(c, 20)
+	req := &pb.CountNodeLogsRequest{Role: nodeconfigs.NodeRoleDatabase, NodeId: nodeId, Level: strings.TrimSpace(c.Query("level")), Keyword: strings.TrimSpace(c.Query("keyword")), DayFrom: c.Query("dayFrom"), DayTo: c.Query("dayTo")}
+	countResp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, req)
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	items := []gin.H{}
+	if countResp.Count > 0 {
+		resp, err := rpcClient.NodeLogRPC().ListNodeLogs(ctx, &pb.ListNodeLogsRequest{
+			Role: nodeconfigs.NodeRoleDatabase, NodeId: nodeId, Level: req.Level, Keyword: req.Keyword,
+			DayFrom: req.DayFrom, DayTo: req.DayTo, Offset: offset, Size: size,
+		})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		for _, l := range resp.NodeLogs {
+			items = append(items, gin.H{
+				"id": l.Id, "tag": l.Tag, "description": l.Description, "level": l.Level,
+				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", l.CreatedAt),
+			})
+		}
+	}
+	respondOK(c, pagedResponse(items, countResp.Count, page, size))
+}
+
+// ==================== Log Settings / Summary ====================
+
+func handleLogSettingsGet(c *gin.Context) {
+	config, err := configloaders.LoadLogConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, config)
+}
+
+func handleLogSettingsUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	var req systemconfigs.LogConfig
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
+		return
+	}
+	config, err := configloaders.LoadLogConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	config.Capacity = req.Capacity
+	config.CanChange = req.CanChange
+	if req.CanChange {
+		config.CanDelete = req.CanDelete
+		config.CanClean = req.CanClean
+		config.Days = req.Days
+	}
+	if err := configloaders.UpdateLogConfig(config); err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+func handleLogsSize(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.LogRPC().SumLogsSize(adminRPCContext(c, rpcClient), &pb.SumLogsSizeRequest{})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"sizeBytes": resp.SizeBytes, "sizeText": formatBytesShort(uint64(resp.SizeBytes))})
+}
+
+func handleLogsCleanAll(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	_, err := rpcClient.LogRPC().CleanLogsPermanently(adminRPCContext(c, rpcClient), &pb.CleanLogsPermanentlyRequest{ClearAll: true})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+// ==================== Settings: Server / Login / Database ====================
+
+func handleSettingsServerGet(c *gin.Context) {
+	cfg, err := adminserverutils.LoadServerConfig()
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{
+		"http":    gin.H{"isOn": cfg.Http.On, "listens": cfg.Http.Listen},
+		"https":   gin.H{"isOn": cfg.Https.On, "listens": cfg.Https.Listen, "cert": cfg.Https.Cert, "key": cfg.Https.Key},
+		"changed": adminserverutils.ServerConfigIsChanged,
+	})
+}
+
+func normalizeListenList(listens []string, defaultPort string) []string {
+	result := []string{}
+	for _, addr := range listens {
+		addr = strings.TrimSpace(addr)
+		if addr == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			addr += ":" + defaultPort
+		}
+		result = append(result, addr)
+	}
+	return result
+}
+
+func handleSettingsServerUpdate(kind string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if denyDemoMode(c) {
+			return
+		}
+		var req struct {
+			IsOn    bool     `json:"isOn"`
+			Listens []string `json:"listens"`
+			CertId  int64    `json:"certId"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil || len(req.Listens) == 0 {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入绑定地址")
+			return
+		}
+		cfg, err := adminserverutils.LoadServerConfig()
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		if kind == "http" {
+			cfg.Http.On = req.IsOn
+			cfg.Http.Listen = normalizeListenList(req.Listens, "80")
+		} else {
+			cfg.Https.On = req.IsOn
+			cfg.Https.Listen = normalizeListenList(req.Listens, "443")
+			if req.CertId > 0 {
+				rpcClient, ok := getRPC(c)
+				if !ok {
+					return
+				}
+				certResp, err := rpcClient.SSLCertRPC().FindEnabledSSLCertConfig(adminRPCContext(c, rpcClient), &pb.FindEnabledSSLCertConfigRequest{SslCertId: req.CertId})
+				if err != nil {
+					respondRPCError(c, err)
+					return
+				}
+				if len(certResp.SslCertJSON) == 0 {
+					respondError(c, http.StatusBadRequest, errorCodeBadRequest, "选择的证书已失效")
+					return
+				}
+				cfgMap := parseJSONMap(certResp.SslCertJSON)
+				if err := os.WriteFile(Tea.ConfigFile("https.key.pem"), []byte(stringValue(cfgMap["keyData"])), 0600); err != nil {
+					respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存密钥失败："+err.Error())
+					return
+				}
+				if err := os.WriteFile(Tea.ConfigFile("https.cert.pem"), []byte(stringValue(cfgMap["certData"])), 0644); err != nil {
+					respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存证书失败："+err.Error())
+					return
+				}
+				cfg.Https.Key = "configs/https.key.pem"
+				cfg.Https.Cert = "configs/https.cert.pem"
+			}
+		}
+		if err := adminserverutils.WriteServerConfig(cfg); err != nil {
+			respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
+			return
+		}
+		respondOK(c, gin.H{"ok": true})
+	}
+}
+
+func handleSettingsLoginGet(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.AdminRPC().FindEnabledAdmin(adminRPCContext(c, rpcClient), &pb.FindEnabledAdminRequest{AdminId: currentAdminID(c)})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if resp.Admin == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到管理员")
+		return
+	}
+	respondOK(c, gin.H{"username": resp.Admin.Username, "fullname": resp.Admin.Fullname})
+}
+
+func handleSettingsLoginUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	var req struct {
+		Username  string `json:"username"`
+		Password  string `json:"password"`
+		Password2 string `json:"password2"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Username) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入登录用户名")
+		return
+	}
+	if req.Password != "" && req.Password2 != "" && req.Password != req.Password2 {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "两次输入的密码不一致")
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	var adminId = currentAdminID(c)
+	existsResp, err := rpcClient.AdminRPC().CheckAdminUsername(ctx, &pb.CheckAdminUsernameRequest{AdminId: adminId, Username: strings.TrimSpace(req.Username)})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if existsResp.Exists {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "此用户名已经被别的管理员使用")
+		return
+	}
+	_, err = rpcClient.AdminRPC().UpdateAdminLogin(ctx, &pb.UpdateAdminLoginRequest{AdminId: adminId, Username: strings.TrimSpace(req.Username), Password: req.Password})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	_ = configloaders.NotifyAdminModuleMappingChange()
+	respondOK(c, gin.H{"ok": true})
+}
+
+func loadDatabaseFileConfig() *configs.SimpleDBConfig {
+	data, err := os.ReadFile(Tea.ConfigFile("api_db.yaml"))
+	if err != nil {
+		return &configs.SimpleDBConfig{}
+	}
+	cfg := &configs.SimpleDBConfig{}
+	if yaml.Unmarshal(data, cfg) != nil {
+		return &configs.SimpleDBConfig{}
+	}
+	return cfg
+}
+
+func handleSettingsDatabaseGet(c *gin.Context) {
+	cfg := loadDatabaseFileConfig()
+	host := cfg.Host
+	port := "3306"
+	if h, p, err := net.SplitHostPort(cfg.Host); err == nil {
+		host, port = h, p
+	}
+	respondOK(c, gin.H{
+		"host": host, "port": port, "username": cfg.User, "password": "",
+		"database": cfg.Database, "hasPassword": cfg.Password != "",
+	})
+}
+
+func handleSettingsDatabaseUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	var req struct {
+		Host     string `json:"host"`
+		Port     int32  `json:"port"`
+		Database string `json:"database"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Host) == "" || strings.TrimSpace(req.Database) == "" || strings.TrimSpace(req.Username) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请完整填写数据库连接配置")
+		return
+	}
+	if req.Port <= 0 {
+		req.Port = 3306
+	}
+	existing := loadDatabaseFileConfig()
+	password := req.Password
+	if password == "" {
+		password = existing.Password
+	}
+	cfg := &configs.SimpleDBConfig{
+		User: strings.TrimSpace(req.Username), Password: password, Database: strings.TrimSpace(req.Database),
+		Host: net.JoinHostPort(strings.TrimSpace(req.Host), fmt.Sprintf("%d", req.Port)),
+	}
+	if strings.Contains(cfg.Host, ":") && !strings.Contains(req.Host, ":") {
+		cfg.Host = configutils.QuoteIP(strings.TrimSpace(req.Host)) + ":" + fmt.Sprintf("%d", req.Port)
+	}
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
+		return
+	}
+	if err := os.WriteFile(Tea.ConfigFile("api_db.yaml"), data, 0600); err != nil {
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+func handleSettingsDatabaseTables(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.DBRPC().FindAllDBTables(adminRPCContext(c, rpcClient), &pb.FindAllDBTablesRequest{})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	items := []gin.H{}
+	for _, t := range resp.DbTables {
+		if !t.IsBaseTable || (!t.CanClean && !t.CanDelete) {
+			continue
+		}
+		items = append(items, gin.H{
+			"name": t.Name, "rows": t.Rows, "size": formatBytesShort(uint64(t.DataLength + t.IndexLength)),
+			"canClean": t.CanClean, "canDelete": t.CanDelete, "comment": t.Comment,
+		})
+	}
+	respondOK(c, gin.H{"items": items})
+}
+
+func handleSettingsDatabaseTableAction(action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if denyDemoMode(c) {
+			return
+		}
+		table := strings.TrimSpace(c.Param("table"))
+		if table == "" {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "缺少表名")
+			return
+		}
+		rpcClient, ok := getRPC(c)
+		if !ok {
+			return
+		}
+		ctx := adminRPCContext(c, rpcClient)
+		var err error
+		if action == "clean" {
+			_, err = rpcClient.DBRPC().TruncateDBTable(ctx, &pb.TruncateDBTableRequest{DbTable: table})
+		} else {
+			_, err = rpcClient.DBRPC().DeleteDBTable(ctx, &pb.DeleteDBTableRequest{DbTable: table})
+		}
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		respondOK(c, gin.H{"ok": true})
+	}
+}
+
+func handleSettingsDatabaseCleanSettingGet(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.SysSettingRPC().ReadSysSetting(adminRPCContext(c, rpcClient), &pb.ReadSysSettingRequest{Code: systemconfigs.SettingCodeDatabaseConfigSetting})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	val := map[string]any{}
+	if len(resp.ValueJSON) > 0 {
+		val = parseJSONMap(resp.ValueJSON)
+	}
+	if len(val) == 0 {
+		val = parseJSONMap(jsonBytes(systemconfigs.NewDatabaseConfig(), map[string]any{}))
+	}
+	respondOK(c, val)
+}
+
+func handleSettingsDatabaseCleanSettingUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	body, ok := bindJSONMap(c)
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	_, err := rpcClient.SysSettingRPC().UpdateSysSetting(adminRPCContext(c, rpcClient), &pb.UpdateSysSettingRequest{
+		Code: systemconfigs.SettingCodeDatabaseConfigSetting, ValueJSON: jsonBytes(body, map[string]any{}),
+	})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+// ==================== API Nodes ====================
+
+func apiNodeItem(n *pb.APINode) gin.H {
+	status := parseJSONMap(n.StatusJSON)
+	return gin.H{
+		"id": n.Id, "name": n.Name, "description": n.Description, "isOn": n.IsOn, "isPrimary": n.IsPrimary,
+		"uniqueId": n.UniqueId, "secret": n.Secret, "accessAddrs": n.AccessAddrs,
+		"accessAddrsConfig": parseJSONList(n.AccessAddrsJSON),
+		"http":              parseJSONMap(n.HttpJSON), "https": parseJSONMap(n.HttpsJSON),
+		"restIsOn": n.RestIsOn, "restHttp": parseJSONMap(n.RestHTTPJSON), "restHttps": parseJSONMap(n.RestHTTPSJSON),
+		"status": status,
+	}
+}
+
+func handleAPINodeDetail(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.APINodeRPC().FindEnabledAPINode(adminRPCContext(c, rpcClient), &pb.FindEnabledAPINodeRequest{ApiNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if resp.ApiNode == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到 API 节点")
+		return
+	}
+	respondOK(c, apiNodeItem(resp.ApiNode))
+}
+
+func handleAPINodeCreate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	var req struct {
+		Name        string   `json:"name"`
+		Description string   `json:"description"`
+		IsOn        bool     `json:"isOn"`
+		RestIsOn    bool     `json:"restIsOn"`
+		IsPrimary   bool     `json:"isPrimary"`
+		AccessAddrs []string `json:"accessAddrs"`
+		Http        any      `json:"http"`
+		Https       any      `json:"https"`
+		RestHttp    any      `json:"restHttp"`
+		RestHttps   any      `json:"restHttps"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Name) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 API 节点名称")
+		return
+	}
+	if req.Http == nil && req.Https == nil {
+		req.Http = map[string]any{
+			"isOn":   true,
+			"listen": []any{map[string]any{"protocol": "http", "host": "0.0.0.0", "portRange": "8001"}},
+		}
+	}
+	var addrsConfig []any
+	for _, addr := range req.AccessAddrs {
+		addr = strings.TrimSpace(addr)
+		if addr == "" {
+			continue
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			host = addr
+			port = "8001"
+		}
+		addrsConfig = append(addrsConfig, map[string]any{"protocol": "http", "host": host, "portRange": port})
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	resp, err := rpcClient.APINodeRPC().CreateAPINode(ctx, &pb.CreateAPINodeRequest{
+		Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description),
+		HttpJSON: jsonBytes(req.Http, nil), HttpsJSON: jsonBytes(req.Https, nil),
+		AccessAddrsJSON: jsonBytes(addrsConfig, []any{}),
+		IsOn:            req.IsOn, RestIsOn: req.RestIsOn,
+		RestHTTPJSON: jsonBytes(req.RestHttp, nil), RestHTTPSJSON: jsonBytes(req.RestHttps, nil),
+	})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if req.IsPrimary {
+		_, _ = rpcClient.APINodeRPC().UpdateAPINode(ctx, &pb.UpdateAPINodeRequest{
+			ApiNodeId: resp.ApiNodeId, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description),
+			HttpJSON: jsonBytes(req.Http, nil), HttpsJSON: jsonBytes(req.Https, nil),
+			AccessAddrsJSON: jsonBytes(addrsConfig, []any{}), IsOn: req.IsOn, RestIsOn: req.RestIsOn,
+			RestHTTPJSON: jsonBytes(req.RestHttp, nil), RestHTTPSJSON: jsonBytes(req.RestHttps, nil), IsPrimary: true,
+		})
+	}
+	createAuditLog(c, rpcClient, oplogs.LevelInfo, "创建API节点 "+req.Name)
+	respondOK(c, gin.H{"id": resp.ApiNodeId})
+}
+
+func handleAPINodeUpdate(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	body, ok := bindJSONMap(c)
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	resp, err := rpcClient.APINodeRPC().FindEnabledAPINode(ctx, &pb.FindEnabledAPINodeRequest{ApiNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if resp.ApiNode == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到 API 节点")
+		return
+	}
+	n := resp.ApiNode
+	name := stringValue(body["name"])
+	if name == "" {
+		name = n.Name
+	}
+	if strings.TrimSpace(name) == "" {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 API 节点名称")
+		return
+	}
+	var val = func(key string, fallback any) any {
+		if v, ok := body[key]; ok {
+			return v
+		}
+		return fallback
+	}
+	_, err = rpcClient.APINodeRPC().UpdateAPINode(ctx, &pb.UpdateAPINodeRequest{
+		ApiNodeId: nodeId, Name: strings.TrimSpace(name),
+		Description:     stringValue(val("description", n.Description)),
+		HttpJSON:        jsonBytes(val("http", parseJSONMap(n.HttpJSON)), nil),
+		HttpsJSON:       jsonBytes(val("https", parseJSONMap(n.HttpsJSON)), nil),
+		AccessAddrsJSON: jsonBytes(val("accessAddrsConfig", parseJSONList(n.AccessAddrsJSON)), []any{}),
+		IsOn:            boolValue(val("isOn", n.IsOn)),
+		RestIsOn:        boolValue(val("restIsOn", n.RestIsOn)),
+		RestHTTPJSON:    jsonBytes(val("restHttp", parseJSONMap(n.RestHTTPJSON)), nil),
+		RestHTTPSJSON:   jsonBytes(val("restHttps", parseJSONMap(n.RestHTTPSJSON)), nil),
+		IsPrimary:       boolValue(val("isPrimary", n.IsPrimary)),
+	})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+func handleAPINodeLogs(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	page, size, offset := parsePagination(c, 20)
+	req := &pb.CountNodeLogsRequest{Role: nodeconfigs.NodeRoleAPI, NodeId: nodeId, Level: strings.TrimSpace(c.Query("level")), Keyword: strings.TrimSpace(c.Query("keyword")), DayFrom: c.Query("dayFrom"), DayTo: c.Query("dayTo")}
+	countResp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, req)
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	items := []gin.H{}
+	if countResp.Count > 0 {
+		resp, err := rpcClient.NodeLogRPC().ListNodeLogs(ctx, &pb.ListNodeLogsRequest{
+			Role: nodeconfigs.NodeRoleAPI, NodeId: nodeId, Level: req.Level, Keyword: req.Keyword,
+			DayFrom: req.DayFrom, DayTo: req.DayTo, Offset: offset, Size: size,
+		})
+		if err != nil {
+			respondRPCError(c, err)
+			return
+		}
+		for _, l := range resp.NodeLogs {
+			items = append(items, gin.H{
+				"id": l.Id, "tag": l.Tag, "description": l.Description, "level": l.Level,
+				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", l.CreatedAt),
+			})
+		}
+	}
+	respondOK(c, pagedResponse(items, countResp.Count, page, size))
+}
+
+func handleAPINodeInstall(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	resp, err := rpcClient.APINodeRPC().FindEnabledAPINode(adminRPCContext(c, rpcClient), &pb.FindEnabledAPINodeRequest{ApiNodeId: nodeId})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	if resp.ApiNode == nil {
+		respondError(c, http.StatusNotFound, errorCodeNotFound, "找不到 API 节点")
+		return
+	}
+	data, _ := os.ReadFile(Tea.ConfigFile("api_db.yaml"))
+	respondOK(c, gin.H{
+		"id": resp.ApiNode.Id, "name": resp.ApiNode.Name, "uniqueId": resp.ApiNode.UniqueId, "secret": resp.ApiNode.Secret,
+		"dbConfig": string(data),
+	})
+}
+
+func handleAPINodeUpgrade(c *gin.Context) {
+	if denyDemoMode(c) {
+		return
+	}
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	if apinodeutils.SharedManager.FindUpgrader(nodeId) != nil {
+		respondError(c, http.StatusConflict, errorCodeBadRequest, "正在升级中，无需重复提交")
+		return
+	}
+	var upgrader = apinodeutils.NewUpgrader(nodeId)
+	apinodeutils.SharedManager.AddUpgrader(upgrader)
+	defer apinodeutils.SharedManager.RemoveUpgrader(upgrader)
+	if err := upgrader.Upgrade(); err != nil {
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "升级失败："+err.Error())
+		return
+	}
+	respondOK(c, gin.H{"ok": true})
+}
+
+func handleAPIMethodStats(c *gin.Context) {
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	day := strings.TrimSpace(c.Query("day"))
+	if day == "" {
+		day = timeutil.Format("Ymd")
+	} else {
+		day = strings.ReplaceAll(day, "-", "")
+	}
+	resp, err := rpcClient.APIMethodStatRPC().FindAPIMethodStatsWithDay(adminRPCContext(c, rpcClient), &pb.FindAPIMethodStatsWithDayRequest{Day: day})
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	items := []gin.H{}
+	for _, stat := range resp.ApiMethodStats {
+		items = append(items, gin.H{
+			"id": stat.Id, "method": stat.Method, "tag": stat.Tag, "costMs": stat.CostMs,
+			"peekMs": stat.PeekMs, "countCalls": stat.CountCalls,
+		})
+	}
+	respondOK(c, gin.H{"items": items, "day": day})
+}
+
+// ==================== Server Stats ====================
+
+func handleServerStats(c *gin.Context) {
+	serverId, ok := parseInt64Param(c, "serverId")
+	if !ok {
+		return
+	}
+	rpcClient, ok := getRPC(c)
+	if !ok {
+		return
+	}
+	ctx := adminRPCContext(c, rpcClient)
+	data := gin.H{"minutely": []gin.H{}, "hourly": []gin.H{}, "daily": []gin.H{}}
+	if resp, err := rpcClient.ServerDailyStatRPC().FindLatestServerMinutelyStats(ctx, &pb.FindLatestServerMinutelyStatsRequest{ServerId: serverId, Minutes: 120}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			items = append(items, gin.H{
+				"time": stat.Minute, "bytes": stat.Bytes, "cachedBytes": stat.CachedBytes,
+				"countRequests": stat.CountRequests, "countCachedRequests": stat.CountCachedRequests,
+			})
+		}
+		data["minutely"] = items
+	}
+	if resp, err := rpcClient.ServerDailyStatRPC().FindLatestServerHourlyStats(ctx, &pb.FindLatestServerHourlyStatsRequest{ServerId: serverId, Hours: 24}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			items = append(items, gin.H{"time": stat.Hour, "bytes": stat.Bytes, "cachedBytes": stat.CachedBytes, "countRequests": stat.CountRequests})
+		}
+		data["hourly"] = items
+	}
+	if resp, err := rpcClient.ServerDailyStatRPC().FindLatestServerDailyStats(ctx, &pb.FindLatestServerDailyStatsRequest{ServerId: serverId, Days: 15}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			items = append(items, gin.H{"time": stat.Day, "bytes": stat.Bytes, "cachedBytes": stat.CachedBytes, "countRequests": stat.CountRequests})
+		}
+		data["daily"] = items
+	}
+	month := strings.TrimSpace(c.Query("month"))
+	if len(month) != 6 {
+		month = timeutil.Format("Ym")
+	}
+	data["month"] = month
+	if resp, err := rpcClient.ServerRegionCountryMonthlyStatRPC().FindTopServerRegionCountryMonthlyStats(ctx, &pb.FindTopServerRegionCountryMonthlyStatsRequest{Month: month, ServerId: serverId, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			if stat.RegionCountry != nil {
+				name = stat.RegionCountry.Name
+			}
+			items = append(items, gin.H{"name": name, "count": stat.Count})
+		}
+		data["countries"] = items
+	}
+	if resp, err := rpcClient.ServerRegionProvinceMonthlyStatRPC().FindTopServerRegionProvinceMonthlyStats(ctx, &pb.FindTopServerRegionProvinceMonthlyStatsRequest{Month: month, ServerId: serverId, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			countryName := ""
+			if stat.RegionProvince != nil {
+				name = stat.RegionProvince.Name
+			}
+			if stat.RegionCountry != nil {
+				countryName = stat.RegionCountry.Name
+			}
+			items = append(items, gin.H{"name": name, "countryName": countryName, "count": stat.Count})
+		}
+		data["provinces"] = items
+	}
+	if resp, err := rpcClient.ServerRegionCityMonthlyStatRPC().FindTopServerRegionCityMonthlyStats(ctx, &pb.FindTopServerRegionCityMonthlyStatsRequest{Month: month, ServerId: serverId, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			provinceName := ""
+			if stat.RegionCity != nil {
+				name = stat.RegionCity.Name
+			}
+			if stat.RegionProvince != nil {
+				provinceName = stat.RegionProvince.Name
+			}
+			items = append(items, gin.H{"name": name, "provinceName": provinceName, "count": stat.Count})
+		}
+		data["cities"] = items
+	}
+	if resp, err := rpcClient.ServerRegionProviderMonthlyStatRPC().FindTopServerRegionProviderMonthlyStats(ctx, &pb.FindTopServerRegionProviderMonthlyStatsRequest{Month: month, ServerId: serverId, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			if stat.RegionProvider != nil {
+				name = stat.RegionProvider.Name
+			}
+			items = append(items, gin.H{"name": name, "count": stat.Count})
+		}
+		data["providers"] = items
+	}
+	if resp, err := rpcClient.ServerClientSystemMonthlyStatRPC().FindTopServerClientSystemMonthlyStats(ctx, &pb.FindTopServerClientSystemMonthlyStatsRequest{ServerId: serverId, Month: month, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			if stat.ClientSystem != nil {
+				name = stat.ClientSystem.Name + " " + stat.Version
+			}
+			items = append(items, gin.H{"name": name, "count": stat.Count})
+		}
+		data["systems"] = items
+	}
+	if resp, err := rpcClient.ServerClientBrowserMonthlyStatRPC().FindTopServerClientBrowserMonthlyStats(ctx, &pb.FindTopServerClientBrowserMonthlyStatsRequest{ServerId: serverId, Month: month, Size: 10}); err == nil && resp != nil {
+		items := []gin.H{}
+		for _, stat := range resp.Stats {
+			name := ""
+			if stat.ClientBrowser != nil {
+				name = stat.ClientBrowser.Name + " " + stat.Version
+			}
+			items = append(items, gin.H{"name": name, "count": stat.Count})
+		}
+		data["browsers"] = items
+	}
+	if resp, err := rpcClient.ServerHTTPFirewallDailyStatRPC().ComposeServerHTTPFirewallDashboard(ctx, &pb.ComposeServerHTTPFirewallDashboardRequest{Day: timeutil.Format("Ymd"), ServerId: serverId}); err == nil && resp != nil {
+		groups := []gin.H{}
+		for _, group := range resp.HttpFirewallRuleGroups {
+			name := ""
+			if group.HttpFirewallRuleGroup != nil {
+				name = group.HttpFirewallRuleGroup.Name
+			}
+			groups = append(groups, gin.H{"name": name, "count": group.Count})
+		}
+		logDaily := []gin.H{}
+		for _, stat := range resp.LogDailyStats {
+			logDaily = append(logDaily, gin.H{"day": stat.Day, "count": stat.Count})
+		}
+		blockDaily := []gin.H{}
+		for _, stat := range resp.BlockDailyStats {
+			blockDaily = append(blockDaily, gin.H{"day": stat.Day, "count": stat.Count})
+		}
+		captchaDaily := []gin.H{}
+		for _, stat := range resp.CaptchaDailyStats {
+			captchaDaily = append(captchaDaily, gin.H{"day": stat.Day, "count": stat.Count})
+		}
+		data["waf"] = gin.H{
+			"countDailyLog":     resp.CountDailyLog,
+			"countDailyBlock":   resp.CountDailyBlock,
+			"countDailyCaptcha": resp.CountDailyCaptcha,
+			"countWeeklyBlock":  resp.CountWeeklyBlock,
+			"countMonthlyBlock": resp.CountMonthlyBlock,
+			"groups":            groups,
+			"logDailyStats":     logDaily,
+			"blockDailyStats":   blockDaily,
+			"captchaDailyStats": captchaDaily,
+		}
+	}
+	respondOK(c, data)
+}

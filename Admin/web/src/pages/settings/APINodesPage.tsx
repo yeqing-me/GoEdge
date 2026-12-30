@@ -1,13 +1,18 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
-import { TrashIcon } from '@phosphor-icons/react'
+import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
+  FormDialog,
   IconActionButton,
   LoadingState,
   PageHeader,
@@ -26,12 +31,18 @@ interface APINodeItem {
 }
 
 export function APINodesPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<APINodeItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<APINodeItem | null>(null)
   const [saving, setSaving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [accessAddrsText, setAccessAddrsText] = useState('')
+  const [isPrimary, setIsPrimary] = useState(false)
 
   const load = useCallback(
     (p = page) => {
@@ -50,6 +61,34 @@ export function APINodesPage() {
     load(page)
   }, [page, load])
 
+  async function handleCreate() {
+    setSaving(true)
+    setError('')
+    try {
+      await api.post('/settings/api-nodes', {
+        name,
+        description,
+        isOn: true,
+        restIsOn: false,
+        isPrimary,
+        accessAddrs: accessAddrsText
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      })
+      setCreateOpen(false)
+      setName('')
+      setDescription('')
+      setAccessAddrsText('')
+      setIsPrimary(false)
+      load(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '创建 API 节点失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return
     setSaving(true)
@@ -66,7 +105,20 @@ export function APINodesPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="API 节点" description="管理核心 gRPC API 节点集群与访问地址" />
+      <PageHeader
+        title="API 节点"
+        description="管理核心 gRPC API 节点集群与访问地址"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => navigate('/settings/api/method-stats')}>
+              方法耗时统计
+            </Button>
+            <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+              添加 API 节点
+            </Button>
+          </div>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
@@ -91,7 +143,13 @@ export function APINodesPage() {
                 <Table.Row key={n.id}>
                   <Table.Cell>
                     <div className="flex items-center gap-2">
-                      <span>{n.name}</span>
+                      <button
+                        type="button"
+                        className="text-left hover:underline"
+                        onClick={() => navigate(`/settings/api/nodes/${n.id}`)}
+                      >
+                        {n.name}
+                      </button>
                       {n.isPrimary && <Badge variant="primary">主节点</Badge>}
                     </div>
                   </Table.Cell>
@@ -118,6 +176,24 @@ export function APINodesPage() {
           <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
         </LayerCard>
       )}
+
+      <FormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="添加 API 节点"
+        loading={saving}
+        onSubmit={handleCreate}
+      >
+        <Input label="节点名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input label="描述" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Textarea
+          label="访问地址（每行一个，例如 1.2.3.4:8001）"
+          rows={3}
+          value={accessAddrsText}
+          onChange={(e) => setAccessAddrsText(e.target.value)}
+        />
+        <Switch label="设为主节点" checked={isPrimary} onCheckedChange={setIsPrimary} />
+      </FormDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}

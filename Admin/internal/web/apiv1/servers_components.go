@@ -97,6 +97,7 @@ func handleCertsList(c *gin.Context) {
 	var typeFilter = strings.TrimSpace(c.Query("type"))
 	page, size, offset := parsePagination(c, 20)
 
+	var isCA = typeFilter == "ca"
 	var isAvailable = typeFilter == "available"
 	var isExpired = typeFilter == "expired"
 	var expiringDays int32 = 0
@@ -107,6 +108,7 @@ func handleCertsList(c *gin.Context) {
 	}
 
 	countResp, err := rpcClient.SSLCertRPC().CountSSLCerts(ctx, &pb.CountSSLCertRequest{
+		IsCA:         isCA,
 		IsAvailable:  isAvailable,
 		IsExpired:    isExpired,
 		ExpiringDays: expiringDays,
@@ -120,6 +122,7 @@ func handleCertsList(c *gin.Context) {
 	var items = []gin.H{}
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.SSLCertRPC().ListSSLCerts(ctx, &pb.ListSSLCertsRequest{
+			IsCA:         isCA,
 			IsAvailable:  isAvailable,
 			IsExpired:    isExpired,
 			ExpiringDays: expiringDays,
@@ -665,9 +668,13 @@ func handleIPListItemsList(c *gin.Context) {
 	}
 	var ctx = adminRPCContext(c, rpcClient)
 	page, size, offset := parsePagination(c, 30)
+	var keyword = strings.TrimSpace(c.Query("keyword"))
+	var eventLevel = strings.TrimSpace(c.Query("eventLevel"))
 
 	countResp, err := rpcClient.IPItemRPC().CountIPItemsWithListId(ctx, &pb.CountIPItemsWithListIdRequest{
-		IpListId: listId,
+		IpListId:   listId,
+		Keyword:    keyword,
+		EventLevel: eventLevel,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -676,9 +683,11 @@ func handleIPListItemsList(c *gin.Context) {
 	var items = []gin.H{}
 	if countResp.Count > 0 {
 		listResp, err := rpcClient.IPItemRPC().ListIPItemsWithListId(ctx, &pb.ListIPItemsWithListIdRequest{
-			IpListId: listId,
-			Offset:   offset,
-			Size:     size,
+			IpListId:   listId,
+			Keyword:    keyword,
+			EventLevel: eventLevel,
+			Offset:     offset,
+			Size:       size,
 		})
 		if err != nil {
 			respondRPCError(c, err)
@@ -690,6 +699,7 @@ func handleIPListItemsList(c *gin.Context) {
 				"ipFrom":      item.IpFrom,
 				"ipTo":        item.IpTo,
 				"type":        item.Type,
+				"eventLevel":  item.EventLevel,
 				"reason":      item.Reason,
 				"expiredAt":   item.ExpiredAt,
 				"createdTime": timeutil.FormatTime("Y-m-d H:i:s", item.CreatedAt),

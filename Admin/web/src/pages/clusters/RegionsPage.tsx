@@ -6,6 +6,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import {
   ConfirmDialog,
@@ -26,6 +27,7 @@ interface RegionItem {
 }
 
 export function RegionsPage() {
+  const navigate = useNavigate()
   const [items, setItems] = useState<RegionItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -142,6 +144,9 @@ export function RegionsPage() {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/regions/${item.id}/nodes`)}>
+                        节点
+                      </Button>
                       <IconActionButton label="修改区域" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
                       <IconActionButton label="删除区域" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
                     </div>

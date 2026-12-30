@@ -355,6 +355,10 @@ func handleSettingsSecurityUpdate(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
 		return
 	}
+	if err := req.Init(); err != nil {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "允许访问的 IP 格式错误: "+err.Error())
+		return
+	}
 	if err := configloaders.UpdateSecurityConfig(&req); err != nil {
 		respondRPCError(c, err)
 		return

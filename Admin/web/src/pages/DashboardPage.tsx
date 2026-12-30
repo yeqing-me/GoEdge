@@ -139,6 +139,8 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [chartTab, setChartTab] = useState('hourly')
+  const [restartingLocalAPI, setRestartingLocalAPI] = useState(false)
+  const [restartError, setRestartError] = useState('')
 
   const load = () => {
     setLoading(true)
@@ -148,6 +150,31 @@ export function DashboardPage() {
       .then((result) => setData(result))
       .catch((err) => setError(err instanceof ApiError ? err.message : '加载失败，请稍后重试'))
       .finally(() => setLoading(false))
+  }
+
+  async function dismissXFFPrompt() {
+    try {
+      await api.post('/settings/security/dismiss-xff-prompt')
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '关闭提示失败')
+    }
+  }
+
+  async function restartLocalAPINode(exePath: string) {
+    if (restartingLocalAPI) return
+    setRestartingLocalAPI(true)
+    setRestartError('')
+    try {
+      await api.post('/dashboard/restart-local-api', { exePath })
+      window.setTimeout(() => {
+        load()
+        setRestartingLocalAPI(false)
+      }, 5000)
+    } catch (err) {
+      setRestartError(err instanceof ApiError ? err.message : '重启本地 API 节点失败')
+      setRestartingLocalAPI(false)
+    }
   }
 
   useEffect(() => {
@@ -178,6 +205,24 @@ export function DashboardPage() {
             <Banner variant="error" icon={<WarningCircleIcon weight="fill" />} description={data.diskUsageWarning} />
           )}
 
+          {data.xffPrompt && (
+            <Banner
+              variant="default"
+              icon={<WarningCircleIcon weight="fill" />}
+              description="检测到你正在使用反向代理访问当前系统，如果你的系统确定在一个反向代理服务的上游，为了系统的正常运行，请在安全设置中设置自定义客户端 IP 报头。"
+              action={
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/settings?tab=security')}>
+                    去设置
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void dismissXFFPrompt()}>
+                    关闭提示
+                  </Button>
+                </div>
+              }
+            />
+          )}
+
           {data.countWeakAdmins > 0 && (
             <Banner
               variant="default"
@@ -200,6 +245,36 @@ export function DashboardPage() {
                 <Button variant="secondary" size="sm" onClick={() => navigate('/settings/updates')}>
                   版本更新
                 </Button>
+              }
+            />
+          )}
+
+          {restartError && (
+            <Banner variant="error" icon={<WarningCircleIcon weight="fill" />} description={restartError} />
+          )}
+
+          {data.localLowerVersionAPINode && (
+            <Banner
+              variant="error"
+              icon={<WarningCircleIcon weight="fill" />}
+              description={
+                restartingLocalAPI
+                  ? '正在尝试重启本地 API 节点...'
+                  : data.localLowerVersionAPINode.runtimeVersion === data.localLowerVersionAPINode.fileVersion
+                    ? `升级提醒：发现一个正在使用的本地 API 节点版本需要升级，文件位置：${data.localLowerVersionAPINode.exePath}，当前版本：v${data.localLowerVersionAPINode.runtimeVersion}。`
+                    : `升级提醒：本地 API 节点文件已经更新，但需要重启后生效，文件位置：${data.localLowerVersionAPINode.exePath}。`
+              }
+              action={
+                data.localLowerVersionAPINode.runtimeVersion !== data.localLowerVersionAPINode.fileVersion ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={restartingLocalAPI}
+                    onClick={() => void restartLocalAPINode(data.localLowerVersionAPINode?.exePath || '')}
+                  >
+                    帮我重启
+                  </Button>
+                ) : undefined
               }
             />
           )}

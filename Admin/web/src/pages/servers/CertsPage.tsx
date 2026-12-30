@@ -7,6 +7,7 @@ import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -32,6 +33,7 @@ interface CertItem {
 }
 
 export function CertsPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<CertItem> | null>(null)
   const [type, setType] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -103,9 +105,23 @@ export function CertsPage() {
         title="SSL 证书"
         description="统一管理 HTTPS 证书、过期提醒与上传部署"
         actions={
-          <Button variant="primary" icon={PlusIcon} onClick={() => setUploadOpen(true)}>
-            上传证书
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => navigate('/servers/certs/acme')}>
+              ACME 证书
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/servers/certs/acme/users')}>
+              ACME 用户
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/servers/certs/acme/accounts')}>
+              ACME 账号
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/servers/certs/ocsp')}>
+              OCSP 监控
+            </Button>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setUploadOpen(true)}>
+              上传证书
+            </Button>
+          </div>
         }
       />
 
@@ -119,9 +135,11 @@ export function CertsPage() {
           }}
           tabs={[
             { value: '', label: '全部证书' },
+            { value: 'ca', label: 'CA 证书' },
             { value: 'available', label: '有效' },
-            { value: 'expiring30', label: '30 天内过期' },
             { value: 'expired', label: '已过期' },
+            { value: 'expiring7', label: '7 天内过期' },
+            { value: 'expiring30', label: '30 天内过期' },
           ]}
         />
         <form
@@ -168,14 +186,18 @@ export function CertsPage() {
                 {data.items.map((cert) => (
                   <Table.Row key={cert.id}>
                     <Table.Cell>
-                      <div className="flex flex-col">
+                      <button
+                        type="button"
+                        className="flex flex-col text-left hover:underline"
+                        onClick={() => navigate(`/servers/certs/${cert.id}`)}
+                      >
                         <Text size="sm">{cert.name}</Text>
                         {cert.description && (
                           <Text variant="secondary" size="xs">
                             {cert.description}
                           </Text>
                         )}
-                      </div>
+                      </button>
                     </Table.Cell>
                     <Table.Cell>
                       <div className="flex flex-wrap gap-1">

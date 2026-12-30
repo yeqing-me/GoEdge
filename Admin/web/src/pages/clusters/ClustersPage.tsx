@@ -30,6 +30,7 @@ interface ClusterItem {
   countAllNodes: number
   countActiveNodes: number
   countUpgradeNodes: number
+  isPinned?: boolean
 }
 
 export function ClustersPage() {
@@ -77,6 +78,16 @@ export function ClustersPage() {
       setError(err instanceof ApiError ? err.message : '创建集群失败')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function togglePin(cluster: ClusterItem) {
+    setError('')
+    try {
+      await api.put(`/clusters/${cluster.id}/pinned`, { isPinned: !cluster.isPinned })
+      load(page, keyword)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '更新置顶状态失败')
     }
   }
 
@@ -170,9 +181,12 @@ export function ClustersPage() {
                 {data.items.map((cluster) => (
                   <Table.Row key={cluster.id}>
                     <Table.Cell>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/${cluster.id}`)}>
-                        {cluster.name}
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/${cluster.id}`)}>
+                          {cluster.name}
+                        </Button>
+                        {cluster.isPinned && <Badge variant="beta">已置顶</Badge>}
+                      </div>
                     </Table.Cell>
                     <Table.Cell>
                       <div className="flex items-center gap-2">
@@ -204,6 +218,9 @@ export function ClustersPage() {
                           onClick={() => navigate(`/clusters/${cluster.id}`)}
                         >
                           管理
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => void togglePin(cluster)}>
+                          {cluster.isPinned ? '取消置顶' : '置顶'}
                         </Button>
                         <IconActionButton
                           label="删除集群"

@@ -78,6 +78,7 @@ export interface DashboardData {
   todayCountIPs: number
   countWeakAdmins: number
   diskUsageWarning: string
+  xffPrompt?: boolean
   currentVersion: string
   newVersion: string
   newVersionDownloadURL: string
@@ -86,6 +87,11 @@ export interface DashboardData {
   hourlyTrafficStats: TrafficStatItem[]
   dailyTrafficStats: TrafficStatItem[]
   topDomainStats: TopDomainStatItem[]
+  localLowerVersionAPINode?: {
+    exePath: string
+    runtimeVersion: string
+    fileVersion: string
+  } | null
   canGoServers: boolean
   canGoNodes: boolean
   canGoSettings: boolean

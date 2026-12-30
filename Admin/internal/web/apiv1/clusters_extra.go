@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TeaOSLab/EdgeAdmin/internal/oplogs"
+	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/gin-gonic/gin"
@@ -25,11 +26,18 @@ func handleNodeLogsList(c *gin.Context) {
 	var level = strings.TrimSpace(c.Query("level"))
 	var keyword = strings.TrimSpace(c.Query("keyword"))
 	var logType = strings.TrimSpace(c.Query("type"))
+	var tag = strings.TrimSpace(c.Query("tag"))
 	var dayFrom = strings.TrimSpace(c.Query("dayFrom"))
 	var dayTo = strings.TrimSpace(c.Query("dayTo"))
 	page, size, offset := parsePagination(c, 20)
 
 	var isUnread = logType == "unread"
+	var fixedState int32
+	var allServers = false
+	if logType == "needFix" {
+		fixedState = int32(configutils.BoolStateNo)
+		allServers = true
+	}
 	countResp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, &pb.CountNodeLogsRequest{
 		Role:          nodeconfigs.NodeRoleNode,
 		NodeClusterId: clusterId,
@@ -39,6 +47,9 @@ func handleNodeLogsList(c *gin.Context) {
 		DayFrom:       dayFrom,
 		DayTo:         dayTo,
 		IsUnread:      isUnread,
+		Tag:           tag,
+		FixedState:    fixedState,
+		AllServers:    allServers,
 	})
 	if err != nil {
 		respondRPCError(c, err)
@@ -56,6 +67,9 @@ func handleNodeLogsList(c *gin.Context) {
 			DayFrom:       dayFrom,
 			DayTo:         dayTo,
 			IsUnread:      isUnread,
+			Tag:           tag,
+			FixedState:    fixedState,
+			AllServers:    allServers,
 			Offset:        offset,
 			Size:          size,
 		})

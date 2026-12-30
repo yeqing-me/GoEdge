@@ -8,6 +8,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { KeyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -51,6 +52,7 @@ interface AccessKeyItem {
 }
 
 export function AdminsPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<AdminItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -216,7 +218,9 @@ export function AdminsPage() {
                 <Table.Row key={a.id}>
                   <Table.Cell>
                     <div className="flex flex-col">
-                      <Text size="sm">{a.username}</Text>
+                      <button type="button" className="text-left hover:underline" onClick={() => navigate(`/admins/${a.id}`)}>
+                        <Text size="sm">{a.username}</Text>
+                      </button>
                       <Text variant="secondary" size="xs">
                         {a.fullname}
                       </Text>

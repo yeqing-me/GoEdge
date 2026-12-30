@@ -14,17 +14,20 @@ import {
   GlobeSimpleIcon,
   InfoIcon,
   ListChecksIcon,
+  PaletteIcon,
   ShieldCheckIcon,
   SignOutIcon,
+  TranslateIcon,
   UserCircleIcon,
   UserGearIcon,
   UsersIcon,
 } from '@phosphor-icons/react'
-import { Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { ConsoleSidebarContext } from './ConsoleSidebarContext'
 
 interface NavSubItem {
   label: string
@@ -47,6 +50,60 @@ export function ConsoleLayout() {
   const navigate = useNavigate()
   const [badges, setBadges] = useState<BadgeSummary | null>(null)
   const [status, setStatus] = useState<SystemStatus | null>(null)
+  const [detailSidebarActive, setDetailSidebarActive] = useState(false)
+  const [detailSidebarScroll, setDetailSidebarScroll] = useState({ progress: 0, ratio: 1, scrollable: false })
+  const detailSidebarSlotRef = useRef<HTMLDivElement | null>(null)
+  const sidebarContextValue = useMemo(
+    () => ({ slotRef: detailSidebarSlotRef, setDetailSidebarActive }),
+    [],
+  )
+  const updateDetailSidebarScroll = useCallback(() => {
+    const el = detailSidebarSlotRef.current
+    if (!el) return
+    const maxScroll = el.scrollHeight - el.clientHeight
+    const ratio = el.scrollHeight > 0 ? Math.min(1, Math.max(0.15, el.clientHeight / el.scrollHeight)) : 1
+    setDetailSidebarScroll({
+      progress: maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 0,
+      ratio,
+      scrollable: maxScroll > 2,
+    })
+  }, [])
+
+  useEffect(() => {
+    const el = detailSidebarSlotRef.current
+    if (!el) return
+    el.addEventListener('scroll', updateDetailSidebarScroll, { passive: true })
+    const resizeObserver = new ResizeObserver(updateDetailSidebarScroll)
+    const observeContent = () => {
+      resizeObserver.disconnect()
+      resizeObserver.observe(el)
+      if (el.firstElementChild) {
+        resizeObserver.observe(el.firstElementChild)
+      }
+    }
+    observeContent()
+    updateDetailSidebarScroll()
+    const mutationObserver = new MutationObserver(() => {
+      observeContent()
+      updateDetailSidebarScroll()
+    })
+    mutationObserver.observe(el, { childList: true })
+    return () => {
+      el.removeEventListener('scroll', updateDetailSidebarScroll)
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+    }
+  }, [updateDetailSidebarScroll])
+
+  useEffect(() => {
+    if (!detailSidebarActive) return
+    const el = detailSidebarSlotRef.current
+    if (el) {
+      el.scrollTop = 0
+    }
+    updateDetailSidebarScroll()
+  }, [detailSidebarActive, updateDetailSidebarScroll])
+
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('goedge_sidebar_open')
@@ -65,6 +122,20 @@ export function ConsoleLayout() {
 
   useEffect(() => {
     let cancelled = false
+    const cachedTheme = (() => {
+      try {
+        return window.localStorage.getItem('goedge_theme') || ''
+      } catch {
+        return ''
+      }
+    })()
+    if (cachedTheme) applyTheme(cachedTheme)
+    api
+      .get<{ theme?: string }>('/ui/theme')
+      .then((res) => {
+        if (!cancelled && res.theme) applyTheme(res.theme)
+      })
+      .catch(() => {})
     api
       .get<SystemStatus>('/system/status')
       .then((res) => {
@@ -169,6 +240,11 @@ export function ConsoleLayout() {
         label: '审计日志',
         path: '/log',
         icon: ClockCounterClockwiseIcon,
+        subItems: [
+          { label: '日志列表', path: '/log' },
+          { label: '日志设置', path: '/log/settings' },
+          { label: '清理日志', path: '/log/clean' },
+        ],
       },
       {
         code: 'settings',
@@ -178,8 +254,14 @@ export function ConsoleLayout() {
         icon: GearIcon,
         subItems: [
           { label: '基础设置', path: '/settings' },
+          { label: '服务器设置', path: '/settings/server' },
+          { label: '登录设置', path: '/settings/login' },
+          { label: '数据库配置', path: '/settings/database' },
+          { label: '数据库清理', path: '/settings/database/clean' },
+          { label: '自动清理策略', path: '/settings/database/clean-setting' },
           { label: 'API 节点', path: '/settings/api' },
           { label: '数据库节点', path: '/db' },
+          { label: '迁移向导', path: '/settings/transfer' },
           { label: '高级设置', path: '/settings/advanced' },
         ],
       },
@@ -192,6 +274,27 @@ export function ConsoleLayout() {
   async function handleLogout() {
     await logout()
     navigate('/login', { replace: true })
+  }
+
+  async function handleSwitchLang() {
+    try {
+      await api.post('/settings/lang/switch')
+      window.location.reload()
+    } catch {}
+  }
+
+  function applyTheme(theme: string) {
+    document.documentElement.dataset.theme = theme || 'theme1'
+    try {
+      window.localStorage.setItem('goedge_theme', theme || 'theme1')
+    } catch {}
+  }
+
+  async function handleSwitchTheme() {
+    try {
+      const res = await api.post<{ theme: string }>('/ui/theme/switch')
+      applyTheme(res.theme)
+    } catch {}
   }
 
   function isPathActive(path: string, exact = false) {
@@ -208,14 +311,17 @@ export function ConsoleLayout() {
   }
 
   return (
+    <ConsoleSidebarContext.Provider value={sidebarContextValue}>
     <TooltipProvider delay={150}>
       <Sidebar.Provider
-        open={sidebarOpen}
+        open={detailSidebarActive || sidebarOpen}
         onOpenChange={handleSidebarOpenChange}
         peekable
         className="h-svh overflow-hidden bg-kumo-canvas text-kumo-default"
       >
       <Sidebar>
+        {!detailSidebarActive && (
+        <>
         <Sidebar.Header className="px-[18px]">
           <button
             type="button"
@@ -267,7 +373,12 @@ export function ConsoleLayout() {
                       <Sidebar.CollapsibleContent>
                         <Sidebar.MenuSub>
                           {item.subItems.map((sub) => {
-                            const exact = sub.path === '/servers' || sub.path === '/clusters' || sub.path === '/dns' || sub.path === '/settings'
+                            const exact =
+                              sub.path === '/servers' ||
+                              sub.path === '/clusters' ||
+                              sub.path === '/dns' ||
+                              sub.path === '/settings' ||
+                              sub.path === '/log'
                             const subActive = isPathActive(sub.path, exact)
                             return (
                               <Sidebar.MenuSubItem key={sub.path}>
@@ -307,6 +418,25 @@ export function ConsoleLayout() {
         <Sidebar.Footer className="px-[11px]!">
           <Tooltip content="展开/折叠侧边栏" render={<Sidebar.Trigger aria-label="展开/折叠侧边栏" />} />
         </Sidebar.Footer>
+        </>
+        )}
+        <div className={detailSidebarActive ? 'relative flex h-full min-h-0 flex-1 flex-col' : 'hidden'}>
+          <div
+            ref={detailSidebarSlotRef}
+            className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          />
+          {detailSidebarActive && detailSidebarScroll.scrollable && (
+            <div className="pointer-events-none absolute right-0.5 top-4 bottom-4 w-1">
+              <div
+                className="absolute right-0 w-1 rounded-full bg-kumo-subtle/40"
+                style={{
+                  height: `${detailSidebarScroll.ratio * 100}%`,
+                  top: `${detailSidebarScroll.progress * (100 - detailSidebarScroll.ratio * 100)}%`,
+                }}
+              />
+            </div>
+          )}
+        </div>
       </Sidebar>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -354,6 +484,24 @@ export function ConsoleLayout() {
 
             <Button
               variant="ghost"
+              icon={PaletteIcon}
+              aria-label="切换主题"
+              title="切换主题"
+              className="h-8 px-2.5"
+              onClick={() => void handleSwitchTheme()}
+            />
+
+            <Button
+              variant="ghost"
+              icon={TranslateIcon}
+              aria-label="切换语言"
+              title="切换语言"
+              className="h-8 px-2.5"
+              onClick={() => void handleSwitchLang()}
+            />
+
+            <Button
+              variant="ghost"
               icon={UserCircleIcon}
               className={`h-8 px-2.5 text-sm ${isPathActive('/settings/profile') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/settings/profile')}
@@ -381,5 +529,6 @@ export function ConsoleLayout() {
       </div>
     </Sidebar.Provider>
     </TooltipProvider>
+    </ConsoleSidebarContext.Provider>
   )
 }

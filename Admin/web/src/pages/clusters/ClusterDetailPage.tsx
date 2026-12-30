@@ -1,13 +1,13 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input } from '@cloudflare/kumo/components/input'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
-import { ArrowLeftIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
@@ -81,6 +81,7 @@ export function ClusterDetailPage() {
   const [nodes, setNodes] = useState<PagedResult<NodeItem> | null>(null)
   const [groups, setGroups] = useState<GroupItem[]>([])
   const [grants, setGrants] = useState<GrantOption[]>([])
+  const [regions, setRegions] = useState<GroupItem[]>([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -104,7 +105,12 @@ export function ClusterDetailPage() {
 
   // Groups dialog
   const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batchIPList, setBatchIPList] = useState('')
+  const [batchGroupId, setBatchGroupId] = useState('0')
+  const [batchRegionId, setBatchRegionId] = useState('0')
   const [deleteNodeTarget, setDeleteNodeTarget] = useState<NodeItem | null>(null)
 
   const loadCluster = useCallback(async () => {
@@ -112,16 +118,18 @@ export function ClusterDetailPage() {
     setLoading(true)
     setError('')
     try {
-      const [detail, nodePage, groupRes, grantRes] = await Promise.all([
+      const [detail, nodePage, groupRes, grantRes, regionRes] = await Promise.all([
         api.get<ClusterDetail>(`/clusters/${clusterId}`),
         api.get<PagedResult<NodeItem>>(`/clusters/${clusterId}/nodes`, { page, size: 20 }),
         api.get<{ items: GroupItem[] }>(`/clusters/${clusterId}/groups`),
         api.get<PagedResult<GrantOption>>('/clusters/grants', { page: 1, size: 100 }),
+        api.get<{ items: GroupItem[] }>('/clusters/regions'),
       ])
       setCluster(detail)
       setNodes(nodePage)
       setGroups(groupRes.items)
       setGrants(grantRes.items)
+      setRegions(regionRes.items)
 
       setName(detail.name)
       setInstallDir(detail.installDir || '')
@@ -177,16 +185,46 @@ export function ClusterDetailPage() {
     }
   }
 
-  async function createGroup() {
+  async function createBatchNodes() {
     if (!clusterId) return
     setSaving(true)
+    setError('')
+    setNotice('')
     try {
-      await api.post(`/clusters/${clusterId}/groups`, { name: newGroupName })
+      const res = await api.post<{ count: number }>(`/clusters/${clusterId}/nodes/batch`, {
+        ipList: batchIPList,
+        groupId: Number(batchGroupId) || 0,
+        regionId: Number(batchRegionId) || 0,
+      })
+      setBatchOpen(false)
+      setBatchIPList('')
+      setNotice(`已批量创建 ${res.count} 个节点`)
+      void loadCluster()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '批量创建节点失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function saveGroup() {
+    if (!clusterId) return
+    setSaving(true)
+    setError('')
+    try {
+      if (editingGroupId !== null) {
+        await api.put(`/clusters/${clusterId}/groups/${editingGroupId}`, { name: newGroupName })
+        setNotice('节点分组已更新')
+      } else {
+        await api.post(`/clusters/${clusterId}/groups`, { name: newGroupName })
+        setNotice('节点分组已创建')
+      }
       setNewGroupName('')
+      setEditingGroupId(null)
       setGroupDialogOpen(false)
       void loadCluster()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '创建分组失败')
+      setError(err instanceof ApiError ? err.message : '保存分组失败')
     } finally {
       setSaving(false)
     }
@@ -235,14 +273,24 @@ export function ClusterDetailPage() {
             : undefined
         }
         actions={
-          <Button
-            variant="primary"
-           
-            icon={PlusIcon}
-            onClick={() => navigate(`/clusters/${clusterId}/nodes/create`)}
-          >
-            创建节点
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => navigate(`/clusters/${clusterId}/settings/basic`)}
+            >
+              集群设置
+            </Button>
+            <Button variant="secondary" icon={PlusIcon} onClick={() => setBatchOpen(true)}>
+              批量创建
+            </Button>
+            <Button
+              variant="primary"
+              icon={PlusIcon}
+              onClick={() => navigate(`/clusters/${clusterId}/nodes/create`)}
+            >
+              创建节点
+            </Button>
+          </div>
         }
       />
 
@@ -453,7 +501,15 @@ export function ClusterDetailPage() {
             <Text variant="heading" as="h2">
               节点分组
             </Text>
-            <Button variant="primary" icon={PlusIcon} onClick={() => setGroupDialogOpen(true)}>
+            <Button
+              variant="primary"
+              icon={PlusIcon}
+              onClick={() => {
+                setEditingGroupId(null)
+                setNewGroupName('')
+                setGroupDialogOpen(true)
+              }}
+            >
               新建分组
             </Button>
           </div>
@@ -474,7 +530,18 @@ export function ClusterDetailPage() {
                   <Table.Row key={g.id}>
                     <Table.Cell>{g.name}</Table.Cell>
                     <Table.Cell>
-                      <IconActionButton label="删除分组" icon={TrashIcon} onClick={() => deleteGroup(g.id)} />
+                      <div className="flex items-center gap-1">
+                        <IconActionButton
+                          label="修改分组"
+                          icon={PencilSimpleIcon}
+                          onClick={() => {
+                            setEditingGroupId(g.id)
+                            setNewGroupName(g.name)
+                            setGroupDialogOpen(true)
+                          }}
+                        />
+                        <IconActionButton label="删除分组" icon={TrashIcon} onClick={() => deleteGroup(g.id)} />
+                      </div>
                     </Table.Cell>
                   </Table.Row>
                 ))}
@@ -485,12 +552,46 @@ export function ClusterDetailPage() {
       )}
 
       <FormDialog
-        open={groupDialogOpen}
-        onOpenChange={setGroupDialogOpen}
-        title="新建节点分组"
+        open={batchOpen}
+        onOpenChange={setBatchOpen}
+        title="批量创建节点"
         submitText="创建"
         loading={saving}
-        onSubmit={createGroup}
+        onSubmit={createBatchNodes}
+      >
+        <Textarea
+          label="节点 IP 列表（每行一个 IP） *"
+          rows={10}
+          value={batchIPList}
+          onChange={(e) => setBatchIPList(e.target.value)}
+        />
+        <Select
+          label="所属分组"
+          value={batchGroupId}
+          onValueChange={(v) => setBatchGroupId(String(v ?? '0'))}
+          items={[
+            { value: '0', label: '无分组' },
+            ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+          ]}
+        />
+        <Select
+          label="所属区域"
+          value={batchRegionId}
+          onValueChange={(v) => setBatchRegionId(String(v ?? '0'))}
+          items={[
+            { value: '0', label: '无区域' },
+            ...regions.map((r) => ({ value: String(r.id), label: r.name })),
+          ]}
+        />
+      </FormDialog>
+
+      <FormDialog
+        open={groupDialogOpen}
+        onOpenChange={setGroupDialogOpen}
+        title={editingGroupId !== null ? '修改节点分组' : '新建节点分组'}
+        submitText={editingGroupId !== null ? '保存' : '创建'}
+        loading={saving}
+        onSubmit={saveGroup}
       >
         <Input label="分组名称" value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} />
       </FormDialog>

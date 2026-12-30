@@ -6,6 +6,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -30,9 +31,13 @@ interface AuditLogItem {
 }
 
 export function AuditLogsPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<AuditLogItem> | null>(null)
   const [page, setPage] = useState(1)
   const [level, setLevel] = useState('')
+  const [dayFrom, setDayFrom] = useState('')
+  const [dayTo, setDayTo] = useState('')
+  const [userType, setUserType] = useState('')
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
@@ -46,12 +51,20 @@ export function AuditLogsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<AuditLogItem>>('/logs', { page: p, size: 20, level, keyword })
+        .get<PagedResult<AuditLogItem>>('/logs', {
+          page: p,
+          size: 20,
+          level,
+          dayFrom,
+          dayTo,
+          userType,
+          keyword,
+        })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载审计日志失败'))
         .finally(() => setLoading(false))
     },
-    [page, level, keyword],
+    [page, level, dayFrom, dayTo, userType, keyword],
   )
 
   useEffect(() => {
@@ -88,9 +101,32 @@ export function AuditLogsPage() {
         title="审计日志"
         description="记录管理员与平台用户的系统操作行为"
         actions={
-          <Button variant="secondary" onClick={() => setCleanOpen(true)}>
-            清理 30 天前日志
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => navigate('/log/settings')}>
+              日志设置
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/log/clean')}>
+              清理日志
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setCleanOpen(true)}>
+              清理 30 天前日志
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const search = new URLSearchParams()
+                if (dayFrom) search.set('dayFrom', dayFrom)
+                if (dayTo) search.set('dayTo', dayTo)
+                if (keyword) search.set('keyword', keyword)
+                if (level) search.set('level', level)
+                if (userType) search.set('userType', userType)
+                window.location.href = `/api/v1/logs/export?${search.toString()}`
+              }}
+            >
+              导出 Excel
+            </Button>
+          </div>
         }
       />
 
@@ -102,6 +138,20 @@ export function AuditLogsPage() {
           setKeyword(searchInput.trim())
         }}
       >
+        <Input
+          type="date"
+          aria-label="开始日期"
+          value={dayFrom}
+          onChange={(e) => setDayFrom(e.target.value)}
+          className="w-40"
+        />
+        <Input
+          type="date"
+          aria-label="结束日期"
+          value={dayTo}
+          onChange={(e) => setDayTo(e.target.value)}
+          className="w-40"
+        />
         <Select
           aria-label="日志级别"
           value={level}
@@ -114,6 +164,19 @@ export function AuditLogsPage() {
             { value: 'info', label: '信息' },
             { value: 'warn', label: '警告' },
             { value: 'error', label: '错误' },
+          ]}
+        />
+        <Select
+          aria-label="用户类型"
+          value={userType}
+          onValueChange={(v) => {
+            setUserType(String(v ?? ''))
+            setPage(1)
+          }}
+          items={[
+            { value: '', label: '全部用户类型' },
+            { value: 'admin', label: '管理员' },
+            { value: 'user', label: '用户' },
           ]}
         />
         <Input

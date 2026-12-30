@@ -5,6 +5,7 @@ import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Table } from '@cloudflare/kumo/components/table'
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import {
   ConfirmDialog,
@@ -23,6 +24,7 @@ interface ServerGroupItem {
 }
 
 export function ServerGroupsPage() {
+  const navigate = useNavigate()
   const [items, setItems] = useState<ServerGroupItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -118,12 +120,23 @@ export function ServerGroupsPage() {
             <Table.Body>
               {items.map((g) => (
                 <Table.Row key={g.id}>
-                  <Table.Cell>{g.name}</Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      onClick={() => navigate(`/servers/groups/${g.id}`)}
+                    >
+                      {g.name}
+                    </button>
+                  </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{g.countServers}</Badge>
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => navigate(`/servers/groups/${g.id}/settings/remoteAddr`)}>
+                        设置
+                      </Button>
                       <IconActionButton
                         label="修改分组"
                         icon={PencilSimpleIcon}

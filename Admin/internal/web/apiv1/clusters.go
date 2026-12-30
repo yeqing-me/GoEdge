@@ -95,13 +95,13 @@ func handleClusterCreate(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name                string `json:"name"`
-		GrantId             int64  `json:"grantId"`
-		InstallDir          string `json:"installDir"`
-		CachePolicyId       int64  `json:"cachePolicyId"`
-		HttpFirewallPolicyId int64 `json:"httpFirewallPolicyId"`
-		DnsDomainId         int64  `json:"dnsDomainId"`
-		DnsName             string `json:"dnsName"`
+		Name                 string `json:"name"`
+		GrantId              int64  `json:"grantId"`
+		InstallDir           string `json:"installDir"`
+		CachePolicyId        int64  `json:"cachePolicyId"`
+		HttpFirewallPolicyId int64  `json:"httpFirewallPolicyId"`
+		DnsDomainId          int64  `json:"dnsDomainId"`
+		DnsName              string `json:"dnsName"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")

@@ -158,11 +158,11 @@ func handleDNSProvidersList(c *gin.Context) {
 				countDomains = r.Count
 			}
 			items = append(items, gin.H{
-				"id":           p.Id,
-				"name":         p.Name,
-				"type":         p.Type,
-				"typeName":     p.TypeName,
-				"countDomains": countDomains,
+				"id":              p.Id,
+				"name":            p.Name,
+				"type":            p.Type,
+				"typeName":        p.TypeName,
+				"countDomains":    countDomains,
 				"dataUpdatedTime": timeutil.FormatTime("Y-m-d H:i:s", p.DataUpdatedAt),
 			})
 		}
@@ -313,6 +313,7 @@ func handleDNSIssuesList(c *gin.Context) {
 			"type":        issue.Type,
 			"description": issue.Description,
 			"mustFix":     issue.MustFix,
+			"params":      issue.Params,
 		})
 	}
 	respondOK(c, gin.H{"items": items})

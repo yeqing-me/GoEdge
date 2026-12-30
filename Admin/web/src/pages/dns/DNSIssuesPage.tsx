@@ -3,6 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Table } from '@cloudflare/kumo/components/table'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import { EmptyState, ErrorBanner, LoadingState, PageHeader } from '@/components/common'
 
@@ -12,9 +13,11 @@ interface DNSIssueItem {
   type: string
   description: string
   mustFix: boolean
+  params?: Record<string, string>
 }
 
 export function DNSIssuesPage() {
+  const navigate = useNavigate()
   const [items, setItems] = useState<DNSIssueItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,6 +63,7 @@ export function DNSIssuesPage() {
                 <Table.Head>类型</Table.Head>
                 <Table.Head>问题描述</Table.Head>
                 <Table.Head className="w-28">级别</Table.Head>
+                <Table.Head className="w-20">操作</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -72,6 +76,26 @@ export function DNSIssuesPage() {
                     <Badge variant={item.mustFix ? 'error' : 'beta'}>
                       {item.mustFix ? '必须修复' : '建议修复'}
                     </Badge>
+                  </Table.Cell>
+                  <Table.Cell>
+                    {item.type === 'cluster' && (
+                      <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/${item.targetId}/settings/dns`)}>
+                        修复
+                      </Button>
+                    )}
+                    {item.type === 'node' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          const clusterId = item.params?.clusterId
+                          if (clusterId) navigate(`/clusters/${clusterId}/nodes/${item.targetId}/settings/dns`)
+                          else navigate('/clusters')
+                        }}
+                      >
+                        修复
+                      </Button>
+                    )}
                   </Table.Cell>
                 </Table.Row>
               ))}

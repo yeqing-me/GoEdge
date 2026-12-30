@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
+  ConfirmDialog,
   ErrorBanner,
   FormDialog,
   IconActionButton,
@@ -55,6 +56,14 @@ interface NodeDetail {
   }
   ipAddresses: { id: number; ip: string; name: string; canAccess: boolean; isOn: boolean; isUp: boolean }[]
   apiEndpoints: string[]
+  installStatus?: {
+    isRunning: boolean
+    isFinished: boolean
+    isOk: boolean
+    updatedAt: number
+    error: string
+    errorCode: string
+  } | null
 }
 
 interface OptionItem {
@@ -62,11 +71,11 @@ interface OptionItem {
   name: string
 }
 
-export function NodeDetailPage() {
+export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
   const { clusterId, nodeId } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const [tab, setTab] = useState(searchParams.get('tab') || 'detail')
+  const [tab, setTab] = useState(searchParams.get('tab') || initialTab || 'detail')
 
   const [node, setNode] = useState<NodeDetail | null>(null)
   const [grants, setGrants] = useState<OptionItem[]>([])
@@ -97,6 +106,9 @@ export function NodeDetailPage() {
   const [addIPOpen, setAddIPOpen] = useState(false)
   const [newIP, setNewIP] = useState('')
   const [newIPName, setNewIPName] = useState('')
+  const [uninstallOpen, setUninstallOpen] = useState(false)
+  const [installers, setInstallers] = useState<{ name: string; os: string; arch: string; version: string }[]>([])
+  const [suggestedPorts, setSuggestedPorts] = useState<number[]>([])
 
   const runInspect = useCallback(async () => {
     if (!clusterId || !nodeId) return
@@ -147,6 +159,10 @@ export function NodeDetailPage() {
   useEffect(() => {
     void load()
     void runInspect()
+    api
+      .get<{ items: { name: string; os: string; arch: string; version: string }[] }>('/clusters/installers')
+      .then((res) => setInstallers(res.items ?? []))
+      .catch(() => setInstallers([]))
   }, [load, runInspect])
 
   async function saveBasic() {
@@ -191,7 +207,7 @@ export function NodeDetailPage() {
     }
   }
 
-  async function runAction(action: 'start' | 'stop' | 'upgrade' | 'install') {
+  async function runAction(action: 'start' | 'stop' | 'upgrade' | 'install' | 'up') {
     if (!clusterId || !nodeId) return
     setSaving(true)
     setError('')
@@ -203,15 +219,105 @@ export function NodeDetailPage() {
           ? '已发送启动指令'
           : action === 'stop'
             ? '已发送停止指令'
-            : action === 'upgrade'
-              ? '已触发远程升级'
-              : '已启动远程安装任务',
+            : action === 'up'
+              ? '节点已手动上线'
+              : action === 'upgrade'
+                ? '已触发远程升级'
+                : '已启动远程安装任务',
       )
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '操作失败')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function refreshStatus() {
+    if (!clusterId || !nodeId) return
+    try {
+      const res = await api.get<{ isInstalled: boolean; installStatus: NodeDetail['installStatus'] }>(
+        `/clusters/${clusterId}/nodes/${nodeId}/status`,
+      )
+      setNode((prev) =>
+        prev ? { ...prev, isInstalled: res.isInstalled, installStatus: res.installStatus } : prev,
+      )
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '刷新节点状态失败')
+    }
+  }
+
+  async function updateInstalled(isInstalled: boolean) {
+    if (!clusterId || !nodeId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.put(`/clusters/${clusterId}/nodes/${nodeId}/installed`, { isInstalled })
+      setNotice(isInstalled ? '已标记为已安装' : '已标记为未安装')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '更新安装状态失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function uninstallNode() {
+    if (!clusterId || !nodeId) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.post(`/clusters/${clusterId}/nodes/${nodeId}/uninstall`)
+      setUninstallOpen(false)
+      setNotice('已执行卸载')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '卸载失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function testSSH() {
+    if (!grantId || grantId === '0') {
+      setError('请选择 SSH 登录认证')
+      return
+    }
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await api.post<{ isOk: boolean; error?: string }>(`/clusters/grants/${grantId}/test`, {
+        host: sshHost.trim(),
+        port: Number(sshPort) || 22,
+      })
+      if (res.isOk) {
+        setNotice('SSH 连接测试成功')
+      } else {
+        setError('SSH 连接测试失败：' + (res.error || '未知错误'))
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'SSH 连接测试失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function suggestLoginPorts() {
+    if (!sshHost.trim()) return
+    try {
+      const res = await api.post<{ ports: number[]; availablePorts: number[] }>('/clusters/suggest-login-ports', {
+        host: sshHost.trim(),
+      })
+      const ports = res.availablePorts?.length ? res.availablePorts : res.ports ?? []
+      setSuggestedPorts(ports)
+      if (ports.length > 0 && !res.availablePorts?.length) {
+        setSshPort(String(ports[0]))
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '获取建议端口失败')
     }
   }
 
@@ -269,6 +375,30 @@ export function NodeDetailPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate(`/clusters/${clusterId}/nodes/${nodeId}/settings/ssh`)}
+            >
+              节点设置
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate(`/clusters/logs?nodeId=${nodeId}`)}
+            >
+              运行日志
+            </Button>
+            {node && !node.isUp && (
+              <Button variant="secondary" size="sm" disabled={saving} onClick={() => runAction('up')}>
+                上线
+              </Button>
+            )}
+            {node?.isInstalled && (
+              <Button variant="secondary" size="sm" disabled={saving} onClick={() => setUninstallOpen(true)}>
+                卸载
+              </Button>
+            )}
             <Button variant="secondary" size="sm" icon={PlayIcon} disabled={saving} onClick={() => runAction('start')}>
               启动
             </Button>
@@ -384,16 +514,42 @@ export function NodeDetailPage() {
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
             <Input label="SSH 主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
-            <Input label="SSH 端口 *" type="number" value={sshPort} onChange={(e) => setSshPort(e.target.value)} />
+            <div className="flex items-end gap-2">
+              <Input
+                label="SSH 端口 *"
+                type="number"
+                className="flex-1"
+                value={sshPort}
+                onChange={(e) => setSshPort(e.target.value)}
+              />
+              <Button variant="secondary" size="sm" loading={saving} onClick={() => void suggestLoginPorts()}>
+                检测可用端口
+              </Button>
+            </div>
+            {suggestedPorts.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Text variant="secondary" size="xs">
+                  可能端口:
+                </Text>
+                {suggestedPorts.map((port) => (
+                  <Button key={port} variant="ghost" size="sm" onClick={() => setSshPort(String(port))}>
+                    {port}
+                  </Button>
+                ))}
+              </div>
+            )}
             <Select
               label="SSH 登录认证 *"
               value={grantId}
               onValueChange={(val) => setGrantId(String(val ?? '0'))}
               items={grants.map((g) => ({ value: String(g.id), label: g.name }))}
             />
-            <div>
+            <div className="flex flex-wrap gap-2">
               <Button variant="primary" loading={saving} onClick={saveSSH}>
                 保存 SSH 设置
+              </Button>
+              <Button variant="secondary" loading={saving} onClick={() => void testSSH()}>
+                测试 SSH 连接
               </Button>
             </div>
           </div>
@@ -404,19 +560,58 @@ export function NodeDetailPage() {
         <div className="flex flex-col gap-4">
           <LayerCard className="p-6">
             <div className="flex flex-col gap-3">
-              <Text variant="heading" as="h3">
-                方式一：通过 SSH 远程安装
-              </Text>
-              <Text variant="secondary" size="sm">
-                使用已配置的 SSH 连接信息自动下载并安装边缘节点服务。
-              </Text>
-              <div>
-                <Button variant="primary" loading={saving} onClick={() => runAction('install')}>
-                  开始远程安装
+              <div className="flex items-center gap-2">
+                <Text variant="heading" as="h3">
+                  安装状态
+                </Text>
+                <Badge variant={node.isInstalled ? 'success' : 'secondary'}>
+                  {node.isInstalled ? '已安装' : '未安装'}
+                </Badge>
+              </div>
+              {node.installStatus && (
+                <Text variant="secondary" size="sm">
+                  {node.installStatus.isRunning
+                    ? '正在安装...'
+                    : node.installStatus.isFinished
+                      ? node.installStatus.isOk
+                        ? '安装完成'
+                        : `安装失败: ${node.installStatus.error || node.installStatus.errorCode}`
+                      : '等待安装'}
+                </Text>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void refreshStatus()}>
+                  刷新状态
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={saving}
+                  onClick={() => void updateInstalled(!node.isInstalled)}
+                >
+                  {node.isInstalled ? '修改为未安装' : '已完成安装'}
                 </Button>
               </div>
             </div>
           </LayerCard>
+
+          {!node.isInstalled && (
+            <LayerCard className="p-6">
+              <div className="flex flex-col gap-3">
+                <Text variant="heading" as="h3">
+                  方式一：通过 SSH 远程安装
+                </Text>
+                <Text variant="secondary" size="sm">
+                  使用已配置的 SSH 连接信息自动下载并安装边缘节点服务。
+                </Text>
+                <div>
+                  <Button variant="primary" loading={saving} onClick={() => runAction('install')}>
+                    开始远程安装
+                  </Button>
+                </div>
+              </div>
+            </LayerCard>
+          )}
 
           <LayerCard className="p-6">
             <div className="flex flex-col gap-3">
@@ -429,6 +624,45 @@ export function NodeDetailPage() {
               <ClipboardText text={manualConfigYaml} />
             </div>
           </LayerCard>
+
+          {installers.length > 0 && (
+            <LayerCard className="p-6">
+              <div className="flex flex-col gap-3">
+                <Text variant="heading" as="h3">
+                  下载安装文件
+                </Text>
+                <Table>
+                  <Table.Header>
+                    <Table.Row>
+                      <Table.Head>文件名</Table.Head>
+                      <Table.Head>操作系统</Table.Head>
+                      <Table.Head>CPU 架构</Table.Head>
+                      <Table.Head>版本</Table.Head>
+                    </Table.Row>
+                  </Table.Header>
+                  <Table.Body>
+                    {installers.map((file) => (
+                      <Table.Row key={file.name}>
+                        <Table.Cell>
+                          <a
+                            className="hover:underline"
+                            href={`/api/v1/clusters/download-installer?name=${encodeURIComponent(file.name)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {file.name}
+                          </a>
+                        </Table.Cell>
+                        <Table.Cell>{file.os}</Table.Cell>
+                        <Table.Cell>{file.arch}</Table.Cell>
+                        <Table.Cell>v{file.version}</Table.Cell>
+                      </Table.Row>
+                    ))}
+                  </Table.Body>
+                </Table>
+              </div>
+            </LayerCard>
+          )}
         </div>
       )}
 
@@ -475,6 +709,16 @@ export function NodeDetailPage() {
         <Input label="IP 地址" placeholder="例如：1.2.3.4" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
         <Input label="备注（可选）" value={newIPName} onChange={(e) => setNewIPName(e.target.value)} />
       </FormDialog>
+
+      <ConfirmDialog
+        open={uninstallOpen}
+        onOpenChange={setUninstallOpen}
+        title="卸载节点"
+        description="确定要卸载当前节点吗？此操作将会删除节点上除缓存以外的相关文件。"
+        confirmText="卸载"
+        loading={saving}
+        onConfirm={uninstallNode}
+      />
     </div>
   )
 }

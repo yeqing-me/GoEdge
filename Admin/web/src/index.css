@@ -123,3 +123,40 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+
+html[data-theme="theme2"] {
+  --color-kumo-brand: #2563eb;
+  --text-color-kumo-brand: #2563eb;
+  --color-kumo-canvas: #f4f7ff;
+  --color-kumo-tint: #e8efff;
+}
+html[data-theme="theme3"] {
+  --color-kumo-brand: #0f9d76;
+  --text-color-kumo-brand: #0f9d76;
+  --color-kumo-canvas: #f1faf6;
+  --color-kumo-tint: #e3f5ee;
+}
+html[data-theme="theme4"] {
+  --color-kumo-brand: #7c3aed;
+  --text-color-kumo-brand: #7c3aed;
+  --color-kumo-canvas: #f7f4ff;
+  --color-kumo-tint: #efe9ff;
+}
+html[data-theme="theme5"] {
+  --color-kumo-brand: #db2777;
+  --text-color-kumo-brand: #db2777;
+  --color-kumo-canvas: #fff5f9;
+  --color-kumo-tint: #ffe8f2;
+}
+html[data-theme="theme6"] {
+  --color-kumo-brand: #b45309;
+  --text-color-kumo-brand: #b45309;
+  --color-kumo-canvas: #fff9f0;
+  --color-kumo-tint: #ffefd9;
+}
+html[data-theme="theme7"] {
+  --color-kumo-brand: #0891b2;
+  --text-color-kumo-brand: #0891b2;
+  --color-kumo-canvas: #f0fafd;
+  --color-kumo-tint: #def4fb;
+}

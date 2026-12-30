@@ -7,6 +7,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowClockwiseIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -44,6 +45,7 @@ interface DomainItem {
 }
 
 export function DNSProvidersPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<ProviderItem> | null>(null)
   const [types, setTypes] = useState<ProviderType[]>([])
   const [page, setPage] = useState(1)
@@ -178,7 +180,15 @@ export function DNSProvidersPage() {
             <Table.Body>
               {data.items.map((p) => (
                 <Table.Row key={p.id}>
-                  <Table.Cell>{p.name}</Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      onClick={() => navigate(`/dns/providers/${p.id}`)}
+                    >
+                      {p.name}
+                    </button>
+                  </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{p.typeName || p.type}</Badge>
                   </Table.Cell>

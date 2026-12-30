@@ -3,8 +3,9 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
 import { Text } from '@cloudflare/kumo/components/text'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import { ErrorBanner, LoadingState, SuccessBanner } from '@/components/common'
@@ -15,19 +16,101 @@ interface SetupStatus {
   installScript: string
 }
 
+type Step = 'intro' | 'api' | 'db' | 'admin' | 'finish'
+
+interface APINodeInfo {
+  mode: string
+  newPort?: string
+  newHost?: string
+  oldProtocol?: string
+  oldHost?: string
+  oldPort?: string
+  oldNodeId?: string
+  oldNodeSecret?: string
+}
+
+interface DBInfo {
+  host?: string
+  port?: string
+  database?: string
+  username?: string
+  password?: string
+  passwordMask?: string
+  accessLogKeepDays?: number
+}
+
+interface AdminInfo {
+  username: string
+  password: string
+  passwordMask: string
+}
+
+const STEPS: { value: Step; label: string }[] = [
+  { value: 'intro', label: '1. 介绍' },
+  { value: 'api', label: '2. 设置 API 节点' },
+  { value: 'db', label: '3. 设置 MySQL 数据库' },
+  { value: 'admin', label: '4. 设置管理员账号' },
+  { value: 'finish', label: '5. 完成安装' },
+]
+
 export function SetupPage() {
   const navigate = useNavigate()
   const [status, setStatus] = useState<SetupStatus | null>(null)
   const [loading, setLoading] = useState(true)
+  const [step, setStep] = useState<Step>('intro')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  // API node
+  const [apiMode, setApiMode] = useState('new')
+  const [newHost, setNewHost] = useState(() => {
+    const host = window.location.hostname
+    return host && host !== 'localhost' && host !== '127.0.0.1' ? host : ''
+  })
+  const [newPort, setNewPort] = useState('8001')
+  const [oldProtocol, setOldProtocol] = useState('http')
+  const [oldHost, setOldHost] = useState('')
+  const [oldPort, setOldPort] = useState('8001')
+  const [oldNodeId, setOldNodeId] = useState('')
+  const [oldNodeSecret, setOldNodeSecret] = useState('')
+  const [apiNodeInfo, setApiNodeInfo] = useState<APINodeInfo | null>(null)
+
+  // Database
   const [detecting, setDetecting] = useState(false)
-  const [validating, setValidating] = useState(false)
   const [host, setHost] = useState('127.0.0.1')
   const [port, setPort] = useState('3306')
   const [database, setDatabase] = useState('edges')
   const [username, setUsername] = useState('root')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [accessLogKeepDays, setAccessLogKeepDays] = useState('7')
+  const [isLocalDB, setIsLocalDB] = useState(true)
+  const [dbInfo, setDbInfo] = useState<DBInfo>({})
+
+  // Admin
+  const [adminUsername, setAdminUsername] = useState('admin')
+  const [adminPassword, setAdminPassword] = useState('')
+  const [adminPassword2, setAdminPassword2] = useState('')
+  const [adminInfo, setAdminInfo] = useState<AdminInfo | null>(null)
+
+  // Install
+  const [installing, setInstalling] = useState(false)
+  const [installStatusText, setInstallStatusText] = useState('')
+  const [installed, setInstalled] = useState(false)
+
+  // MySQL auto install
+  const [mysqlRunning, setMysqlRunning] = useState(false)
+  const [mysqlLogs, setMysqlLogs] = useState<string[]>([])
+  const [mysqlStatus, setMysqlStatus] = useState<{ isRunning?: boolean; isOk?: boolean; error?: string; user?: string; password?: string; dir?: string } | null>(null)
+  const mysqlTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (mysqlTimer.current !== null) {
+        window.clearInterval(mysqlTimer.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     api
@@ -41,6 +124,17 @@ export function SetupPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : '加载安装状态失败'))
       .finally(() => setLoading(false))
   }, [navigate])
+
+  async function checkDBIP(value: string) {
+    if (!value.trim()) {
+      setIsLocalDB(true)
+      return
+    }
+    try {
+      const res = await api.post<{ isLocal: boolean }>('/setup/check-local-ip', { host: value.trim() })
+      setIsLocalDB(res.isLocal)
+    } catch {}
+  }
 
   async function detectDB() {
     setDetecting(true)
@@ -66,27 +160,149 @@ export function SetupPage() {
     }
   }
 
-  async function validateDB() {
-    setValidating(true)
+  async function submitAPI() {
+    setSubmitting(true)
     setError('')
     setNotice('')
     try {
-      const res = await api.post<{ ok: boolean; needCreateDatabase: boolean }>('/setup/validate-db', {
+      const res = await api.post<{ apiNode: APINodeInfo }>('/setup/validate-api', {
+        mode: apiMode,
+        newPort,
+        newHost,
+        oldProtocol,
+        oldHost,
+        oldPort,
+        oldNodeId,
+        oldNodeSecret,
+      })
+      setApiNodeInfo(res.apiNode)
+      if (apiMode === 'new') {
+        setStep('db')
+        void detectDB()
+      } else {
+        setDbInfo({ accessLogKeepDays: 0 })
+        setStep('admin')
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '校验 API 节点失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function submitDB() {
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await api.post<{ db: DBInfo }>('/setup/validate-db-config', {
         host,
         port,
         database,
         username,
         password,
+        accessLogKeepDays: Number(accessLogKeepDays) || 0,
       })
-      setNotice(
-        res.needCreateDatabase
-          ? '数据库连接成功（安装时将自动创建数据库）'
-          : '数据库连接测试通过',
-      )
+      setDbInfo(res.db)
+      setStep('admin')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '数据库连接测试失败')
+      setError(err instanceof ApiError ? err.message : '校验数据库失败')
     } finally {
-      setValidating(false)
+      setSubmitting(false)
+    }
+  }
+
+  async function submitAdmin() {
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await api.post<{ admin: AdminInfo }>('/setup/validate-admin', {
+        adminUsername,
+        adminPassword,
+        adminPassword2,
+      })
+      setAdminInfo(res.admin)
+      setStep('finish')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '校验管理员失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+
+  async function startMySQLInstall() {
+    setMysqlRunning(true)
+    setMysqlLogs([])
+    setMysqlStatus(null)
+    setError('')
+    setNotice('')
+    try {
+      await api.post('/setup/mysql/install')
+    } catch (err) {
+      setMysqlRunning(false)
+      setError(err instanceof ApiError ? err.message : '启动 MySQL 自动安装失败')
+      return
+    }
+    if (mysqlTimer.current !== null) {
+      window.clearInterval(mysqlTimer.current)
+    }
+    mysqlTimer.current = window.setInterval(() => {
+      Promise.all([
+        api.get<{ logs?: string[] }>('/setup/mysql/install-logs'),
+        api.get<{ isRunning?: boolean; isOk?: boolean; error?: string; user?: string; password?: string; dir?: string }>('/setup/mysql/install-status'),
+      ])
+        .then(([logRes, statusRes]) => {
+          if (logRes.logs && logRes.logs.length > 0) {
+            setMysqlLogs((prev) => [...prev, ...(logRes.logs ?? [])])
+          }
+          setMysqlStatus(statusRes)
+          if (!statusRes.isRunning) {
+            if (mysqlTimer.current !== null) {
+              window.clearInterval(mysqlTimer.current)
+              mysqlTimer.current = null
+            }
+            setMysqlRunning(false)
+            if (statusRes.isOk) {
+              setNotice('MySQL 自动安装完成')
+              if (statusRes.user) setUsername(statusRes.user)
+              if (statusRes.password) setPassword(statusRes.password)
+              void detectDB()
+            } else {
+              setError(statusRes.error || 'MySQL 自动安装失败')
+            }
+          }
+        })
+        .catch(() => {})
+    }, 1000)
+  }
+
+  async function startInstall() {
+    if (!apiNodeInfo || !adminInfo) return
+    setInstalling(true)
+    setError('')
+    setNotice('')
+    const timer = window.setInterval(() => {
+      api
+        .get<{ statusText: string }>('/setup/install-status')
+        .then((res) => setInstallStatusText(res.statusText || ''))
+        .catch(() => {})
+    }, 1000)
+    try {
+      await api.post('/setup/install', {
+        apiNode: apiNodeInfo,
+        db: dbInfo,
+        admin: adminInfo,
+      })
+      setInstalled(true)
+      setNotice('安装完成，请使用刚刚创建的管理员账号登录')
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '安装失败')
+    } finally {
+      window.clearInterval(timer)
+      setInstalling(false)
+      setInstallStatusText('')
     }
   }
 
@@ -94,53 +310,255 @@ export function SetupPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-kumo-canvas px-4 py-10 text-kumo-default">
-      <div className="flex w-full max-w-2xl flex-col gap-6">
+      <div className="flex w-full max-w-3xl flex-col gap-6">
         <div className="flex items-center justify-between">
           <Text variant="heading" size="lg" as="h1">
             GoEdge 安装向导
           </Text>
-          <Badge variant="secondary">数据库配置</Badge>
+          <Badge variant="secondary">{STEPS.find((item) => item.value === step)?.label}</Badge>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {STEPS.map((item) => {
+            const activeIndex = STEPS.findIndex((s) => s.value === step)
+            const itemIndex = STEPS.findIndex((s) => s.value === item.value)
+            return (
+              <Badge key={item.value} variant={item.value === step ? 'info' : itemIndex < activeIndex ? 'success' : 'secondary'}>
+                {item.label}
+              </Badge>
+            )
+          })}
         </div>
 
         {error && <ErrorBanner message={error} />}
         {notice && <SuccessBanner message={notice} />}
 
-        <LayerCard className="p-6">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <Text variant="heading" as="h2">
-                MySQL 数据库连接
+        {step === 'intro' && (
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-4">
+              <Text size="sm">感谢你选择使用 GoEdge CDN 系统，下面让我们一起开始配置系统。</Text>
+              <Text variant="secondary" size="sm">
+                安装前请准备可用的 MySQL 数据库（支持 MySQL 5.7.8/8.0/8.1/TiDB 3.0 及以上版本）。
               </Text>
-              <Button variant="secondary" size="sm" loading={detecting} onClick={detectDB}>
-                自动探测本地 MySQL
-              </Button>
+              <div>
+                <Button variant="primary" onClick={() => setStep('api')}>
+                  开始安装
+                </Button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input label="主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
-              <Input label="端口" value={port} onChange={(e) => setPort(e.target.value)} />
-            </div>
-            <Input label="数据库名" value={database} onChange={(e) => setDatabase(e.target.value)} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-              <Input
-                label="密码"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Button variant="primary" loading={validating} onClick={validateDB}>
-                测试数据库连接
-              </Button>
-              <Button variant="ghost" onClick={() => navigate('/login')}>
-                返回登录
-              </Button>
-            </div>
-          </div>
-        </LayerCard>
+          </LayerCard>
+        )}
 
-        {status?.installScript && (
+        {step === 'api' && (
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-4">
+              <Text variant="heading" as="h2">
+                设置 API 节点
+              </Text>
+              <Select
+                label="API 节点类型"
+                value={apiMode}
+                onValueChange={(v) => setApiMode(String(v ?? 'new'))}
+                items={[
+                  { value: 'new', label: '自动启动新 API 节点' },
+                  { value: 'old', label: '使用已安装节点' },
+                ]}
+              />
+              {apiMode === 'new' ? (
+                <>
+                  <Input label="节点端口 *" value={newPort} onChange={(e) => setNewPort(e.target.value)} />
+                  <Input
+                    label="节点主机地址 *"
+                    placeholder="例如：1.2.3.4"
+                    value={newHost}
+                    onChange={(e) => setNewHost(e.target.value)}
+                  />
+                </>
+              ) : (
+                <>
+                  <Select
+                    label="节点协议 *"
+                    value={oldProtocol}
+                    onValueChange={(v) => setOldProtocol(String(v ?? 'http'))}
+                    items={[
+                      { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
+                    ]}
+                  />
+                  <Input label="主机地址 *" value={oldHost} onChange={(e) => setOldHost(e.target.value)} />
+                  <Input label="服务端口 *" value={oldPort} onChange={(e) => setOldPort(e.target.value)} />
+                  <Input label="节点 nodeId *" value={oldNodeId} onChange={(e) => setOldNodeId(e.target.value)} />
+                  <Input label="节点 secret *" value={oldNodeSecret} onChange={(e) => setOldNodeSecret(e.target.value)} />
+                </>
+              )}
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setStep('intro')}>
+                  上一步
+                </Button>
+                <Button variant="primary" loading={submitting} onClick={() => void submitAPI()}>
+                  下一步
+                </Button>
+              </div>
+            </div>
+          </LayerCard>
+        )}
+
+        {step === 'db' && (
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <Text variant="heading" as="h2">
+                  MySQL 数据库连接
+                </Text>
+                <Button variant="secondary" size="sm" loading={detecting} onClick={() => void detectDB()}>
+                  自动探测本地 MySQL
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="主机地址 *"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    onBlur={() => void checkDBIP(host)}
+                  />
+                  {!isLocalDB && (
+                    <Text variant="secondary" size="xs">
+                      当前地址不是局域网 IP，可能会严重影响系统运行性能，请优先选择局域网 IP。
+                    </Text>
+                  )}
+                </div>
+                <Input label="端口 *" value={port} onChange={(e) => setPort(e.target.value)} />
+              </div>
+              <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+                <Input
+                  label="密码"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <Input
+                label="访问日志保留天数"
+                type="number"
+                value={accessLogKeepDays}
+                onChange={(e) => setAccessLogKeepDays(e.target.value)}
+              />
+              {status?.canInstallMySQL && (
+                <div className="flex flex-col gap-3 rounded-lg border border-kumo-line p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Text size="sm">本机自动安装 MySQL LTS（Linux amd64 / root）</Text>
+                    <Button variant="secondary" size="sm" loading={mysqlRunning} onClick={() => void startMySQLInstall()}>
+                      {mysqlRunning ? '安装中...' : '自动安装本地 MySQL'}
+                    </Button>
+                  </div>
+                  {mysqlStatus && !mysqlRunning && (
+                    <Text variant={mysqlStatus.isOk ? 'success' : 'secondary'} size="sm">
+                      {mysqlStatus.isOk
+                        ? `安装完成：${mysqlStatus.dir || '/usr/local/mysql'}（用户 ${mysqlStatus.user || 'root'}）`
+                        : mysqlStatus.error || '安装失败'}
+                    </Text>
+                  )}
+                  {(mysqlRunning || mysqlLogs.length > 0) && (
+                    <div className="max-h-56 overflow-y-auto rounded border border-kumo-line bg-kumo-recessed p-2 font-mono text-xs">
+                      {mysqlLogs.length === 0 ? (
+                        <Text variant="secondary" size="xs">
+                          正在安装，等待日志输出...
+                        </Text>
+                      ) : (
+                        mysqlLogs.map((line, index) => <div key={index}>{line}</div>)
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setStep('api')}>
+                  上一步
+                </Button>
+                <Button variant="primary" loading={submitting} onClick={() => void submitDB()}>
+                  下一步
+                </Button>
+              </div>
+            </div>
+          </LayerCard>
+        )}
+
+        {step === 'admin' && (
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-4">
+              <Text variant="heading" as="h2">
+                设置管理员账号
+              </Text>
+              <Input label="登录用户名 *" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} />
+              <Input
+                label="登录密码 *"
+                type="password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+              />
+              <Input
+                label="确认密码 *"
+                type="password"
+                value={adminPassword2}
+                onChange={(e) => setAdminPassword2(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">
+                用户名和密码只能包含英文、数字或下划线。
+              </Text>
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setStep(apiMode === 'new' ? 'db' : 'api')}>
+                  上一步
+                </Button>
+                <Button variant="primary" loading={submitting} onClick={() => void submitAdmin()}>
+                  下一步
+                </Button>
+              </div>
+            </div>
+          </LayerCard>
+        )}
+
+        {step === 'finish' && (
+          <LayerCard className="p-6">
+            <div className="flex flex-col gap-4">
+              <Text variant="heading" as="h2">
+                确认安装信息
+              </Text>
+              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                <Text size="sm">API 节点: {apiNodeInfo?.mode === 'old' ? `${apiNodeInfo.oldProtocol}://${apiNodeInfo.oldHost}:${apiNodeInfo.oldPort}` : `${apiNodeInfo?.newHost}:${apiNodeInfo?.newPort}`}</Text>
+                {apiNodeInfo?.mode === 'new' && (
+                  <Text size="sm">
+                    MySQL: {dbInfo.host}:{dbInfo.port}/{dbInfo.database}
+                  </Text>
+                )}
+                <Text size="sm">管理员: {adminInfo?.username}</Text>
+              </div>
+              {installStatusText && (
+                <Text variant="secondary" size="sm">
+                  {installStatusText}
+                </Text>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" disabled={installing} onClick={() => setStep('admin')}>
+                  上一步
+                </Button>
+                {!installed ? (
+                  <Button variant="primary" loading={installing} onClick={() => void startInstall()}>
+                    确认并开始安装
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={() => navigate('/login', { replace: true })}>
+                    前往登录
+                  </Button>
+                )}
+              </div>
+            </div>
+          </LayerCard>
+        )}
+
+        {status?.installScript && step === 'db' && (
           <LayerCard className="p-6">
             <div className="flex flex-col gap-3">
               <Text variant="heading" as="h3">

@@ -1,13 +1,19 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
+import { Button } from '@cloudflare/kumo/components/button'
+import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
+import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
-import { TrashIcon } from '@phosphor-icons/react'
+import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
+  FormDialog,
   IconActionButton,
   LoadingState,
   PageHeader,
@@ -28,29 +34,63 @@ interface MetricItem {
 }
 
 export function MetricsPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<MetricItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<MetricItem | null>(null)
   const [saving, setSaving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [category, setCategory] = useState('http')
+  const [keys, setKeys] = useState('')
+  const [period, setPeriod] = useState('30')
+  const [periodUnit, setPeriodUnit] = useState('day')
+  const [value, setValue] = useState('count')
+  const [isPublic, setIsPublic] = useState(false)
 
   const load = useCallback(
     (p = page) => {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<MetricItem>>('/servers/metrics', { page: p, size: 20 })
+        .get<PagedResult<MetricItem>>('/servers/metrics', { page: p, size: 20, category })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载统计指标失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, category],
   )
 
   useEffect(() => {
     load(page)
   }, [page, load])
+
+  async function handleCreate() {
+    setSaving(true)
+    setError('')
+    try {
+      await api.post('/servers/metrics', {
+        name,
+        category,
+        keys: keys.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
+        period: Number(period) || 30,
+        periodUnit,
+        expiresPeriod: 0,
+        value,
+        isPublic,
+      })
+      setCreateOpen(false)
+      setName('')
+      setKeys('')
+      load(1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '创建统计指标失败')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleDelete() {
     if (!deleteTarget) return
@@ -68,7 +108,15 @@ export function MetricsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="统计指标" description="管理用于网站流量与请求维度分析的自定义统计指标" />
+      <PageHeader
+        title="统计指标"
+        description="管理用于网站流量与请求维度分析的自定义统计指标"
+        actions={
+          <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+            创建指标
+          </Button>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 
@@ -92,7 +140,15 @@ export function MetricsPage() {
             <Table.Body>
               {data.items.map((item) => (
                 <Table.Row key={item.id}>
-                  <Table.Cell>{item.name}</Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      onClick={() => navigate(`/servers/metrics/${item.id}`)}
+                    >
+                      {item.name}
+                    </button>
+                  </Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-wrap gap-1">
                       {(item.keys ?? []).map((k) => (
@@ -119,6 +175,51 @@ export function MetricsPage() {
           <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
         </LayerCard>
       )}
+
+      <FormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="创建统计指标"
+        loading={saving}
+        onSubmit={handleCreate}
+      >
+        <Input label="指标名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <Select
+          label="指标类型"
+          value={category}
+          onValueChange={(v) => setCategory(String(v ?? 'http'))}
+          items={[{ value: 'http', label: 'HTTP' }]}
+        />
+        <Input
+          label="统计对象（逗号或换行分隔）*"
+          placeholder="serverId, domain"
+          value={keys}
+          onChange={(e) => setKeys(e.target.value)}
+        />
+        <div className="grid grid-cols-2 gap-4">
+          <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
+          <Select
+            label="周期单位"
+            value={periodUnit}
+            onValueChange={(v) => setPeriodUnit(String(v ?? 'day'))}
+            items={[
+              { value: 'minute', label: '分钟' },
+              { value: 'hour', label: '小时' },
+              { value: 'day', label: '天' },
+            ]}
+          />
+        </div>
+        <Select
+          label="统计数值"
+          value={value}
+          onValueChange={(v) => setValue(String(v ?? 'count'))}
+          items={[
+            { value: 'count', label: '请求数' },
+            { value: 'bytes', label: '流量' },
+          ]}
+        />
+        <Switch label="公开指标" checked={isPublic} onCheckedChange={setIsPublic} />
+      </FormDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}

@@ -1,13 +1,15 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input } from '@cloudflare/kumo/components/input'
+import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
+import { IPBoxDialog } from '@/components/IPBoxDialog'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
-import { EmptyState, ErrorBanner, LoadingState, PageHeader } from '@/components/common'
+import { EmptyState, ErrorBanner, FormDialog, LoadingState, PageHeader } from '@/components/common'
 import { formatBytes } from '@/lib/format'
 
 interface AccessLogItem {
@@ -32,6 +34,9 @@ interface AccessLogResp {
 }
 
 export function AccessLogsPage() {
+  const navigate = useNavigate()
+  const { serverId } = useParams()
+  const [searchParams] = useSearchParams()
   const [items, setItems] = useState<AccessLogItem[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [lastRequestId, setLastRequestId] = useState('')
@@ -40,9 +45,12 @@ export function AccessLogsPage() {
   const [ip, setIp] = useState('')
   const [keyword, setKeyword] = useState('')
   const [hasError, setHasError] = useState(false)
-  const [hasWAF, setHasWAF] = useState(false)
+  const [hasWAF, setHasWAF] = useState(searchParams.get('hasWAF') === '1')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
+  const [ipBoxIP, setIpBoxIP] = useState<string | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
 
   const load = useCallback(
     (cursor = '') => {
@@ -54,6 +62,7 @@ export function AccessLogsPage() {
           domain,
           ip,
           keyword,
+          serverId: serverId || undefined,
           hasError: hasError ? '1' : undefined,
           hasWAF: hasWAF ? '1' : undefined,
           requestId: cursor || undefined,
@@ -67,16 +76,36 @@ export function AccessLogsPage() {
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载访问日志失败'))
         .finally(() => setLoading(false))
     },
-    [day, domain, ip, keyword, hasError, hasWAF],
+    [day, domain, ip, keyword, hasError, hasWAF, serverId],
   )
 
   useEffect(() => {
     load('')
   }, [load])
 
+  async function openDetail(requestId: string) {
+    setDetailLoading(true)
+    try {
+      const res = await api.get<Record<string, unknown>>('/servers/logs/detail', { requestId })
+      setDetail(res)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '加载日志详情失败')
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="访问日志" description="检索网站 HTTP/HTTPS 实时与历史访问日志" />
+      <PageHeader
+        title="访问日志"
+        description="检索网站 HTTP/HTTPS 实时与历史访问日志"
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => navigate('/servers/logs/settings')}>
+            日志设置
+          </Button>
+        }
+      />
 
       <form
         className="flex flex-wrap items-center gap-3"
@@ -138,6 +167,7 @@ export function AccessLogsPage() {
                   <Table.Head className="w-24">大小</Table.Head>
                   <Table.Head className="w-24">耗时</Table.Head>
                   <Table.Head className="w-44">时间</Table.Head>
+                  <Table.Head className="w-20">操作</Table.Head>
                 </Table.Row>
               </Table.Header>
               <Table.Body>
@@ -149,7 +179,13 @@ export function AccessLogsPage() {
                       </Badge>
                     </Table.Cell>
                     <Table.Cell>
-                      <Text size="xs">{item.remoteAddr}</Text>
+                      <button
+                        type="button"
+                        className="text-left text-xs underline-offset-2 hover:underline"
+                        onClick={() => setIpBoxIP(item.remoteAddr)}
+                      >
+                        {item.remoteAddr}
+                      </button>
                     </Table.Cell>
                     <Table.Cell>
                       <div className="flex flex-col gap-0.5">
@@ -177,6 +213,11 @@ export function AccessLogsPage() {
                         {item.timeLocal}
                       </Text>
                     </Table.Cell>
+                    <Table.Cell>
+                      <Button variant="ghost" size="sm" loading={detailLoading} onClick={() => void openDetail(item.requestId)}>
+                        详情
+                      </Button>
+                    </Table.Cell>
                   </Table.Row>
                 ))}
               </Table.Body>
@@ -191,6 +232,22 @@ export function AccessLogsPage() {
           )}
         </LayerCard>
       )}
+      <IPBoxDialog ip={ipBoxIP ?? ''} open={ipBoxIP !== null} onOpenChange={(open) => !open && setIpBoxIP(null)} />
+      <FormDialog
+        open={detail !== null}
+        onOpenChange={(open) => !open && setDetail(null)}
+        title="访问日志详情"
+        submitText="关闭"
+        size="lg"
+        onSubmit={() => setDetail(null)}
+      >
+        <Textarea
+          aria-label="访问日志详情 JSON"
+          rows={22}
+          readOnly
+          value={detail ? JSON.stringify(detail, null, 2) : ''}
+        />
+      </FormDialog>
     </div>
   )
 }

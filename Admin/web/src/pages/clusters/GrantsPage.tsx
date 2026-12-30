@@ -8,6 +8,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -30,6 +31,7 @@ interface GrantItem {
 }
 
 export function GrantsPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<GrantItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -157,7 +159,15 @@ export function GrantsPage() {
             <Table.Body>
               {data.items.map((item) => (
                 <Table.Row key={item.id}>
-                  <Table.Cell>{item.name}</Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      onClick={() => navigate(`/clusters/grants/${item.id}`)}
+                    >
+                      {item.name}
+                    </button>
+                  </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{item.method === 'privateKey' ? '私钥' : '用户名密码'}</Badge>
                   </Table.Cell>

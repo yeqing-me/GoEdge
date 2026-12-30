@@ -8,6 +8,7 @@ import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   EmptyState,
@@ -30,6 +31,7 @@ interface CacheTaskItem {
 }
 
 export function CacheBatchPage() {
+  const navigate = useNavigate()
   const [tab, setTab] = useState('purge')
   const [keyType, setKeyType] = useState('key')
   const [urlsText, setUrlsText] = useState('')
@@ -162,7 +164,15 @@ export function CacheBatchPage() {
                 <Table.Body>
                   {tasks.items.map((t) => (
                     <Table.Row key={t.id}>
-                      <Table.Cell>#{t.id}</Table.Cell>
+                      <Table.Cell>
+                      <button
+                        type="button"
+                        className="hover:underline"
+                        onClick={() => navigate(`/servers/components/cache/batch/tasks/${t.id}`)}
+                      >
+                        #{t.id}
+                      </button>
+                    </Table.Cell>
                       <Table.Cell>
                         <Badge variant="secondary">{t.type === 'fetch' ? '预热' : '刷新'}</Badge>
                       </Table.Cell>

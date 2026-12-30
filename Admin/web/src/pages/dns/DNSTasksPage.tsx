@@ -6,7 +6,7 @@ import { Text } from '@cloudflare/kumo/components/text'
 import { TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api } from '@/api/client'
-import { EmptyState, ErrorBanner, IconActionButton, LoadingState, PageHeader } from '@/components/common'
+import { ConfirmDialog, EmptyState, ErrorBanner, IconActionButton, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
 
 interface DNSTaskItem {
   id: number
@@ -23,6 +23,9 @@ export function DNSTasksPage() {
   const [items, setItems] = useState<DNSTaskItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -47,19 +50,41 @@ export function DNSTasksPage() {
     }
   }
 
+  async function deleteAll() {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await api.post('/dns/tasks/delete-all')
+      setDeleteAllOpen(false)
+      setNotice('已清空全部 DNS 同步任务')
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '清空任务失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
         title="DNS 同步任务"
         description="查看正在执行或异常的 DNS 解析同步任务"
         actions={
-          <Button variant="secondary" onClick={load}>
-            刷新
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" disabled={saving || items.length === 0} onClick={() => setDeleteAllOpen(true)}>
+              清空全部
+            </Button>
+            <Button variant="secondary" onClick={load}>
+              刷新
+            </Button>
+          </div>
         }
       />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {notice && <SuccessBanner message={notice} />}
 
       {loading ? (
         <LoadingState />
@@ -111,6 +136,16 @@ export function DNSTasksPage() {
           </Table>
         </LayerCard>
       )}
+
+      <ConfirmDialog
+        open={deleteAllOpen}
+        onOpenChange={setDeleteAllOpen}
+        title="清空 DNS 同步任务"
+        description="确定要清空全部 DNS 同步任务吗？"
+        confirmText="清空"
+        loading={saving}
+        onConfirm={deleteAll}
+      />
     </div>
   )
 }

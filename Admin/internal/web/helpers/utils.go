@@ -37,6 +37,21 @@ func DisableXFFPrompt() {
 	securityXFFPromptDisabled = true
 }
 
+// ShouldShowXFFPrompt 是否显示XFF设置提示
+func ShouldShowXFFPrompt(req *http.Request) bool {
+	if securityXFFPromptDisabled {
+		return false
+	}
+	if len(req.Header.Get("X-Forwarded-For")) == 0 && len(req.Header.Get("X-Real-Ip")) == 0 && len(req.Header.Get("Cf-Connecting-Ip")) == 0 {
+		return false
+	}
+	securityConfig, err := configloaders.LoadSecurityConfig()
+	if err != nil || securityConfig == nil {
+		return false
+	}
+	return len(securityConfig.ClientIPHeaderNames) == 0
+}
+
 // CheckRequestAllowed 检查请求是否被允许
 func CheckRequestAllowed(req *http.Request) bool {
 	if isEvilRequest(req) {

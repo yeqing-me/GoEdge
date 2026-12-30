@@ -6,6 +6,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -33,6 +34,7 @@ interface DBNodeItem {
 }
 
 export function DBNodesPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<DBNodeItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -138,7 +140,15 @@ export function DBNodesPage() {
             <Table.Body>
               {data.items.map((n) => (
                 <Table.Row key={n.id}>
-                  <Table.Cell>{n.name}</Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left hover:underline"
+                      onClick={() => navigate(`/db/${n.id}`)}
+                    >
+                      {n.name}
+                    </button>
+                  </Table.Cell>
                   <Table.Cell>
                     {n.host}:{n.port}
                   </Table.Cell>

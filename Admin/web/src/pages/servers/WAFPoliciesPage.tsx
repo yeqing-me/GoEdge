@@ -6,6 +6,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -28,6 +29,7 @@ interface WAFPolicyItem {
 }
 
 export function WAFPoliciesPage() {
+  const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<WAFPolicyItem> | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -117,14 +119,18 @@ export function WAFPoliciesPage() {
               {data.items.map((item) => (
                 <Table.Row key={item.id}>
                   <Table.Cell>
-                    <div className="flex flex-col">
+                    <button
+                      type="button"
+                      className="flex flex-col text-left hover:underline"
+                      onClick={() => navigate(`/servers/components/waf/${item.id}`)}
+                    >
                       <Text size="sm">{item.name}</Text>
                       {item.description && (
                         <Text variant="secondary" size="xs">
                           {item.description}
                         </Text>
                       )}
-                    </div>
+                    </button>
                   </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{item.mode || 'defend'}</Badge>

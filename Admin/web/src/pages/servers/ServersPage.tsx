@@ -1,5 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
+import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
@@ -56,6 +57,8 @@ export function ServersPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ServerItem | null>(null)
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(() => {
@@ -104,6 +107,25 @@ export function ServersPage() {
     return filteredServers.slice(start, start + PAGE_SIZE)
   }, [filteredServers, page])
 
+  async function handleBatchDelete() {
+    if (selectedIds.length === 0) return
+    setSubmitting(true)
+    try {
+      await api.post('/servers/delete-batch', { serverIds: selectedIds })
+      setSelectedIds([])
+      setBatchDeleteOpen(false)
+      load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '批量删除网站失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function toggleServerSelected(id: number, checked: boolean) {
+    setSelectedIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((item) => item !== id)))
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return
     setSubmitting(true)
@@ -124,9 +146,16 @@ export function ServersPage() {
         title="网站列表"
         description="管理所有 HTTP/HTTPS/TCP/UDP 代理与网站服务"
         actions={
-          <Button variant="primary" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
-            创建网站
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedIds.length > 0 && (
+              <Button variant="destructive" onClick={() => setBatchDeleteOpen(true)}>
+                删除选中 ({selectedIds.length})
+              </Button>
+            )}
+            <Button variant="primary" icon={PlusIcon} onClick={() => navigate('/servers/create')}>
+              创建网站
+            </Button>
+          </div>
         }
       />
 
@@ -191,6 +220,19 @@ export function ServersPage() {
             <Table>
               <Table.Header>
                 <Table.Row>
+                  <Table.Head className="w-10">
+                    <Checkbox
+                      aria-label="全选网站"
+                      checked={pagedServers.length > 0 && pagedServers.every((server) => selectedIds.includes(server.id))}
+                      onCheckedChange={(checked) =>
+                        setSelectedIds((prev) => {
+                          const pageIds = pagedServers.map((server) => server.id)
+                          if (checked === true) return [...new Set([...prev, ...pageIds])]
+                          return prev.filter((id) => !pageIds.includes(id))
+                        })
+                      }
+                    />
+                  </Table.Head>
                   <Table.Head>网站名称 / 域名</Table.Head>
                   <Table.Head>CNAME</Table.Head>
                   <Table.Head>部署集群</Table.Head>
@@ -202,6 +244,13 @@ export function ServersPage() {
               <Table.Body>
                 {pagedServers.map((server) => (
                   <Table.Row key={server.id}>
+                    <Table.Cell>
+                      <Checkbox
+                        aria-label={`选择网站 ${server.name}`}
+                        checked={selectedIds.includes(server.id)}
+                        onCheckedChange={(checked) => toggleServerSelected(server.id, checked === true)}
+                      />
+                    </Table.Cell>
                     <Table.Cell>
                       <div className="flex flex-col gap-1">
                         <Button
@@ -274,6 +323,15 @@ export function ServersPage() {
         </LayerCard>
       )}
 
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="批量删除网站"
+        description={`确定要删除选中的 ${selectedIds.length} 个网站吗？`}
+        confirmText="删除"
+        loading={submitting}
+        onConfirm={handleBatchDelete}
+      />
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}

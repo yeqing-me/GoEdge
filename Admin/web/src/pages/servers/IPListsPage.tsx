@@ -8,7 +8,9 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { TipMessageBox } from '@/components/TipMessageBox'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {
   ConfirmDialog,
@@ -40,6 +42,7 @@ interface IPItemRecord {
 }
 
 export function IPListsPage() {
+  const navigate = useNavigate()
   const [listType, setListType] = useState('black')
   const [data, setData] = useState<PagedResult<IPListItem> | null>(null)
   const [page, setPage] = useState(1)
@@ -154,11 +157,27 @@ export function IPListsPage() {
         title="IP 名单"
         description="管理公共黑名单、白名单与灰名单及 IP 条目"
         actions={
-          <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
-            创建名单
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                api
+                  .post('/servers/ip-lists/read-all')
+                  .then(() => load(page))
+                  .catch((err) => setError(err instanceof ApiError ? err.message : '操作失败'))
+              }}
+            >
+              全部设为已读
+            </Button>
+            <Button variant="primary" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
+              创建名单
+            </Button>
+          </div>
         }
       />
+
+      <TipMessageBox code="iplist-public-tip">这里是公用的 IP 名单，可以在 WAF 策略里直接引用。</TipMessageBox>
 
       <Tabs
         variant="segmented"
@@ -196,14 +215,18 @@ export function IPListsPage() {
               {data.items.map((item) => (
                 <Table.Row key={item.id}>
                   <Table.Cell>
-                    <div className="flex flex-col">
+                    <button
+                      type="button"
+                      className="flex flex-col text-left hover:underline"
+                      onClick={() => navigate(`/servers/iplists/${item.id}`)}
+                    >
                       <Text size="sm">{item.name}</Text>
                       {item.description && (
                         <Text variant="secondary" size="xs">
                           {item.description}
                         </Text>
                       )}
-                    </div>
+                    </button>
                   </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{item.countItems}</Badge>

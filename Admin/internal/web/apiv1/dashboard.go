@@ -6,6 +6,7 @@ import (
 	"github.com/TeaOSLab/EdgeAdmin/internal/configloaders"
 	teaconst "github.com/TeaOSLab/EdgeAdmin/internal/const"
 	"github.com/TeaOSLab/EdgeAdmin/internal/web/actions/default/dashboard/dashboardutils"
+	"github.com/TeaOSLab/EdgeAdmin/internal/web/helpers"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
 	"github.com/gin-gonic/gin"
@@ -36,6 +37,12 @@ type upgradeInfoItem struct {
 	Version string `json:"version"`
 }
 
+type localLowerVersionAPINodeItem struct {
+	ExePath        string `json:"exePath"`
+	RuntimeVersion string `json:"runtimeVersion"`
+	FileVersion    string `json:"fileVersion"`
+}
+
 type dashboardResponse struct {
 	DefaultNodeClusterId int64 `json:"defaultNodeClusterId"`
 	CountServers         int64 `json:"countServers"`
@@ -50,21 +57,23 @@ type dashboardResponse struct {
 	TodayTrafficBytes    int64 `json:"todayTrafficBytes"`
 	TodayCountIPs        int64 `json:"todayCountIPs"`
 
-	CountWeakAdmins       int64               `json:"countWeakAdmins"`
-	DiskUsageWarning      string              `json:"diskUsageWarning"`
-	CurrentVersion        string              `json:"currentVersion"`
-	NewVersion            string              `json:"newVersion"`
-	NewVersionDownloadURL string              `json:"newVersionDownloadURL"`
-	NodeUpgradeInfo       upgradeInfoItem     `json:"nodeUpgradeInfo"`
-	ApiNodeUpgradeInfo    upgradeInfoItem     `json:"apiNodeUpgradeInfo"`
-	HourlyTrafficStats    []trafficStatItem   `json:"hourlyTrafficStats"`
-	DailyTrafficStats     []trafficStatItem   `json:"dailyTrafficStats"`
-	TopDomainStats        []topDomainStatItem `json:"topDomainStats"`
-	MetricCharts          []gin.H             `json:"metricCharts"`
-	CanGoServers          bool                `json:"canGoServers"`
-	CanGoNodes            bool                `json:"canGoNodes"`
-	CanGoSettings         bool                `json:"canGoSettings"`
-	CanGoUsers            bool                `json:"canGoUsers"`
+	CountWeakAdmins          int64                         `json:"countWeakAdmins"`
+	DiskUsageWarning         string                        `json:"diskUsageWarning"`
+	XFFPrompt                bool                          `json:"xffPrompt"`
+	CurrentVersion           string                        `json:"currentVersion"`
+	NewVersion               string                        `json:"newVersion"`
+	NewVersionDownloadURL    string                        `json:"newVersionDownloadURL"`
+	NodeUpgradeInfo          upgradeInfoItem               `json:"nodeUpgradeInfo"`
+	ApiNodeUpgradeInfo       upgradeInfoItem               `json:"apiNodeUpgradeInfo"`
+	HourlyTrafficStats       []trafficStatItem             `json:"hourlyTrafficStats"`
+	DailyTrafficStats        []trafficStatItem             `json:"dailyTrafficStats"`
+	TopDomainStats           []topDomainStatItem           `json:"topDomainStats"`
+	MetricCharts             []gin.H                       `json:"metricCharts"`
+	LocalLowerVersionAPINode *localLowerVersionAPINodeItem `json:"localLowerVersionAPINode"`
+	CanGoServers             bool                          `json:"canGoServers"`
+	CanGoNodes               bool                          `json:"canGoNodes"`
+	CanGoSettings            bool                          `json:"canGoSettings"`
+	CanGoUsers               bool                          `json:"canGoUsers"`
 }
 
 func handleDashboard(c *gin.Context) {
@@ -101,6 +110,7 @@ func handleDashboard(c *gin.Context) {
 		CountOfflineAPINodes:  resp.CountOfflineAPINodes,
 		CountDBNodes:          resp.CountDBNodes,
 		DiskUsageWarning:      diskUsageWarning,
+		XFFPrompt:             helpers.ShouldShowXFFPrompt(c.Request),
 		CurrentVersion:        teaconst.Version,
 		NewVersion:            teaconst.NewVersionCode,
 		NewVersionDownloadURL: teaconst.NewVersionDownloadURL,
@@ -221,6 +231,12 @@ func handleDashboard(c *gin.Context) {
 	})
 	if err == nil && countWeakResp != nil {
 		result.CountWeakAdmins = countWeakResp.Count
+	}
+
+	if exePath, runtimeVersion, fileVersion, ok := dashboardutils.CheckLocalAPINode(rpcClient, rpcClient.Context(adminId)); ok {
+		result.LocalLowerVersionAPINode = &localLowerVersionAPINodeItem{
+			ExePath: exePath, RuntimeVersion: runtimeVersion, FileVersion: fileVersion,
+		}
 	}
 
 	respondOK(c, result)
