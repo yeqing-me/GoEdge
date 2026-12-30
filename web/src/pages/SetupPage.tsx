@@ -47,7 +47,7 @@ interface AdminInfo {
 
 const STEPS: { value: Step; label: string }[] = [
   { value: 'intro', label: '1. 介绍' },
-  { value: 'api', label: '2. 设置 API节点' },
+  { value: 'api', label: '2. 设置主控' },
   { value: 'db', label: '3. 设置 MySQL 数据库' },
   { value: 'admin', label: '4. 设置管理员账号' },
   { value: 'finish', label: '5. 完成安装' },
@@ -185,7 +185,7 @@ export function SetupPage() {
         setStep('admin')
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '校验 API节点失败')
+      setError(err instanceof ApiError ? err.message : '校验主控失败')
     } finally {
       setSubmitting(false)
     }
@@ -364,14 +364,14 @@ export function SetupPage() {
           <LayerCard className="p-6">
             <div className="flex flex-col gap-4">
               <Text variant="heading" as="h2">
-                设置 API节点
+                设置主控
               </Text>
               <Select
-                label="API节点类型"
+                label="主控类型"
                 value={apiMode}
                 onValueChange={(v) => setApiMode(String(v ?? 'new'))}
                 items={[
-                  { value: 'new', label: '自动启动新 API节点' },
+                  { value: 'new', label: '自动启动新主控' },
                   { value: 'old', label: '使用已安装节点' },
                 ]}
               />
@@ -538,7 +538,7 @@ export function SetupPage() {
                 确认安装信息
               </Text>
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <Text size="sm">API节点: {apiNodeInfo?.mode === 'old' ? `${apiNodeInfo.oldProtocol}://${apiNodeInfo.oldHost}:${apiNodeInfo.oldPort}` : `${apiNodeInfo?.newHost}:${apiNodeInfo?.newPort}`}</Text>
+                <Text size="sm">主控: {apiNodeInfo?.mode === 'old' ? `${apiNodeInfo.oldProtocol}://${apiNodeInfo.oldHost}:${apiNodeInfo.oldPort}` : `${apiNodeInfo?.newHost}:${apiNodeInfo?.newPort}`}</Text>
                 {apiNodeInfo?.mode === 'new' && (
                   <Text size="sm">
                     MySQL: {dbInfo.host}:{dbInfo.port}/{dbInfo.database}

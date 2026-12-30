@@ -2,7 +2,6 @@ import { Loader } from '@cloudflare/kumo/components/loader'
 import {
   ChartColumn as ChartBarIcon,
   FolderOpen as FolderOpenIcon,
-  Settings as GearIcon,
   Globe as GlobeIcon,
   Zap as LightningIcon,
   ShieldCheck as ShieldCheckIcon,
@@ -92,7 +91,7 @@ function buildGroups(serverId: string, type: string, server?: ServerSummary | nu
           { label: '统计', to: `${base}/stats` },
         ],
       },
-      { title: '其他', icon: GearIcon, items: [{ label: '删除', to: settings('delete') }] },
+      { items: [{ label: '删除', to: settings('delete') }] },
     ]
   }
   return [
@@ -171,8 +170,6 @@ function buildGroups(serverId: string, type: string, server?: ServerSummary | nu
       ],
     },
     {
-      title: '其他',
-      icon: GearIcon,
       items: [{ label: '删除', to: settings('delete') }],
     },
   ]

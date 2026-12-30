@@ -33,7 +33,7 @@ describe('SetupConfirmPage', () => {
         <SetupConfirmPage />
       </MemoryRouter>,
     )
-    await screen.findByText('确认 API节点配置')
+    await screen.findByText('确认主控配置')
     const inputs = screen.getAllByRole('textbox')
     const nodeInput = inputs.find((input) => (input as HTMLInputElement).value === 'admin-node') as HTMLInputElement
     await userEvent.clear(nodeInput)

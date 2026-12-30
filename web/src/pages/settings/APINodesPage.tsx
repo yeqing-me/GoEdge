@@ -63,7 +63,7 @@ export function APINodesPage() {
       api
         .get<PagedResult<APINodeItem>>('/settings/api-nodes', { page: p, size: pageSize })
         .then(setData)
-        .catch((err) => setError(err instanceof ApiError ? err.message : '加载 API节点失败'))
+        .catch((err) => setError(err instanceof ApiError ? err.message : '加载主控失败'))
         .finally(() => setLoading(false))
     },
     [page, pageSize],
@@ -95,7 +95,7 @@ export function APINodesPage() {
       setIsPrimary(false)
       load(1)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '创建 API节点失败')
+      setError(err instanceof ApiError ? err.message : '创建主控失败')
     } finally {
       setSaving(false)
     }
@@ -131,15 +131,15 @@ export function APINodesPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="API节点"
-        description="管理核心 gRPC API节点集群与访问地址"
+        title="主控"
+        description="管理核心 gRPC 主控集群与访问地址"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={() => navigate('/settings/api/method-stats')}>
               方法耗时统计
             </Button>
             <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setCreateOpen(true)}>
-              添加 API节点
+              添加主控
             </Button>
           </div>
         }
@@ -150,7 +150,7 @@ export function APINodesPage() {
       {loading ? (
         <LoadingState />
       ) : !data || data.items.length === 0 ? (
-        <EmptyState title="暂无 API节点" />
+        <EmptyState title="暂无主控" />
       ) : (
         <Table
           footer={
@@ -239,7 +239,7 @@ export function APINodesPage() {
                   )}
                 </Table.Cell>
                 <Table.Cell onClick={(e) => e.stopPropagation()}>
-                  <IconActionButton label="删除 API节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
+                  <IconActionButton label="删除主控" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
                 </Table.Cell>
               </Table.Row>
             ))}
@@ -250,7 +250,7 @@ export function APINodesPage() {
       <FormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title="添加 API节点"
+        title="添加主控"
         loading={saving}
         onSubmit={handleCreate}
       >
@@ -268,8 +268,8 @@ export function APINodesPage() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="删除 API节点"
-        description={`确定要删除 API节点「${deleteTarget?.name ?? ''}」吗？`}
+        title="删除主控"
+        description={`确定要删除主控「${deleteTarget?.name ?? ''}」吗？`}
         confirmText="删除"
         loading={saving}
         onConfirm={handleDelete}

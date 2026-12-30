@@ -1,4 +1,3 @@
-import { Badge } from '@cloudflare/kumo/components/badge'
 import { Banner } from '@cloudflare/kumo/components/banner'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Grid, GridItem } from '@cloudflare/kumo/components/grid'
@@ -37,6 +36,7 @@ interface StatCardProps {
 }
 
 function StatCard({ label, value, hint, offlineCount, icon: Icon, onClick }: StatCardProps) {
+  const hasOffline = offlineCount !== undefined && offlineCount > 0
   return (
     <LayerCard
       className={`h-full min-h-28 p-4 ${onClick ? 'cursor-pointer transition-colors hover:bg-kumo-elevated' : ''}`}
@@ -50,15 +50,24 @@ function StatCard({ label, value, hint, offlineCount, icon: Icon, onClick }: Sta
           <Text variant="heading" size="lg">
             {value}
           </Text>
-          {offlineCount !== undefined && offlineCount > 0 && (
-            <Badge variant="error" appearance="dot">
-              离线 {offlineCount}
-            </Badge>
-          )}
-          {hint && (
-            <Text variant="secondary" size="xs">
-              {hint}
-            </Text>
+          {(hint || hasOffline) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hint && (
+                <Text variant="secondary" size="xs">
+                  {hint}
+                </Text>
+              )}
+              {hint && hasOffline && (
+                <Text variant="secondary" size="xs">
+                  ·
+                </Text>
+              )}
+              {hasOffline && (
+                <Text variant="error" size="xs">
+                  离线 {offlineCount}
+                </Text>
+              )}
+            </div>
           )}
         </div>
         <Icon className="size-5 shrink-0 text-kumo-subtle" />
@@ -155,54 +164,56 @@ function MetricChartCard({
   const stats = [...(data.stats ?? [])].sort((a, b) => b.value - a.value).slice(0, data.chart.maxItems > 0 ? data.chart.maxItems : 10)
   const maxValue = Math.max(...stats.map((stat) => stat.value), 1)
   const ipIndex = data.item.keys?.indexOf('${remoteAddr}') ?? -1
+  const title = data.item.name || data.chart.name
   return (
-    <LayerCard className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Text variant="heading" as="h3">
-          {data.item.name}
-          {data.chart.name ? ` · ${data.chart.name}` : ''}
-        </Text>
-        <Text variant="secondary" size="xs">
+    <LayerCard className="flex h-full flex-col p-4">
+      <div className="flex items-center justify-between gap-2 border-b border-kumo-line pb-2.5">
+        <span className="truncate text-sm font-medium text-kumo-default">{title}</span>
+        <Text variant="secondary" size="xs" className="shrink-0">
           {data.item.valueTypeName}
         </Text>
       </div>
       {stats.length === 0 ? (
-        <Text variant="secondary" size="sm">
-          暂无数据
-        </Text>
+        <div className="flex min-h-20 flex-1 items-center justify-center">
+          <Text variant="secondary" size="xs">
+            暂无数据
+          </Text>
+        </div>
       ) : data.chart.type === 'table' ? (
-        <Table>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>对象</Table.Head>
-              <Table.Head>数值</Table.Head>
-              <Table.Head>占比</Table.Head>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {stats.map((stat, index) => {
-              const key = stat.keys?.[0] ?? '-'
-              const ip = ipIndex >= 0 ? stat.keys?.[ipIndex] : ''
-              return (
-                <Table.Row key={`${key}-${index}`}>
-                  <Table.Cell>
-                    {ip ? (
-                      <button type="button" className="text-kumo-brand hover:underline" onClick={() => onIPClick(ip)}>
-                        {key}
-                      </button>
-                    ) : (
-                      key
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>{formatMetricValue(stat.value, data.item.valueType)}</Table.Cell>
-                  <Table.Cell>{stat.total > 0 ? `${((stat.value / stat.total) * 100).toFixed(2)}%` : '-'}</Table.Cell>
-                </Table.Row>
-              )
-            })}
-          </Table.Body>
-        </Table>
+        <div className="pt-3">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>对象</Table.Head>
+                <Table.Head>数值</Table.Head>
+                <Table.Head>占比</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {stats.map((stat, index) => {
+                const key = stat.keys?.[0] ?? '-'
+                const ip = ipIndex >= 0 ? stat.keys?.[ipIndex] : ''
+                return (
+                  <Table.Row key={`${key}-${index}`}>
+                    <Table.Cell>
+                      {ip ? (
+                        <button type="button" className="text-kumo-brand hover:underline" onClick={() => onIPClick(ip)}>
+                          {key}
+                        </button>
+                      ) : (
+                        key
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>{formatMetricValue(stat.value, data.item.valueType)}</Table.Cell>
+                    <Table.Cell>{stat.total > 0 ? `${((stat.value / stat.total) * 100).toFixed(2)}%` : '-'}</Table.Cell>
+                  </Table.Row>
+                )
+              })}
+            </Table.Body>
+          </Table>
+        </div>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5 pt-3">
           {stats.map((stat, index) => {
             const key = stat.keys?.[0] ?? '-'
             const ip = ipIndex >= 0 ? stat.keys?.[ipIndex] : ''
@@ -273,7 +284,7 @@ export function DashboardPage() {
         setRestartingLocalAPI(false)
       }, 5000)
     } catch (err) {
-      setRestartError(err instanceof ApiError ? err.message : '重启本地 API节点失败')
+      setRestartError(err instanceof ApiError ? err.message : '重启本地主控失败')
       setRestartingLocalAPI(false)
     }
   }
@@ -413,10 +424,10 @@ export function DashboardPage() {
               icon={<WarningCircleIcon />}
               description={
                 restartingLocalAPI
-                  ? '正在尝试重启本地 API节点...'
+                  ? '正在尝试重启本地主控...'
                   : data.localLowerVersionAPINode.runtimeVersion === data.localLowerVersionAPINode.fileVersion
-                    ? `升级提醒：发现一个正在使用的本地 API节点版本需要升级，文件位置：${data.localLowerVersionAPINode.exePath}，当前版本：v${data.localLowerVersionAPINode.runtimeVersion}。`
-                    : `升级提醒：本地 API节点文件已经更新，但需要重启后生效，文件位置：${data.localLowerVersionAPINode.exePath}。`
+                    ? `升级提醒：发现一个正在使用的本地主控版本需要升级，文件位置：${data.localLowerVersionAPINode.exePath}，当前版本：v${data.localLowerVersionAPINode.runtimeVersion}。`
+                    : `升级提醒：本地主控文件已经更新，但需要重启后生效，文件位置：${data.localLowerVersionAPINode.exePath}。`
               }
               action={
                 <div className="flex items-center gap-2">
@@ -446,7 +457,7 @@ export function DashboardPage() {
                   ? `${data.nodeUpgradeInfo.count} 个边缘节点可升级至 v${data.nodeUpgradeInfo.version}`
                   : '',
                 data.apiNodeUpgradeInfo.count > 0
-                  ? `${data.apiNodeUpgradeInfo.count} 个 API节点可升级至 v${data.apiNodeUpgradeInfo.version}`
+                  ? `${data.apiNodeUpgradeInfo.count} 个主控可升级至 v${data.apiNodeUpgradeInfo.version}`
                   : '',
               ]
                 .filter(Boolean)
@@ -497,7 +508,7 @@ export function DashboardPage() {
             </GridItem>
             <GridItem>
               <StatCard
-                label="API节点"
+                label="主控"
                 value={formatNumber(data.countAPINodes)}
                 offlineCount={data.countOfflineAPINodes}
                 icon={GaugeIcon}
@@ -547,9 +558,11 @@ export function DashboardPage() {
             </div>
 
             {data.topDomainStats.length === 0 ? (
-              <Text variant="secondary" size="sm">
-                暂无域名排行数据
-              </Text>
+              <LayerCard className="flex min-h-24 items-center justify-center p-4">
+                <Text variant="secondary" size="xs">
+                  暂无域名排行数据
+                </Text>
+              </LayerCard>
             ) : (
               <Table>
                 <Table.Header>
@@ -589,7 +602,7 @@ export function DashboardPage() {
           {(data.metricCharts ?? []).filter((chart) => chart.chart?.isOn !== false).length > 0 && (
             <section className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
-                <StackIcon className="size-4 text-kumo-subtle" />
+                <ActivityIcon className="size-4 text-kumo-subtle" />
                 <Text variant="heading" as="h2">
                   统计指标
                 </Text>

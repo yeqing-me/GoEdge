@@ -178,7 +178,7 @@ export function CertDetailPage() {
         </div>
         <div className="flex flex-col gap-1">
           <Text variant="secondary" size="xs">
-            关联 API节点
+            关联主控
           </Text>
           <Text size="sm">{cert.countAPINodes}</Text>
         </div>

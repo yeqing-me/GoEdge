@@ -49,7 +49,7 @@ export function SetupConfirmPage() {
         .map((s) => s.trim())
         .filter(Boolean)
       await api.post('/setup/confirm', { endpoints, nodeId: nodeId.trim(), secret: secret.trim() })
-      setNotice('API节点配置已更新')
+      setNotice('主控配置已更新')
       navigate('/login', { replace: true })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存迁移配置失败')
@@ -65,7 +65,7 @@ export function SetupConfirmPage() {
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <div className="flex items-center justify-between">
           <Text variant="heading" size="lg" as="h1">
-            确认 API节点配置
+            确认主控配置
           </Text>
           <Text variant="secondary" size="sm">
             迁移确认
@@ -76,10 +76,10 @@ export function SetupConfirmPage() {
         <LayerCard className="p-6">
           <div className="flex flex-col gap-4">
             <Text variant="secondary" size="sm">
-              系统发现你可能将管理系统迁移到了新的服务器，请确认新的 API节点地址和管理系统节点配置信息。
+              系统发现你可能将管理系统迁移到了新的服务器，请确认新的主控地址和管理系统节点配置信息。
             </Text>
             <Textarea
-              label="API节点地址（每行一个） *"
+              label="主控地址（每行一个） *"
               rows={3}
               value={endpointsText}
               onChange={(e) => setEndpointsText(e.target.value)}

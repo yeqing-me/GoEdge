@@ -13,7 +13,6 @@ import {
   Globe as GlobeIcon,
   Earth as GlobeSimpleIcon,
   Info as InfoIcon,
-  Languages as LanguagesIcon,
   ListChecks as ListChecksIcon,
   ShieldCheck as ShieldCheckIcon,
   LogOut as SignOutIcon,
@@ -180,13 +179,6 @@ export function ConsoleLayout() {
     }
   }, [])
 
-  async function switchLang() {
-    try {
-      await api.post('/settings/lang/switch')
-      window.location.reload()
-    } catch {}
-  }
-
   const canAccess = (module: string) => {
     if (!admin) return false
     if (admin.isSuper) return true
@@ -317,9 +309,50 @@ export function ConsoleLayout() {
 
   function isGroupActive(item: NavGroupItem) {
     if (isPathActive(item.path)) return true
-    if (item.code === 'settings' && location.pathname.startsWith('/db')) return true
+    if (item.code === 'settings' && (isPathActive('/db') || isBasicSettingsPath(location.pathname) || isAdvancedSettingsPath(location.pathname))) {
+      return true
+    }
     return item.subItems?.some((sub) => isPathActive(sub.path)) ?? false
   }
+
+  const activeGroupCodes = useMemo(
+    () =>
+      navItems
+        .filter((item) => item.subItems && item.subItems.length > 0 && isGroupActive(item))
+        .map((item) => item.code),
+    [navItems, location.pathname],
+  )
+
+  const activeGroupKey = activeGroupCodes.join(',')
+  const manualOpenRef = useRef<Record<string, boolean>>({})
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {}
+    for (const code of activeGroupCodes) {
+      initial[code] = true
+    }
+    return initial
+  })
+
+  useEffect(() => {
+    const activeSet = new Set(activeGroupCodes)
+    for (const code of activeGroupCodes) {
+      delete manualOpenRef.current[code]
+    }
+    setOpenGroups((prev) => {
+      const next: Record<string, boolean> = {}
+      let changed = false
+      for (const item of navItems) {
+        if (!item.subItems || item.subItems.length === 0) continue
+        const shouldBeOpen = activeSet.has(item.code) || Boolean(manualOpenRef.current[item.code])
+        next[item.code] = shouldBeOpen
+        if (Boolean(prev[item.code]) !== shouldBeOpen) {
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [activeGroupKey])
 
   return (
     <ConsoleSidebarContext.Provider value={sidebarContextValue}>
@@ -375,7 +408,22 @@ export function ConsoleLayout() {
                 }
 
                 return (
-                  <Sidebar.Collapsible key={item.code} defaultOpen={groupActive}>
+                  <Sidebar.Collapsible
+                    key={item.code}
+                    open={Boolean(openGroups[item.code])}
+                    onOpenChange={(open) => {
+                      if (open) {
+                        if (!groupActive) {
+                          manualOpenRef.current[item.code] = true
+                        }
+                      } else {
+                        delete manualOpenRef.current[item.code]
+                      }
+                      setOpenGroups((prev) =>
+                        prev[item.code] === open ? prev : { ...prev, [item.code]: open },
+                      )
+                    }}
+                  >
                     <Sidebar.MenuItem>
                       <Sidebar.CollapsibleTrigger
                         render={
@@ -501,15 +549,6 @@ export function ConsoleLayout() {
               title={badges && badges.unreadMessages > 0 ? `消息 (${badges.unreadMessages > 99 ? '99+' : badges.unreadMessages})` : '消息'}
               className={`size-8 justify-center p-0 ${isPathActive('/messages') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/messages')}
-            />
-
-            <Button
-              variant="ghost"
-              icon={LanguagesIcon}
-              aria-label="切换语言"
-              title="切换语言"
-              className="size-8 justify-center p-0"
-              onClick={() => void switchLang()}
             />
 
             <ThemeColorPicker

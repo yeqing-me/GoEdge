@@ -495,7 +495,7 @@ export function App() {
               <Route path="/settings/api/nodes/:nodeId" element={<APINodeDetailPage />} />
               <Route path="/settings/api/nodes/:nodeId/:section" element={<APINodeDetailPage />} />
             </Route>
-            <Route path="/settings/advanced" element={<Navigate to="/settings/database" replace />} />
+            <Route path="/settings/advanced" element={<Navigate to="/settings/api" replace />} />
             <Route path="/settings/upgrade" element={<SettingsUpgradePage />} />
             <Route path="/settings/backup" element={<SettingsBackupPage />} />
         </Route>

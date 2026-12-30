@@ -36,7 +36,7 @@ import {
   Wrench as WrenchIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useConsoleSidebar } from '@/layouts/ConsoleSidebarContext'
@@ -96,9 +96,10 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   'WAF统计': ShieldCheckIcon,
   统计监控: ChartLineUpIcon,
   访问日志: ClockCounterClockwiseIcon,
+  删除: TrashIcon,
   删除网站: TrashIcon,
   删除集群: TrashIcon,
-  'API节点': PlugsConnectedIcon,
+  '主控': PlugsConnectedIcon,
   数据库节点: DatabaseIcon,
   迁移向导: ArrowsLeftRightIcon,
   服务器设置: GearIcon,
@@ -129,7 +130,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '返回统计指标': ArrowLeftIcon,
   '返回 IP名单': ArrowLeftIcon,
   '返回 WAF策略': ArrowLeftIcon,
-  '返回 API节点': ArrowLeftIcon,
+  '返回主控': ArrowLeftIcon,
 }
 
 function resolveNavIcon(label: string, icon?: ComponentType<{ className?: string }>) {
@@ -165,15 +166,32 @@ export function DetailSidebar({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   const activeGroupKey = groups.find((group) =>
     group.items.some((item) => isNavItemActive(location.pathname, item)),
   )?.title
+  const manualOpenRef = useRef<Record<string, boolean>>({})
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
+    collapsible && activeGroupKey ? { [activeGroupKey]: true } : {},
+  )
 
   useEffect(() => {
-    if (collapsible && activeGroupKey) {
-      setOpenGroups((prev) => (prev[activeGroupKey] === true ? prev : { ...prev, [activeGroupKey]: true }))
+    if (!collapsible) return
+    if (activeGroupKey) {
+      delete manualOpenRef.current[activeGroupKey]
     }
+    setOpenGroups((prev) => {
+      const next: Record<string, boolean> = {}
+      let changed = false
+      for (const group of groups) {
+        if (!group.title) continue
+        const shouldBeOpen = group.title === activeGroupKey || Boolean(manualOpenRef.current[group.title])
+        next[group.title] = shouldBeOpen
+        if (Boolean(prev[group.title]) !== shouldBeOpen) {
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
   }, [activeGroupKey, collapsible])
 
   function renderItems(items: SideNavItem[]) {
@@ -236,7 +254,17 @@ export function DetailSidebar({
                 <button
                   type="button"
                   aria-expanded={isOpen}
-                  onClick={() => setOpenGroups((prev) => ({ ...prev, [groupKey]: !isOpen }))}
+                  onClick={() => {
+                    const nextOpen = !isOpen
+                    if (nextOpen) {
+                      if (groupKey !== activeGroupKey) {
+                        manualOpenRef.current[groupKey] = true
+                      }
+                    } else {
+                      delete manualOpenRef.current[groupKey]
+                    }
+                    setOpenGroups((prev) => ({ ...prev, [groupKey]: nextOpen }))
+                  }}
                   className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium text-kumo-default transition-colors hover:bg-kumo-tint"
                 >
                   {GroupIcon ? (
@@ -269,7 +297,7 @@ export function DetailSidebar({
             <div
               key={groupKey}
               className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'} ${
-                collapsible && !group.title ? 'py-2' : ''
+                collapsible && !group.title && index === 0 ? 'pt-2' : ''
               }`}
             >
               {group.title && (

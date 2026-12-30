@@ -140,7 +140,7 @@ export function APINodeDetailPage() {
         )
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '加载 API节点失败')
+      setError(err instanceof ApiError ? err.message : '加载主控失败')
     } finally {
       setLoading(false)
     }
@@ -202,7 +202,7 @@ export function APINodeDetailPage() {
           break
         }
       }
-      setNotice(ok ? 'API节点升级成功' : '升级已提交，但节点版本尚未更新，请稍后刷新确认')
+      setNotice(ok ? '主控升级成功' : '升级已提交，但节点版本尚未更新，请稍后刷新确认')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '升级失败')
@@ -223,10 +223,10 @@ export function APINodeDetailPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/settings/api')}>
-            返回 API节点
+            返回主控
           </Button>
         }
-        title={node?.name || `API节点 #${nodeId}`}
+        title={node?.name || `主控 #${nodeId}`}
         description={status.buildVersion ? `v${String(status.buildVersion)}` : undefined}
       />
       <Tabs className="w-fit max-w-full"
@@ -247,7 +247,7 @@ export function APINodeDetailPage() {
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Text variant="heading" size="lg" as="h2">
-              API节点概述
+              主控概述
             </Text>
             {node && (
               <div className="flex gap-2">
@@ -366,7 +366,7 @@ export function APINodeDetailPage() {
       {section === 'update' && (
         <div className="flex flex-col gap-5">
           <Text variant="heading" size="lg" as="h2">
-            修改 API节点
+            修改主控
           </Text>
           {loading && !node ? (
             <LoadingState />
@@ -377,14 +377,14 @@ export function APINodeDetailPage() {
                   value={editConfig}
                   onChange={setEditConfig}
                   fields={[
-                    { path: 'name', label: '节点名称', description: 'API节点名称。' },
+                    { path: 'name', label: '节点名称', description: '主控名称。' },
                     { path: 'description', label: '描述' },
                     { path: 'isOn', label: '启用当前节点', type: 'switch' },
                     { path: 'isPrimary', label: '主节点', type: 'switch', description: '设置为主节点后，主要的后台任务会在此节点上运行。' },
                     { path: 'restIsOn', label: '开启HTTP API端口', type: 'switch', description: '启用后用户可以通过HTTP API调用服务接口。' },
-                    { path: 'http.isOn', label: '启用HTTP监听', type: 'switch', description: '通过GRPC访问API节点进程监听的网络端口。' },
+                    { path: 'http.isOn', label: '启用HTTP监听', type: 'switch', description: '通过GRPC访问主控进程监听的网络端口。' },
                     { path: 'https.isOn', label: '启用HTTPS监听', type: 'switch' },
-                    { path: 'restHttp.isOn', label: '启用HTTP API监听端口', type: 'switch', description: 'HTTP API节点进程监听的网络端口，需要和当前节点的GRPC端口不同。' },
+                    { path: 'restHttp.isOn', label: '启用HTTP API监听端口', type: 'switch', description: 'HTTP 主控进程监听的网络端口，需要和当前节点的GRPC端口不同。' },
                     { path: 'restHttps.isOn', label: '启用HTTPS API监听端口', type: 'switch' },
                   ]}
                   jsonRows={0}
@@ -546,7 +546,7 @@ export function APINodeDetailPage() {
       {section === 'install' && (
         <div className="flex flex-col gap-5">
           <Text variant="heading" size="lg" as="h2">
-            安装 API节点
+            安装主控
           </Text>
           {loading ? (
             <LoadingState />
@@ -574,7 +574,7 @@ export function APINodeDetailPage() {
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <Text variant="secondary" size="xs">
-                    API节点配置 (api.yaml)
+                    主控配置 (api.yaml)
                   </Text>
                   <Button
                     variant="secondary"
@@ -585,7 +585,7 @@ export function APINodeDetailPage() {
                   </Button>
                 </div>
                 <Textarea
-                  aria-label="API节点配置"
+                  aria-label="主控配置"
                   rows={4}
                   value={install.apiConfig || `nodeId: "${install.uniqueId}"\nsecret: "${install.secret}"\n`}
                   readOnly
@@ -662,7 +662,7 @@ export function APIMethodStatsPage() {
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/settings/api')}>
-            返回 API节点
+            返回主控
           </Button>
         }
         title="API 方法耗时统计"

@@ -292,7 +292,7 @@ export function SettingsDatabasePage() {
   }
 
   return (
-    <SettingsShell title="数据库配置" subtitle="API节点数据库连接">
+    <SettingsShell title="数据库配置" subtitle="主控数据库连接">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (

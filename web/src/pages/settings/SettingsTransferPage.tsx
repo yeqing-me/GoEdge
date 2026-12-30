@@ -14,7 +14,7 @@ type Step = 'prepare' | 'database' | 'api' | 'address' | 'admin' | 'upgrade' | '
 const STEPS: { value: Step; label: string }[] = [
   { value: 'prepare', label: '开始' },
   { value: 'database', label: '迁移数据库' },
-  { value: 'api', label: '迁移 API节点' },
+  { value: 'api', label: '迁移主控' },
   { value: 'address', label: '变更地址' },
   { value: 'admin', label: '迁移管理平台' },
   { value: 'upgrade', label: '升级节点配置' },
@@ -76,7 +76,7 @@ export function SettingsTransferPage() {
       return
     }
     if (apiNodeInstalled === '0') {
-      setError('请先安装新的 API节点')
+      setError('请先安装新的主控')
       return
     }
     setSaving(true)
@@ -90,7 +90,7 @@ export function SettingsTransferPage() {
       setNewHosts({})
       setStep(nextStep)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '测试新 API节点失败')
+      setError(err instanceof ApiError ? err.message : '测试新主控失败')
     } finally {
       setSaving(false)
     }
@@ -111,7 +111,7 @@ export function SettingsTransferPage() {
       })
       setStep('admin')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '更新 API节点地址失败')
+      setError(err instanceof ApiError ? err.message : '更新主控地址失败')
     } finally {
       setSaving(false)
     }
@@ -257,7 +257,7 @@ export function SettingsTransferPage() {
       {step === 'api' && (
         <section className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
           <Select
-            label="API节点地址是否变更?"
+            label="主控地址是否变更?"
             value={apiNodeChanged}
             onValueChange={(v) => setApiNodeChanged(String(v ?? '0'))}
             items={[
@@ -268,7 +268,7 @@ export function SettingsTransferPage() {
           {apiNodeChanged === '1' && (
             <>
               <Select
-                label="是否已安装新的 API节点"
+                label="是否已安装新的主控"
                 value={apiNodeInstalled}
                 onValueChange={(v) => setApiNodeInstalled(String(v ?? '0'))}
                 items={[
@@ -278,13 +278,13 @@ export function SettingsTransferPage() {
               />
               {apiNodeInstalled === '0' && (
                 <Text variant="error" size="sm">
-                  请先安装新的 API节点, 拷贝当前的 configs/api.yaml 和 configs/db.yaml 到新 API节点对应位置, 并修改 db.yaml 中的数据库配置。
+                  请先安装新的主控, 拷贝当前的 configs/api.yaml 和 configs/db.yaml 到新主控对应位置, 并修改 db.yaml 中的数据库配置。
                 </Text>
               )}
-              <Input label="新的 API节点 IP 或域名 *" value={apiNodeHost} onChange={(e) => setApiNodeHost(e.target.value)} />
-              <Input label="新的 API节点端口 *" value={apiNodePort} onChange={(e) => setApiNodePort(e.target.value)} />
+              <Input label="新的主控 IP 或域名 *" value={apiNodeHost} onChange={(e) => setApiNodeHost(e.target.value)} />
+              <Input label="新的主控端口 *" value={apiNodePort} onChange={(e) => setApiNodePort(e.target.value)} />
               <Select
-                label="新的 API节点协议"
+                label="新的主控协议"
                 value={apiNodeProtocol}
                 onValueChange={(v) => setApiNodeProtocol(String(v ?? 'http'))}
                 items={[
@@ -308,11 +308,11 @@ export function SettingsTransferPage() {
       {step === 'address' && (
         <section className="flex max-w-3xl flex-col gap-4 border-t border-kumo-line pt-5">
           <Text variant="secondary" size="sm">
-            修改 API节点原地址为新地址, 留空表示不修改。
+            修改主控原地址为新地址, 留空表示不修改。
           </Text>
           {apiAddressHosts.length === 0 ? (
             <Text variant="secondary" size="sm">
-              没有需要修改的 API节点地址
+              没有需要修改的主控地址
             </Text>
           ) : (
             <div className="flex flex-col gap-3">

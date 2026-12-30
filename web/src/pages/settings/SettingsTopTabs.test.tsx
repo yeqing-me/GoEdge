@@ -40,14 +40,16 @@ describe('SettingsTopTabs', () => {
         <SettingsTopTabs section="advanced" />
         <Routes>
           <Route path="/settings/database" element={<div>数据库页</div>} />
-          <Route path="/settings/api" element={<div>API 节点页</div>} />
+          <Route path="/settings/api" element={<div>主控页</div>} />
           <Route path="/db" element={<div>数据库节点页</div>} />
         </Routes>
       </MemoryRouter>,
     )
     expect(screen.getByText('日志数据库')).toBeTruthy()
-    await userEvent.click(screen.getByText('API节点'))
-    expect(await screen.findByText('API 节点页')).toBeTruthy()
+    const tabs = screen.getAllByRole('tab').map((el) => el.textContent)
+    expect(tabs).toEqual(['主控', '数据库', '日志数据库', '迁移'])
+    await userEvent.click(screen.getByText('主控'))
+    expect(await screen.findByText('主控页')).toBeTruthy()
   })
 })
 

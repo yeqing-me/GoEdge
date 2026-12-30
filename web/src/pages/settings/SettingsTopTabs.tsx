@@ -49,19 +49,20 @@ export const BASIC_SETTINGS_TABS: SettingsTabDef[] = [
 
 export const ADVANCED_SETTINGS_TABS: SettingsTabDef[] = [
   {
+    key: 'api',
+    label: '主控',
+    to: '/settings/api',
+    isActive: (pathname) =>
+      pathname === '/settings/advanced' ||
+      pathname === '/settings/api' ||
+      pathname.startsWith('/settings/api/'),
+  },
+  {
     key: 'database',
     label: '数据库',
     to: '/settings/database',
     isActive: (pathname) =>
-      pathname === '/settings/advanced' ||
-      pathname === '/settings/database' ||
-      pathname.startsWith('/settings/database/'),
-  },
-  {
-    key: 'api',
-    label: 'API节点',
-    to: '/settings/api',
-    isActive: (pathname) => pathname === '/settings/api' || pathname.startsWith('/settings/api/'),
+      pathname === '/settings/database' || pathname.startsWith('/settings/database/'),
   },
   {
     key: 'db',

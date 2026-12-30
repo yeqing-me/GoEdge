@@ -509,7 +509,7 @@ export function NodeSettingsPage() {
               ],
             },
             { path: 'dnsResolver.timeoutSeconds', label: 'DNS解析超时（秒）', type: 'number' },
-            { path: 'apiNodeAddrs', label: 'API节点地址', type: 'json', rows: 5, description: '当前节点单独使用的API节点设置。' },
+            { path: 'apiNodeAddrs', label: '主控地址', type: 'json', rows: 5, description: '当前节点单独使用的主控设置。' },
           ]}
         />
       )}

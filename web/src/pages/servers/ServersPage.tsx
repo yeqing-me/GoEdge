@@ -81,7 +81,6 @@ export function ServersPage() {
   const [sort, setSort] = useState('')
   const [checkDNS, setCheckDNS] = useState(false)
   const [dnsStatus, setDnsStatus] = useState<Record<number, { status: 'ok' | 'error' | 'pending'; message: string }>>({})
-  const [latestVisible, setLatestVisible] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
@@ -354,23 +353,6 @@ export function ServersPage() {
           </Button>
         )}
       </div>
-
-      {meta && meta.latestServers.length > 0 && !hasSearch && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <button type="button" className="text-kumo-brand hover:underline" onClick={() => setLatestVisible((v) => !v)}>
-            常用 {latestVisible ? '▴' : '▾'}
-          </button>
-          {latestVisible &&
-            meta.latestServers.map((server, index) => (
-              <span key={server.id} className="inline-flex items-center gap-2">
-                <button type="button" className="text-kumo-brand hover:underline" onClick={() => navigate(`/servers/${server.id}`)}>
-                  {server.name}
-                </button>
-                {index < meta.latestServers.length - 1 && <span className="text-kumo-subtle">|</span>}
-              </span>
-            ))}
-        </div>
-      )}
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
