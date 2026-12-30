@@ -151,7 +151,7 @@ export function DBNodeDetailPage() {
         title={node?.name || `数据库节点 #${nodeId}`}
         description={node ? `${node.host}:${node.port}/${node.database}` : undefined}
       />
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={section}
         onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}

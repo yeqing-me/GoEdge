@@ -179,7 +179,7 @@ export function IPListsPage() {
 
       <TipMessageBox code="iplist-public-tip">这里是公用的 IP 名单，可以在 WAF 策略里直接引用。</TipMessageBox>
 
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="segmented"
         value={listType}
         onValueChange={(v) => {

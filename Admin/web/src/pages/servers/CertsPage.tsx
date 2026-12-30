@@ -126,7 +126,7 @@ export function CertsPage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
+        <Tabs className="w-fit max-w-full"
           variant="segmented"
           value={type}
           onValueChange={(v) => {

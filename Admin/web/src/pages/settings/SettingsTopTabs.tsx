@@ -93,7 +93,7 @@ export function SettingsTopTabs({ section }: { section: SettingsSection }) {
   const activeKey = tabs.find((tab) => tab.isActive(location.pathname, queryTab))?.key ?? tabs[0].key
 
   return (
-    <Tabs
+    <Tabs className="w-fit max-w-full"
       variant="underline"
       value={activeKey}
       onValueChange={(value) => {

@@ -415,7 +415,7 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={tab}
         onValueChange={setTab}

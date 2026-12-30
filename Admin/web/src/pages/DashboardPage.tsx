@@ -351,7 +351,7 @@ export function DashboardPage() {
           </Grid>
 
           <div className="flex flex-col gap-3">
-            <Tabs
+            <Tabs className="w-fit max-w-full"
               variant="segmented"
               value={chartTab}
               onValueChange={setChartTab}

@@ -27,6 +27,7 @@ export interface ServerSummary {
   groupIds: number[]
   domains: string[]
   cname: string
+  dnsName?: string
   supportCNAME: boolean
   http?: { isOn?: boolean; listen?: { portRange?: string }[] }
   https?: { isOn?: boolean; listen?: { portRange?: string }[] }
@@ -51,10 +52,15 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
   if (!isHTTP) {
     return [
       {
+        items: [
+          { label: '概述', to: base, end: true },
+          { label: '域名与接入', to: `${base}/domains`, icon: GlobeIcon },
+        ],
+      },
+      {
         title: '基本',
         icon: SquaresFourIcon,
         items: [
-          { label: '概述', to: base, end: true },
           { label: 'DNS', to: settings('dns') },
           ...(type === 'tcpProxy'
             ? [
@@ -82,10 +88,15 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
   }
   return [
     {
+      items: [
+        { label: '概述', to: base, end: true },
+        { label: '域名与接入', to: `${base}/domains`, icon: GlobeIcon },
+      ],
+    },
+    {
       title: '基本',
       icon: SquaresFourIcon,
       items: [
-        { label: '概述', to: base, end: true },
         { label: '基础设置', to: settings('basic') },
         { label: '域名', to: settings('domains') },
         { label: 'DNS', to: settings('dns') },

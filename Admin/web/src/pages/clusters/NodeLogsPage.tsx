@@ -158,7 +158,7 @@ export function NodeLogsPage() {
         }
       />
 
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={logType}
         onValueChange={(v) => {

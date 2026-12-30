@@ -82,7 +82,7 @@ export function ServerOverviewPage() {
               variant="ghost"
               size="sm"
               icon={ArrowRightIcon}
-              onClick={() => navigate(`${base}/settings/domains`)}
+              onClick={() => navigate(`${base}/domains`)}
             >
               管理域名
             </Button>

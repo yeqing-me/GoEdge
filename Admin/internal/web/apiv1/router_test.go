@@ -167,6 +167,7 @@ func TestProtectedEndpointsRequireAuthJSON(t *testing.T) {
 		"/api/v1/servers/waf-policies/1",
 		"/api/v1/servers/waf-policies/rule-options",
 		"/api/v1/servers/1/https/cert-request",
+		"/api/v1/servers/1/domains/status",
 		"/api/v1/servers/waf-policies/1/groups",
 		"/api/v1/servers/waf-policies/1/groups/1",
 		"/api/v1/servers/waf-policies/1/ipadmin",

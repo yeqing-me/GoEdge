@@ -494,6 +494,7 @@ func newEngine() *gin.Engine {
 	servers.GET("/:serverId", handleServerDetail)
 	servers.GET("/:serverId/stats", handleServerStats)
 	servers.PUT("/:serverId/basic", handleServerUpdateBasic)
+	servers.GET("/:serverId/domains/status", handleServerDomainsStatus)
 	servers.PUT("/:serverId/domains", handleServerUpdateDomains)
 	servers.PUT("/:serverId/http", handleServerUpdateHTTP)
 	servers.PUT("/:serverId/https", handleServerUpdateHTTPS)

@@ -492,7 +492,7 @@ export function WAFPolicyDetailPage({
           </div>
           {error && <ErrorBanner message={error} onRetry={load} />}
           {notice && <SuccessBanner message={notice} />}
-          <Tabs
+          <Tabs className="w-fit max-w-full"
             variant="segmented"
             value={groupType}
             onValueChange={setGroupType}
@@ -579,7 +579,7 @@ export function WAFPolicyDetailPage({
             <LoadingState />
           ) : (
             <>
-              <Tabs
+              <Tabs className="w-fit max-w-full"
                 variant="underline"
                 value={ipSection}
                 onValueChange={(v) => navigate(`${ipBase}/${v}`)}
@@ -628,7 +628,7 @@ export function WAFPolicyDetailPage({
                 <Text variant="heading" as="h3">
                   绑定公用 IP 名单
                 </Text>
-                <Tabs
+                <Tabs className="w-fit max-w-full"
                   variant="segmented"
                   value={publicListType}
                   onValueChange={setPublicListType}

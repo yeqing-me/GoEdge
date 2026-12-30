@@ -144,7 +144,7 @@ export function ServerStatsPage() {
       <Text variant="heading" size="lg" as="h2">
         统计监控
       </Text>
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={section}
         onValueChange={(v) => navigate(`${base}/${v}`)}

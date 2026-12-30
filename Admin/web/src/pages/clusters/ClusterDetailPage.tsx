@@ -298,7 +298,7 @@ export function ClusterDetailPage() {
       {error && <ErrorBanner message={error} onRetry={loadCluster} />}
       {notice && <SuccessBanner message={notice} />}
 
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={tab}
         onValueChange={setTab}

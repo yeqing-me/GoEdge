@@ -40,6 +40,9 @@ const ServerSiteLayout = lazy(() =>
 const ServerOverviewPage = lazy(() =>
   import('@/pages/servers/ServerOverviewPage').then((m) => ({ default: m.ServerOverviewPage })),
 )
+const ServerDomainsPage = lazy(() =>
+  import('@/pages/servers/ServerDomainsPage').then((m) => ({ default: m.ServerDomainsPage })),
+)
 const ServerSettingsPage = lazy(() =>
   import('@/pages/servers/ServerSettingsPage').then((m) => ({ default: m.ServerSettingsPage })),
 )
@@ -333,6 +336,7 @@ export function App() {
             <Route path="/servers/:serverId/waf/ip-lists/:type" element={<ServerWAFIPListPage />} />
             <Route path="/servers/:serverId" element={<ServerSiteLayout />}>
               <Route index element={<ServerOverviewPage />} />
+              <Route path="domains" element={<ServerDomainsPage />} />
               <Route path="settings" element={<ServerSettingsPage />} />
               <Route path="settings/:section" element={<ServerSettingsPage />} />
               <Route path="logs" element={<AccessLogsPage />} />

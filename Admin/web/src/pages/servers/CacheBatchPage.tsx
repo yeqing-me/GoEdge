@@ -103,7 +103,7 @@ export function CacheBatchPage() {
       {error && <ErrorBanner message={error} />}
       {notice && <SuccessBanner message={notice} />}
 
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={tab}
         onValueChange={setTab}

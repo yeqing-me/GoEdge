@@ -251,7 +251,7 @@ export function LocationSettingsPage() {
             路由规则设置 · {server.name}
           </Text>
         </div>
-        <Tabs variant="underline" value={section} onValueChange={(v) => navigate(`${base}/${v}`)} tabs={LOCATION_SECTIONS} />
+        <Tabs className="w-fit max-w-full" variant="underline" value={section} onValueChange={(v) => navigate(`${base}/${v}`)} tabs={LOCATION_SECTIONS} />
         <LocationBasic serverId={serverId} locationId={locationId} onSaved={() => {}} />
       </div>
     )
@@ -267,7 +267,7 @@ export function LocationSettingsPage() {
           路由规则设置 · {server.name}
         </Text>
       </div>
-      <Tabs variant="underline" value={section} onValueChange={(v) => navigate(`${base}/${v}`)} tabs={LOCATION_SECTIONS} />
+      <Tabs className="w-fit max-w-full" variant="underline" value={section} onValueChange={(v) => navigate(`${base}/${v}`)} tabs={LOCATION_SECTIONS} />
       {section === 'rewrite' ? (
         <RewriteSection baseUrl={`/servers/${serverId}/locations/${locationId}`} />
       ) : section === 'redirects' ? (

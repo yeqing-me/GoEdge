@@ -138,7 +138,7 @@ export function APINodeDetailPage() {
         title={node?.name || `API 节点 #${nodeId}`}
         description={status.buildVersion ? `v${String(status.buildVersion)}` : undefined}
       />
-      <Tabs
+      <Tabs className="w-fit max-w-full"
         variant="underline"
         value={section}
         onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}

@@ -263,7 +263,12 @@ export function DetailSidebar({
             )
           }
           return (
-            <div key={groupKey} className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'}`}>
+            <div
+              key={groupKey}
+              className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'} ${
+                collapsible && !group.title ? 'py-2' : ''
+              }`}
+            >
               {group.title && (
                 <div className="flex items-center gap-2 px-2 pb-1">
                   {GroupIcon && <GroupIcon className="size-3.5 shrink-0 text-kumo-subtle" />}

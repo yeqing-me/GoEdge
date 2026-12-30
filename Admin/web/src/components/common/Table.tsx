@@ -7,6 +7,7 @@ type StickyColumn = 'left' | 'right'
 type TableRootProps = HTMLAttributes<HTMLTableElement> & {
   layout?: 'auto' | 'fixed'
   footer?: ReactNode
+  bare?: boolean
 }
 
 type TableHeaderProps = HTMLAttributes<HTMLTableSectionElement> & {
@@ -27,25 +28,36 @@ type TableCellProps = TdHTMLAttributes<HTMLTableCellElement> & {
 }
 
 const TableRoot = forwardRef<HTMLTableElement, TableRootProps>(function TableRoot(
-  { className, children, footer, ...props },
+  { className, children, footer, bare = false, ...props },
   ref,
 ) {
+  const table = (
+    <div className="min-w-0">
+      <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+        <KumoTable
+          ref={ref}
+          className={cn(
+            '[&_td]:border-b [&_td]:border-kumo-fill [&_tr:last-child_td]:border-b-0',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </KumoTable>
+      </div>
+    </div>
+  )
+  if (bare) {
+    return (
+      <>
+        {table}
+        {footer}
+      </>
+    )
+  }
   return (
     <div className="overflow-hidden rounded-lg border border-kumo-hairline bg-kumo-base">
-      <div className="min-w-0">
-        <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
-          <KumoTable
-            ref={ref}
-            className={cn(
-              '[&_td]:border-b [&_td]:border-kumo-fill [&_tr:last-child_td]:border-b-0',
-              className,
-            )}
-            {...props}
-          >
-            {children}
-          </KumoTable>
-        </div>
-      </div>
+      {table}
       {footer}
     </div>
   )
