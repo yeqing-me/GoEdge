@@ -1,66 +1,47 @@
 import { Button } from '@cloudflare/kumo/components/button'
-import { Input, Textarea } from '@cloudflare/kumo/components/input'
+import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
+import { TagInput } from '@cloudflare/kumo/components/tag-input'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
 type JsonObject = Record<string, unknown>
 
-function SettingsShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
-  const groups: SideNavGroup[] = [
-    {
-      title: '系统设置',
-      items: [
-        { label: '服务器设置', to: '/settings/server' },
-        { label: '登录设置', to: '/settings/login' },
-        { label: '数据库配置', to: '/settings/database' },
-        { label: '数据库清理', to: '/settings/database/clean' },
-        { label: '自动清理策略', to: '/settings/database/clean-setting' },
-      ],
-    },
-    {
-      title: '其他',
-      items: [
-        { label: '返回系统设置', to: '/settings', end: true },
-        { label: 'API 节点', to: '/settings/api' },
-      ],
-    },
-  ]
+function SettingsShell({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  children: ReactNode
+}) {
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/settings"
-          backLabel="返回系统设置"
-          title={title}
-          subtitle={subtitle}
-          groups={groups}
-        />
-      }
-    >
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title={title} description={subtitle} />
       {children}
-    </DetailPageFrame>
+    </div>
   )
 }
 
 export function SettingsServerPage() {
   const [httpOn, setHttpOn] = useState(true)
-  const [httpListens, setHttpListens] = useState('')
+  const [httpListens, setHttpListens] = useState<string[]>([])
   const [httpsOn, setHttpsOn] = useState(false)
-  const [httpsListens, setHttpsListens] = useState('')
+  const [httpsListens, setHttpsListens] = useState<string[]>([])
   const [certId, setCertId] = useState('0')
   const [certs, setCerts] = useState<{ id: number; name: string }[]>([])
   const [changed, setChanged] = useState(false)
@@ -77,9 +58,9 @@ export function SettingsServerPage() {
       const http = parseObject(data.http)
       const https = parseObject(data.https)
       setHttpOn(Boolean(http.isOn))
-      setHttpListens(Array.isArray(http.listens) ? (http.listens as string[]).join('\n') : '')
+      setHttpListens(Array.isArray(http.listens) ? (http.listens as string[]) : [])
       setHttpsOn(Boolean(https.isOn))
-      setHttpsListens(Array.isArray(https.listens) ? (https.listens as string[]).join('\n') : '')
+      setHttpsListens(Array.isArray(https.listens) ? (https.listens as string[]) : [])
       setChanged(Boolean(data.changed))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载服务器设置失败')
@@ -102,11 +83,11 @@ export function SettingsServerPage() {
     try {
       await api.put('/settings/server/http', {
         isOn: httpOn,
-        listens: httpListens.split('\n').map((s) => s.trim()).filter(Boolean),
+        listens: httpListens,
       })
       await api.put('/settings/server/https', {
         isOn: httpsOn,
-        listens: httpsListens.split('\n').map((s) => s.trim()).filter(Boolean),
+        listens: httpsListens,
         certId: Number(certId) || 0,
       })
       setNotice('服务器设置已保存，重启管理平台后生效')
@@ -137,13 +118,14 @@ export function SettingsServerPage() {
             </Text>
             <div className="flex max-w-xl flex-col gap-4">
               <Switch label="启用 HTTP" checked={httpOn} onCheckedChange={setHttpOn} />
-              <Textarea
-                label="绑定地址（每行一个）"
-                rows={3}
-                placeholder="0.0.0.0:7788"
-                value={httpListens}
-                onChange={(e) => setHttpListens(e.target.value)}
-              />
+              {httpOn && (
+                <TagInput
+                  label="绑定地址"
+                  placeholder="0.0.0.0:7788"
+                  value={httpListens}
+                  onValueChange={setHttpListens}
+                />
+              )}
             </div>
           </section>
           <section className="flex flex-col gap-4 border-t border-kumo-line pt-5">
@@ -152,19 +134,22 @@ export function SettingsServerPage() {
             </Text>
             <div className="flex max-w-xl flex-col gap-4">
               <Switch label="启用 HTTPS" checked={httpsOn} onCheckedChange={setHttpsOn} />
-              <Textarea
-                label="绑定地址（每行一个）"
-                rows={3}
-                placeholder="0.0.0.0:7789"
-                value={httpsListens}
-                onChange={(e) => setHttpsListens(e.target.value)}
-              />
-              <Select
-                label="HTTPS 证书"
-                value={certId}
-                onValueChange={(v) => setCertId(String(v ?? '0'))}
-                items={[{ value: '0', label: '不修改证书' }, ...certs.map((cert) => ({ value: String(cert.id), label: cert.name }))]}
-              />
+              {httpsOn && (
+                <>
+                  <TagInput
+                    label="绑定地址"
+                    placeholder="0.0.0.0:7789"
+                    value={httpsListens}
+                    onValueChange={setHttpsListens}
+                  />
+                  <Select
+                    label="HTTPS 证书"
+                    value={certId}
+                    onValueChange={(v) => setCertId(String(v ?? '0'))}
+                    items={[{ value: '0', label: '不修改证书' }, ...certs.map((cert) => ({ value: String(cert.id), label: cert.name }))]}
+                  />
+                </>
+              )}
             </div>
           </section>
           <div>

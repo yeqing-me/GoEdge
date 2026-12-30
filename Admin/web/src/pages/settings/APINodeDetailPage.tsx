@@ -3,13 +3,13 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Table } from '@cloudflare/kumo/components/table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeftIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   EmptyState,
   ErrorBanner,
@@ -125,34 +125,30 @@ export function APINodeDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: 'API 节点',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: '修改配置', to: `${base}/update` },
-        { label: '运行日志', to: `${base}/logs` },
-        { label: '安装节点', to: `${base}/install` },
-        { label: '方法耗时统计', to: '/settings/api/method-stats' },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回 API 节点', to: '/settings/api', end: true }] },
-  ]
-
   const status = node ? parseObject(node.status) : {}
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/settings/api"
-          backLabel="返回 API 节点"
-          title={node?.name || `API 节点 #${nodeId}`}
-          subtitle={status.buildVersion ? `v${String(status.buildVersion)}` : undefined}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/settings/api')}>
+            返回 API 节点
+          </Button>
+        }
+        title={node?.name || `API 节点 #${nodeId}`}
+        description={status.buildVersion ? `v${String(status.buildVersion)}` : undefined}
+      />
+      <Tabs
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述' },
+          { value: 'update', label: '修改配置' },
+          { value: 'logs', label: '运行日志' },
+          { value: 'install', label: '安装节点' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 
@@ -344,7 +340,7 @@ export function APINodeDetailPage() {
           </Button>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }
 

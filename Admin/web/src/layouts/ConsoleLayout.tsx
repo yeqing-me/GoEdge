@@ -27,6 +27,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { isAdvancedSettingsPath, isBasicSettingsPath } from '@/pages/settings/SettingsTopTabs'
 import { ConsoleSidebarContext } from './ConsoleSidebarContext'
 
 interface NavSubItem {
@@ -262,14 +263,6 @@ export function ConsoleLayout() {
         icon: GearIcon,
         subItems: [
           { label: '基础设置', path: '/settings' },
-          { label: '服务器设置', path: '/settings/server' },
-          { label: '登录设置', path: '/settings/login' },
-          { label: '数据库配置', path: '/settings/database' },
-          { label: '数据库清理', path: '/settings/database/clean' },
-          { label: '自动清理策略', path: '/settings/database/clean-setting' },
-          { label: 'API 节点', path: '/settings/api' },
-          { label: '数据库节点', path: '/db' },
-          { label: '迁移向导', path: '/settings/transfer' },
           { label: '高级设置', path: '/settings/advanced' },
         ],
       },
@@ -391,7 +384,12 @@ export function ConsoleLayout() {
                               sub.path === '/dns' ||
                               sub.path === '/settings' ||
                               sub.path === '/log'
-                            const subActive = isPathActive(sub.path, exact)
+                            const subActive =
+                              item.code === 'settings'
+                                ? sub.path === '/settings/advanced'
+                                  ? isAdvancedSettingsPath(location.pathname)
+                                  : isBasicSettingsPath(location.pathname)
+                                : isPathActive(sub.path, exact)
                             return (
                               <Sidebar.MenuSubItem key={sub.path}>
                                 <Sidebar.MenuSubButton

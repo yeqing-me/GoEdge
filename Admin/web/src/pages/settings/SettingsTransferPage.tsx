@@ -189,16 +189,8 @@ export function SettingsTransferPage() {
   const currentStepIndex = STEPS.findIndex((item) => item.value === step)
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <PageHeader
-        back={
-          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/settings')}>
-            返回系统设置
-          </Button>
-        }
-        title="迁移向导"
-        description="将当前平台配置迁移到新的平台"
-      />
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader title="迁移向导" description="将当前平台配置迁移到新的平台" />
       {error && <ErrorBanner message={error} />}
       {notice && <SuccessBanner message={notice} />}
 
@@ -461,7 +453,7 @@ export function SettingsTransferPage() {
 export function SettingsPlaceholderPage({ title }: { title: string }) {
   const navigate = useNavigate()
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
         back={
           <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/settings')}>

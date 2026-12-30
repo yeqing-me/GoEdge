@@ -3,7 +3,6 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -62,16 +61,14 @@ interface ProfileConfig {
 export function SettingsPage() {
   const location = useLocation()
   const queryTab = new URLSearchParams(location.search).get('tab')
-  const initialTab =
-    queryTab === 'security' || queryTab === 'updates' || queryTab === 'profile'
-      ? queryTab
-      : location.pathname.endsWith('/profile')
-        ? 'profile'
-        : location.pathname.endsWith('/updates')
-          ? 'updates'
+  const tab =
+    location.pathname.endsWith('/profile') || queryTab === 'profile'
+      ? 'profile'
+      : location.pathname.endsWith('/updates') || queryTab === 'updates'
+        ? 'updates'
+        : location.pathname.endsWith('/security') || queryTab === 'security'
+          ? 'security'
           : 'ui'
-
-  const [tab, setTab] = useState(initialTab)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -296,23 +293,11 @@ export function SettingsPage() {
   if (loading) return <LoadingState />
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader title="系统设置" description="管理界面品牌、安全策略、版本更新与个人资料" />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-
-      <Tabs
-        variant="underline"
-        value={tab}
-        onValueChange={setTab}
-        tabs={[
-          { value: 'ui', label: '界面设置' },
-          { value: 'security', label: '安全设置' },
-          { value: 'updates', label: '版本更新' },
-          { value: 'profile', label: '个人资料' },
-        ]}
-      />
 
       {tab === 'ui' && (
         <LayerCard className="p-6">

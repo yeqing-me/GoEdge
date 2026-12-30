@@ -200,3 +200,44 @@ html[data-theme="theme7"] {
     animation: none;
   }
 }
+
+@keyframes settings-tab-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes settings-tab-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.settings-tab-panel-forward {
+  animation: settings-tab-in-forward 180ms ease-out;
+  will-change: transform, opacity;
+}
+
+.settings-tab-panel-back {
+  animation: settings-tab-in-back 180ms ease-out;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-tab-panel-forward,
+  .settings-tab-panel-back {
+    animation: none;
+  }
+}
+
+

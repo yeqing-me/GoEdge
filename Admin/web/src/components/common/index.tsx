@@ -1,5 +1,4 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
-import { Banner } from '@cloudflare/kumo/components/banner'
 import { Button, type ButtonProps } from '@cloudflare/kumo/components/button'
 import { Empty } from '@cloudflare/kumo/components/empty'
 import { LayerDialog } from '@cloudflare/kumo/components/layer-dialog'
@@ -7,8 +6,8 @@ import { Loader } from '@cloudflare/kumo/components/loader'
 import { Pagination } from '@cloudflare/kumo/components/pagination'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Tooltip } from '@cloudflare/kumo/components/tooltip'
-import { CheckCircleIcon, InfoIcon, WarningCircleIcon } from '@phosphor-icons/react'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { toast } from 'sonner'
 
 export function PageHeader({
   title,
@@ -48,28 +47,25 @@ export function LoadingState({ label = '加载中...' }: { label?: string }) {
 }
 
 export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <Banner
-      variant="error"
-      icon={<WarningCircleIcon weight="fill" />}
-      description={message}
-      action={
-        onRetry ? (
-          <Button variant="secondary" size="sm" onClick={onRetry}>
-            重试
-          </Button>
-        ) : undefined
-      }
-    />
-  )
+  useEffect(() => {
+    if (!message) return
+    toast.error(message, onRetry ? { action: { label: '重试', onClick: onRetry } } : undefined)
+  }, [message])
+  return null
 }
 
 export function SuccessBanner({ message }: { message: string }) {
-  return <Banner variant="default" icon={<CheckCircleIcon weight="fill" />} description={message} />
+  useEffect(() => {
+    if (message) toast.success(message)
+  }, [message])
+  return null
 }
 
 export function InfoBanner({ message }: { message: string }) {
-  return <Banner variant="default" icon={<InfoIcon weight="fill" />} description={message} />
+  useEffect(() => {
+    if (message) toast.info(message)
+  }, [message])
+  return null
 }
 
 export function EmptyState({

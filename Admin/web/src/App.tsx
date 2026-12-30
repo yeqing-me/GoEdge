@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import { ConsoleLayout } from '@/layouts/ConsoleLayout'
 import { LoginPage } from '@/pages/LoginPage'
+import { SettingsTabsLayout } from '@/pages/settings/SettingsTopTabs'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 const MessagesPage = lazy(() => import('@/pages/MessagesPage').then((m) => ({ default: m.MessagesPage })))
@@ -225,9 +226,6 @@ const SettingsBackupPage = lazy(() =>
     default: () => <m.SettingsPlaceholderPage title="备份" />,
   })),
 )
-const AdvancedSettingsPage = lazy(() =>
-  import('@/pages/settings/AdvancedSettingsPage').then((m) => ({ default: m.AdvancedSettingsPage })),
-)
 
 function PageFallback() {
   return (
@@ -382,26 +380,32 @@ export function App() {
             <Route path="/log/clean" element={<LogCleanPage />} />
 
             {/* DB & Settings */}
-            <Route path="/db" element={<DBNodesPage />} />
-            <Route path="/db/:nodeId" element={<DBNodeDetailPage />} />
-            <Route path="/db/:nodeId/:section" element={<DBNodeDetailPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/profile" element={<SettingsPage />} />
-            <Route path="/settings/updates" element={<SettingsPage />} />
-            <Route path="/settings/server" element={<SettingsServerPage />} />
-            <Route path="/settings/login" element={<SettingsLoginPage />} />
-            <Route path="/settings/database" element={<SettingsDatabasePage />} />
-            <Route path="/settings/database/clean" element={<SettingsDatabaseCleanPage />} />
-            <Route path="/settings/database/clean-setting" element={<SettingsDatabaseCleanSettingPage />} />
-            <Route path="/settings/database/cleanSetting" element={<SettingsDatabaseCleanSettingPage />} />
-            <Route path="/settings/transfer" element={<SettingsTransferPage />} />
+            <Route element={<SettingsTabsLayout section="basic" />}>
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings/ui" element={<SettingsPage />} />
+              <Route path="/settings/security" element={<SettingsPage />} />
+              <Route path="/settings/profile" element={<SettingsPage />} />
+              <Route path="/settings/updates" element={<SettingsPage />} />
+              <Route path="/settings/server" element={<SettingsServerPage />} />
+              <Route path="/settings/login" element={<SettingsLoginPage />} />
+            </Route>
+            <Route element={<SettingsTabsLayout section="advanced" />}>
+              <Route path="/db" element={<DBNodesPage />} />
+              <Route path="/db/:nodeId" element={<DBNodeDetailPage />} />
+              <Route path="/db/:nodeId/:section" element={<DBNodeDetailPage />} />
+              <Route path="/settings/database" element={<SettingsDatabasePage />} />
+              <Route path="/settings/database/clean" element={<SettingsDatabaseCleanPage />} />
+              <Route path="/settings/database/clean-setting" element={<SettingsDatabaseCleanSettingPage />} />
+              <Route path="/settings/database/cleanSetting" element={<SettingsDatabaseCleanSettingPage />} />
+              <Route path="/settings/transfer" element={<SettingsTransferPage />} />
+              <Route path="/settings/api" element={<APINodesPage />} />
+              <Route path="/settings/api/method-stats" element={<APIMethodStatsPage />} />
+              <Route path="/settings/api/nodes/:nodeId" element={<APINodeDetailPage />} />
+              <Route path="/settings/api/nodes/:nodeId/:section" element={<APINodeDetailPage />} />
+            </Route>
+            <Route path="/settings/advanced" element={<Navigate to="/settings/database" replace />} />
             <Route path="/settings/upgrade" element={<SettingsUpgradePage />} />
             <Route path="/settings/backup" element={<SettingsBackupPage />} />
-            <Route path="/settings/api" element={<APINodesPage />} />
-            <Route path="/settings/api/method-stats" element={<APIMethodStatsPage />} />
-            <Route path="/settings/api/nodes/:nodeId" element={<APINodeDetailPage />} />
-            <Route path="/settings/api/nodes/:nodeId/:section" element={<APINodeDetailPage />} />
-          <Route path="/settings/advanced" element={<AdvancedSettingsPage />} />
         </Route>
       </Route>
 

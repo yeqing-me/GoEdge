@@ -3,17 +3,19 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@cloudflare/kumo/components/table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeftIcon } from '@phosphor-icons/react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   EmptyState,
   ErrorBanner,
   LevelBadge,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -138,31 +140,28 @@ export function DBNodeDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: '数据库节点',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: '修改配置', to: `${base}/update` },
-        { label: '清理数据表', to: `${base}/clean` },
-        { label: '运行日志', to: `${base}/logs` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回数据库节点', to: '/db', end: true }] },
-  ]
-
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/db"
-          backLabel="返回数据库节点"
-          title={node?.name || `数据库节点 #${nodeId}`}
-          subtitle={node ? `${node.host}:${node.port}/${node.database}` : undefined}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/db')}>
+            返回数据库节点
+          </Button>
+        }
+        title={node?.name || `数据库节点 #${nodeId}`}
+        description={node ? `${node.host}:${node.port}/${node.database}` : undefined}
+      />
+      <Tabs
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述' },
+          { value: 'update', label: '修改配置' },
+          { value: 'clean', label: '清理数据表' },
+          { value: 'logs', label: '运行日志' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 
@@ -365,6 +364,6 @@ export function DBNodeDetailPage() {
         loading={saving}
         onConfirm={tableAction}
       />
-    </DetailPageFrame>
+    </div>
   )
 }
