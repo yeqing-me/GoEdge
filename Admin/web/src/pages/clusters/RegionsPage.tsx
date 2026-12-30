@@ -1,8 +1,7 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -120,11 +119,10 @@ export function RegionsPage() {
       ) : items.length === 0 ? (
         <EmptyState title="暂无节点区域" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>区域名称</Table.Head>
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>区域名称</Table.Head>
                 <Table.Head>描述</Table.Head>
                 <Table.Head className="w-28">状态</Table.Head>
                 <Table.Head className="w-28">操作</Table.Head>
@@ -132,7 +130,11 @@ export function RegionsPage() {
             </Table.Header>
             <Table.Body>
               {items.map((item) => (
-                <Table.Row key={item.id}>
+                <Table.Row
+                  key={item.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/clusters/regions/${item.id}/nodes`)}
+                >
                   <Table.Cell>{item.name}</Table.Cell>
                   <Table.Cell>
                     <Text variant="secondary" size="sm">
@@ -142,7 +144,7 @@ export function RegionsPage() {
                   <Table.Cell>
                     <StatusBadge active={item.isOn} />
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1">
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/regions/${item.id}/nodes`)}>
                         节点
@@ -155,7 +157,6 @@ export function RegionsPage() {
               ))}
             </Table.Body>
           </Table>
-        </LayerCard>
       )}
 
       <FormDialog

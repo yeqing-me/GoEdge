@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -34,6 +33,7 @@ export function CachePoliciesPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<CachePolicyItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -49,12 +49,12 @@ export function CachePoliciesPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<CachePolicyItem>>('/servers/cache-policies', { page: p, size: 20 })
+        .get<PagedResult<CachePolicyItem>>('/servers/cache-policies', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载缓存策略失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -109,50 +109,60 @@ export function CachePoliciesPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无缓存策略" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>策略名称</Table.Head>
-                <Table.Head>存储类型</Table.Head>
-                <Table.Head>容量限制</Table.Head>
-                <Table.Head>状态</Table.Head>
-                <Table.Head className="w-24">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>策略名称</Table.Head>
+              <Table.Head>存储类型</Table.Head>
+              <Table.Head>容量限制</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head className="w-24">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row
+                key={item.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/servers/components/cache/${item.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{item.name}</Text>
+                    {item.description && (
+                      <Text variant="secondary" size="xs">
+                        {item.description}
+                      </Text>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{item.type === 'memory' ? '内存' : '文件磁盘'}</Badge>
+                </Table.Cell>
+                <Table.Cell>{item.capacity || '默认'}</Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={item.isOn} />
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <IconActionButton label="删除策略" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((item) => (
-                <Table.Row key={item.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="flex flex-col text-left hover:underline"
-                      onClick={() => navigate(`/servers/components/cache/${item.id}`)}
-                    >
-                      <Text size="sm">{item.name}</Text>
-                      {item.description && (
-                        <Text variant="secondary" size="xs">
-                          {item.description}
-                        </Text>
-                      )}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Badge variant="secondary">{item.type === 'memory' ? '内存' : '文件磁盘'}</Badge>
-                  </Table.Cell>
-                  <Table.Cell>{item.capacity || '默认'}</Table.Cell>
-                  <Table.Cell>
-                    <StatusBadge active={item.isOn} />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <IconActionButton label="删除策略" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog open={open} onOpenChange={setOpen} title="创建缓存策略" loading={saving} onSubmit={handleCreate}>

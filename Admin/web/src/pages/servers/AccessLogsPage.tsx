@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { IPBoxDialog } from '@/components/IPBoxDialog'
@@ -156,81 +155,79 @@ export function AccessLogsPage() {
       ) : items.length === 0 ? (
         <EmptyState title="暂无访问日志" />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head className="w-20">状态</Table.Head>
-                  <Table.Head className="w-36">客户端 IP</Table.Head>
-                  <Table.Head>请求</Table.Head>
-                  <Table.Head className="w-24">大小</Table.Head>
-                  <Table.Head className="w-24">耗时</Table.Head>
-                  <Table.Head className="w-44">时间</Table.Head>
-                  <Table.Head className="w-20">操作</Table.Head>
+        <>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head className="w-20">状态</Table.Head>
+                <Table.Head className="w-36">客户端 IP</Table.Head>
+                <Table.Head>请求</Table.Head>
+                <Table.Head className="w-24">大小</Table.Head>
+                <Table.Head className="w-24">耗时</Table.Head>
+                <Table.Head className="w-44">时间</Table.Head>
+                <Table.Head className="w-20">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {items.map((item) => (
+                <Table.Row key={item.requestId}>
+                  <Table.Cell>
+                    <Badge variant={item.status >= 400 ? 'error' : item.status >= 300 ? 'beta' : 'success'}>
+                      {item.status}
+                    </Badge>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <button
+                      type="button"
+                      className="text-left text-xs underline-offset-2 hover:underline"
+                      onClick={() => setIpBoxIP(item.remoteAddr)}
+                    >
+                      {item.remoteAddr}
+                    </button>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex flex-col gap-0.5">
+                      <Text size="xs">
+                        {item.requestMethod} {item.host}
+                        {item.requestURI}
+                      </Text>
+                      <Text variant="secondary" size="xs">
+                        {item.userAgent}
+                      </Text>
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="xs">
+                      {formatBytes(item.bytesSent)}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="xs">
+                      {(item.requestTime * 1000).toFixed(0)}ms
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="xs">
+                      {item.timeLocal}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Button variant="ghost" size="sm" loading={detailLoading} onClick={() => void openDetail(item.requestId)}>
+                      详情
+                    </Button>
+                  </Table.Cell>
                 </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {items.map((item) => (
-                  <Table.Row key={item.requestId}>
-                    <Table.Cell>
-                      <Badge variant={item.status >= 400 ? 'error' : item.status >= 300 ? 'beta' : 'success'}>
-                        {item.status}
-                      </Badge>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <button
-                        type="button"
-                        className="text-left text-xs underline-offset-2 hover:underline"
-                        onClick={() => setIpBoxIP(item.remoteAddr)}
-                      >
-                        {item.remoteAddr}
-                      </button>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-col gap-0.5">
-                        <Text size="xs">
-                          {item.requestMethod} {item.host}
-                          {item.requestURI}
-                        </Text>
-                        <Text variant="secondary" size="xs">
-                          {item.userAgent}
-                        </Text>
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {formatBytes(item.bytesSent)}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {(item.requestTime * 1000).toFixed(0)}ms
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {item.timeLocal}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Button variant="ghost" size="sm" loading={detailLoading} onClick={() => void openDetail(item.requestId)}>
-                        详情
-                      </Button>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
+              ))}
+            </Table.Body>
+          </Table>
           {hasMore && (
-            <div className="flex justify-end pt-3">
+            <div className="flex justify-end">
               <Button variant="secondary" size="sm" onClick={() => load(lastRequestId)}>
                 下一页
               </Button>
             </div>
           )}
-        </LayerCard>
+        </>
       )}
       <IPBoxDialog ip={ipBoxIP ?? ''} open={ipBoxIP !== null} onOpenChange={(open) => !open && setIpBoxIP(null)} />
       <FormDialog

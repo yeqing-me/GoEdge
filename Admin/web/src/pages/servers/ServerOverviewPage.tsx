@@ -1,7 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowRight as ArrowRightIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'

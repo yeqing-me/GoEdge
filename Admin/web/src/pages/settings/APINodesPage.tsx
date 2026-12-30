@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -34,6 +33,7 @@ export function APINodesPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<APINodeItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<APINodeItem | null>(null)
@@ -49,12 +49,12 @@ export function APINodesPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<APINodeItem>>('/settings/api-nodes', { page: p, size: 20 })
+        .get<PagedResult<APINodeItem>>('/settings/api-nodes', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 API 节点失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -127,54 +127,62 @@ export function APINodesPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 API 节点" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>节点名称</Table.Head>
-                <Table.Head>访问地址</Table.Head>
-                <Table.Head>版本</Table.Head>
-                <Table.Head>状态</Table.Head>
-                <Table.Head className="w-20">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>节点名称</Table.Head>
+              <Table.Head>访问地址</Table.Head>
+              <Table.Head>版本</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head className="w-20">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((n) => (
+              <Table.Row
+                key={n.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/settings/api/nodes/${n.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-kumo-default">{n.name}</span>
+                    {n.isPrimary && <Badge variant="primary">主节点</Badge>}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    {(n.accessAddrs ?? []).map((addr) => (
+                      <Badge key={addr} variant="secondary">
+                        {addr}
+                      </Badge>
+                    ))}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>{n.status?.buildVersion ? `v${n.status.buildVersion}` : '-'}</Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={Boolean(n.status?.isActive)} activeText="在线" inactiveText="离线" />
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <IconActionButton label="删除 API 节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((n) => (
-                <Table.Row key={n.id}>
-                  <Table.Cell>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => navigate(`/settings/api/nodes/${n.id}`)}
-                      >
-                        {n.name}
-                      </button>
-                      {n.isPrimary && <Badge variant="primary">主节点</Badge>}
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex flex-wrap gap-1">
-                      {(n.accessAddrs ?? []).map((addr) => (
-                        <Badge key={addr} variant="secondary">
-                          {addr}
-                        </Badge>
-                      ))}
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell>{n.status?.buildVersion ? `v${n.status.buildVersion}` : '-'}</Table.Cell>
-                  <Table.Cell>
-                    <StatusBadge active={Boolean(n.status?.isActive)} activeText="在线" inactiveText="离线" />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <IconActionButton label="删除 API 节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog

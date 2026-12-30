@@ -1,10 +1,9 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -46,6 +45,7 @@ export function IPListsPage() {
   const [listType, setListType] = useState('black')
   const [data, setData] = useState<PagedResult<IPListItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -69,12 +69,12 @@ export function IPListsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<IPListItem>>('/servers/ip-lists', { page: p, size: 20, type: listType })
+        .get<PagedResult<IPListItem>>('/servers/ip-lists', { page: p, size: pageSize, type: listType })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 IP 名单失败'))
         .finally(() => setLoading(false))
     },
-    [page, listType],
+    [page, pageSize, listType],
   )
 
   useEffect(() => {
@@ -201,60 +201,70 @@ export function IPListsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 IP 名单" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>名单名称</Table.Head>
-                <Table.Head>IP 数量</Table.Head>
-                <Table.Head>全局生效</Table.Head>
-                <Table.Head className="w-40">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>名单名称</Table.Head>
+              <Table.Head>IP 数量</Table.Head>
+              <Table.Head>全局生效</Table.Head>
+              <Table.Head className="w-40">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row
+                key={item.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/servers/iplists/${item.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{item.name}</Text>
+                    {item.description && (
+                      <Text variant="secondary" size="xs">
+                        {item.description}
+                      </Text>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{item.countItems}</Badge>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant={item.isGlobal ? 'success' : 'secondary'}>
+                    {item.isGlobal ? '全局' : '局部'}
+                  </Badge>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <Button variant="secondary" size="sm" onClick={() => loadListItems(item)}>
+                      查看 IP
+                    </Button>
+                    <IconActionButton label="删除名单" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                  </div>
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((item) => (
-                <Table.Row key={item.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="flex flex-col text-left hover:underline"
-                      onClick={() => navigate(`/servers/iplists/${item.id}`)}
-                    >
-                      <Text size="sm">{item.name}</Text>
-                      {item.description && (
-                        <Text variant="secondary" size="xs">
-                          {item.description}
-                        </Text>
-                      )}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Badge variant="secondary">{item.countItems}</Badge>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Badge variant={item.isGlobal ? 'success' : 'secondary'}>
-                      {item.isGlobal ? '全局' : '局部'}
-                    </Badge>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex items-center gap-1">
-                      <Button variant="secondary" size="sm" onClick={() => loadListItems(item)}>
-                        查看 IP
-                      </Button>
-                      <IconActionButton label="删除名单" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       {activeList && (
-        <LayerCard className="p-4">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
             <Text variant="heading" as="h2">
               {activeList.name} — IP 条目
             </Text>
@@ -296,7 +306,7 @@ export function IPListsPage() {
               </Table.Body>
             </Table>
           )}
-        </LayerCard>
+        </section>
       )}
 
       <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="创建 IP 名单" loading={saving} onSubmit={handleCreateList}>

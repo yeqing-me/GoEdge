@@ -4,7 +4,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Grid, GridItem } from '@cloudflare/kumo/components/grid'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Meter } from '@cloudflare/kumo/components/meter'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import {
@@ -367,8 +367,8 @@ export function DashboardPage() {
             )}
           </div>
 
-          <LayerCard className="p-4">
-            <div className="mb-3 flex items-center justify-between">
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <StackIcon className="size-4 text-kumo-subtle" />
                 <Text variant="heading" as="h2">
@@ -387,44 +387,40 @@ export function DashboardPage() {
                 暂无域名排行数据
               </Text>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.Head>域名</Table.Head>
-                      <Table.Head>请求数</Table.Head>
-                      <Table.Head>流量</Table.Head>
-                      <Table.Head className="w-48">占比</Table.Head>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>域名</Table.Head>
+                    <Table.Head>请求数</Table.Head>
+                    <Table.Head>流量</Table.Head>
+                    <Table.Head className="w-48">占比</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {data.topDomainStats.map((item) => (
+                    <Table.Row
+                      key={`${item.serverId}-${item.domain}`}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/servers/${item.serverId}`)}
+                    >
+                      <Table.Cell>
+                        <span className="truncate font-medium text-kumo-default">{item.domain}</span>
+                      </Table.Cell>
+                      <Table.Cell>{formatNumber(item.countRequests)}</Table.Cell>
+                      <Table.Cell>{formatBytes(item.bytes)}</Table.Cell>
+                      <Table.Cell>
+                        <Meter
+                          label={item.domain}
+                          showValue={false}
+                          value={Math.round((item.bytes / maxDomainBytes) * 100)}
+                        />
+                      </Table.Cell>
                     </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {data.topDomainStats.map((item) => (
-                      <Table.Row key={`${item.serverId}-${item.domain}`}>
-                        <Table.Cell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`/servers/${item.serverId}`)}
-                          >
-                            {item.domain}
-                          </Button>
-                        </Table.Cell>
-                        <Table.Cell>{formatNumber(item.countRequests)}</Table.Cell>
-                        <Table.Cell>{formatBytes(item.bytes)}</Table.Cell>
-                        <Table.Cell>
-                          <Meter
-                            label={item.domain}
-                            showValue={false}
-                            value={Math.round((item.bytes / maxDomainBytes) * 100)}
-                          />
-                        </Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table>
-              </div>
+                  ))}
+                </Table.Body>
+              </Table>
             )}
-          </LayerCard>
+          </section>
         </>
       ) : null}
     </div>

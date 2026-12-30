@@ -1,8 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -125,11 +124,10 @@ export function NodeTasksPage() {
       ) : items.length === 0 ? (
         <EmptyState title="暂无同步任务" description="所有边缘节点配置均已同步完成。" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head className="w-10">
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head className="w-10">
                   <Checkbox
                     aria-label="全选任务"
                     checked={selected.length === items.length && items.length > 0}
@@ -147,23 +145,19 @@ export function NodeTasksPage() {
             </Table.Header>
             <Table.Body>
               {items.map((t) => (
-                <Table.Row key={t.id}>
-                  <Table.Cell>
+                <Table.Row
+                  key={t.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/clusters/tasks/${t.id}`)}
+                >
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       aria-label={`选择任务 ${t.id}`}
                       checked={selected.includes(t.id)}
                       onCheckedChange={(checked) => toggleSelected(t.id, checked === true)}
                     />
                   </Table.Cell>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/clusters/tasks/${t.id}`)}
-                    >
-                      {t.clusterName || '-'}
-                    </button>
-                  </Table.Cell>
+                  <Table.Cell>{t.clusterName || '-'}</Table.Cell>
                   <Table.Cell>{t.nodeName || '-'}</Table.Cell>
                   <Table.Cell>{t.type}</Table.Cell>
                   <Table.Cell>
@@ -187,14 +181,13 @@ export function NodeTasksPage() {
                       {t.updatedTime}
                     </Text>
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <IconActionButton label="删除任务" icon={TrashIcon} onClick={() => void deleteTask(t.id)} />
                   </Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
           </Table>
-        </LayerCard>
       )}
 
       <ConfirmDialog

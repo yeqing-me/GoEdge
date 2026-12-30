@@ -5,7 +5,7 @@ import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, Play as PlayIcon, Plus as PlusIcon, Square as StopIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -467,8 +467,8 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
             onRefresh={() => void runInspect()}
           />
 
-          <LayerCard className="p-4">
-            <div className="mb-3 flex items-center justify-between">
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
               <Text variant="heading" as="h3">
                 IP 地址列表
               </Text>
@@ -506,7 +506,7 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                 ))}
               </Table.Body>
             </Table>
-          </LayerCard>
+          </section>
         </div>
       )}
 
@@ -626,42 +626,40 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
           </LayerCard>
 
           {installers.length > 0 && (
-            <LayerCard className="p-6">
-              <div className="flex flex-col gap-3">
-                <Text variant="heading" as="h3">
-                  下载安装文件
-                </Text>
-                <Table>
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.Head>文件名</Table.Head>
-                      <Table.Head>操作系统</Table.Head>
-                      <Table.Head>CPU 架构</Table.Head>
-                      <Table.Head>版本</Table.Head>
+            <section className="flex flex-col gap-3">
+              <Text variant="heading" as="h3">
+                下载安装文件
+              </Text>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>文件名</Table.Head>
+                    <Table.Head>操作系统</Table.Head>
+                    <Table.Head>CPU 架构</Table.Head>
+                    <Table.Head>版本</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {installers.map((file) => (
+                    <Table.Row key={file.name}>
+                      <Table.Cell>
+                        <a
+                          className="hover:underline"
+                          href={`/api/v1/clusters/download-installer?name=${encodeURIComponent(file.name)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {file.name}
+                        </a>
+                      </Table.Cell>
+                      <Table.Cell>{file.os}</Table.Cell>
+                      <Table.Cell>{file.arch}</Table.Cell>
+                      <Table.Cell>v{file.version}</Table.Cell>
                     </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {installers.map((file) => (
-                      <Table.Row key={file.name}>
-                        <Table.Cell>
-                          <a
-                            className="hover:underline"
-                            href={`/api/v1/clusters/download-installer?name=${encodeURIComponent(file.name)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {file.name}
-                          </a>
-                        </Table.Cell>
-                        <Table.Cell>{file.os}</Table.Cell>
-                        <Table.Cell>{file.arch}</Table.Cell>
-                        <Table.Cell>v{file.version}</Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table>
-              </div>
-            </LayerCard>
+                  ))}
+                </Table.Body>
+              </Table>
+            </section>
           )}
         </div>
       )}

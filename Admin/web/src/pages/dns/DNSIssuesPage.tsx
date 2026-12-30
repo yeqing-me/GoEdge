@@ -1,7 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
@@ -55,11 +54,10 @@ export function DNSIssuesPage() {
       ) : items.length === 0 ? (
         <EmptyState title="未发现 DNS 配置问题" description="当前所有集群和网站的 DNS 解析均正常。" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>对象</Table.Head>
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>对象</Table.Head>
                 <Table.Head>类型</Table.Head>
                 <Table.Head>问题描述</Table.Head>
                 <Table.Head className="w-28">级别</Table.Head>
@@ -101,7 +99,6 @@ export function DNSIssuesPage() {
               ))}
             </Table.Body>
           </Table>
-        </LayerCard>
       )}
     </div>
   )

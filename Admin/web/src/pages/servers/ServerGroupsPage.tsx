@@ -1,8 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -108,31 +107,28 @@ export function ServerGroupsPage() {
       ) : items.length === 0 ? (
         <EmptyState title="暂无网站分组" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>分组名称</Table.Head>
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>分组名称</Table.Head>
                 <Table.Head>关联网站数</Table.Head>
                 <Table.Head className="w-28">操作</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
               {items.map((g) => (
-                <Table.Row key={g.id}>
+                <Table.Row
+                  key={g.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/servers/groups/${g.id}`)}
+                >
                   <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/servers/groups/${g.id}`)}
-                    >
-                      {g.name}
-                    </button>
+                    <span className="font-medium text-kumo-default">{g.name}</span>
                   </Table.Cell>
                   <Table.Cell>
                     <Badge variant="secondary">{g.countServers}</Badge>
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1">
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/servers/groups/${g.id}/settings/remoteAddr`)}>
                         设置
@@ -153,7 +149,6 @@ export function ServerGroupsPage() {
               ))}
             </Table.Body>
           </Table>
-        </LayerCard>
       )}
 
       <FormDialog

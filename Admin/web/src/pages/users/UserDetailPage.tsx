@@ -4,7 +4,7 @@ import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -453,15 +453,13 @@ export function UserDetailPage() {
               </Table.Header>
               <Table.Body>
                 {servers.items.map((server) => (
-                  <Table.Row key={server.id}>
+                  <Table.Row
+                    key={server.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/servers/${server.id}`)}
+                  >
                     <Table.Cell>
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => navigate(`/servers/${server.id}`)}
-                      >
-                        {server.name}
-                      </button>
+                      <span className="font-medium text-kumo-default">{server.name}</span>
                     </Table.Cell>
                     <Table.Cell>{server.clusterName || '-'}</Table.Cell>
                     <Table.Cell>{(server.domains ?? []).slice(0, 3).join(', ') || '-'}</Table.Cell>

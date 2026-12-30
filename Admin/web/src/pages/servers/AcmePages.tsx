@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Play as PlayIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -117,6 +117,7 @@ export function AcmeTasksPage() {
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -137,12 +138,12 @@ export function AcmeTasksPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<AcmeTask>>('/servers/certs/acme/tasks', { page: p, size: 20, type, keyword })
+        .get<PagedResult<AcmeTask>>('/servers/certs/acme/tasks', { page: p, size: pageSize, type, keyword })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 ACME 任务失败'))
         .finally(() => setLoading(false))
     },
-    [page, type, keyword],
+    [page, pageSize, type, keyword],
   )
   useEffect(() => {
     load(page)
@@ -272,8 +273,20 @@ export function AcmeTasksPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 ACME 任务" />
       ) : (
-        <div className="border-t border-kumo-line pt-4">
-          <Table>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
             <Table.Header>
               <Table.Row>
                 <Table.Head>域名</Table.Head>
@@ -314,9 +327,7 @@ export function AcmeTasksPage() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </div>
+        </Table>
       )}
 
       <FormDialog
@@ -379,6 +390,7 @@ export function AcmeUsersPage() {
   const { providers, accounts } = useAcmeOptions()
   const [data, setData] = useState<PagedResult<AcmeUser> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -394,13 +406,13 @@ export function AcmeUsersPage() {
     setLoading(true)
     setError('')
     try {
-      setData(await api.get<PagedResult<AcmeUser>>('/servers/certs/acme/users', { page: p, size: 20 }))
+      setData(await api.get<PagedResult<AcmeUser>>('/servers/certs/acme/users', { page: p, size: pageSize }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载 ACME 用户失败')
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, pageSize])
   useEffect(() => {
     void load(page)
   }, [load])
@@ -475,8 +487,20 @@ export function AcmeUsersPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 ACME 用户" />
       ) : (
-        <div className="border-t border-kumo-line pt-4">
-          <Table>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
             <Table.Header>
               <Table.Row>
                 <Table.Head>邮箱</Table.Head>
@@ -502,9 +526,7 @@ export function AcmeUsersPage() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </div>
+        </Table>
       )}
       <FormDialog
         open={dialogOpen}
@@ -559,6 +581,7 @@ export function AcmeAccountsPage() {
   const { providers } = useAcmeOptions()
   const [data, setData] = useState<PagedResult<AcmeAccount> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -574,13 +597,13 @@ export function AcmeAccountsPage() {
     setLoading(true)
     setError('')
     try {
-      setData(await api.get<PagedResult<AcmeAccount>>('/servers/certs/acme/accounts', { page: p, size: 20 }))
+      setData(await api.get<PagedResult<AcmeAccount>>('/servers/certs/acme/accounts', { page: p, size: pageSize }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载 ACME 账号失败')
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, pageSize])
   useEffect(() => {
     void load(page)
   }, [load])
@@ -651,8 +674,20 @@ export function AcmeAccountsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 ACME 账号" />
       ) : (
-        <div className="border-t border-kumo-line pt-4">
-          <Table>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
             <Table.Header>
               <Table.Row>
                 <Table.Head>账号名称</Table.Head>
@@ -680,9 +715,7 @@ export function AcmeAccountsPage() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </div>
+        </Table>
       )}
       <FormDialog
         open={dialogOpen}
@@ -739,6 +772,7 @@ export function CertOcspPage() {
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -749,12 +783,12 @@ export function CertOcspPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<OcspCert>>('/servers/certs/ocsp', { page: p, size: 20, keyword })
+        .get<PagedResult<OcspCert>>('/servers/certs/ocsp', { page: p, size: pageSize, keyword })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 OCSP 列表失败'))
         .finally(() => setLoading(false))
     },
-    [page, keyword],
+    [page, pageSize, keyword],
   )
   useEffect(() => {
     load(page)
@@ -820,8 +854,20 @@ export function CertOcspPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 OCSP 异常证书" />
       ) : (
-        <div className="border-t border-kumo-line pt-4">
-          <Table>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
             <Table.Header>
               <Table.Row>
                 <Table.Head>证书名称</Table.Head>
@@ -857,9 +903,7 @@ export function CertOcspPage() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </div>
+        </Table>
       )}
     </div>
   )

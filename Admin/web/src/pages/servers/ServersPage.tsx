@@ -1,11 +1,12 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
+import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
+import { Tooltip } from '@cloudflare/kumo/components/tooltip'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -43,8 +44,6 @@ interface OptionItem {
   name: string
 }
 
-const PAGE_SIZE = 20
-
 export function ServersPage() {
   const navigate = useNavigate()
   const [allServers, setAllServers] = useState<ServerItem[]>([])
@@ -54,6 +53,7 @@ export function ServersPage() {
   const [groupId, setGroupId] = useState('0')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ServerItem | null>(null)
@@ -103,9 +103,9 @@ export function ServersPage() {
   }, [allServers, clusterId, groupId, keyword])
 
   const pagedServers = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE
-    return filteredServers.slice(start, start + PAGE_SIZE)
-  }, [filteredServers, page])
+    const start = (page - 1) * pageSize
+    return filteredServers.slice(start, start + pageSize)
+  }, [filteredServers, page, pageSize])
 
   async function handleBatchDelete() {
     if (selectedIds.length === 0) return
@@ -215,112 +215,127 @@ export function ServersPage() {
           }
         />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head className="w-10">
-                    <Checkbox
-                      aria-label="全选网站"
-                      checked={pagedServers.length > 0 && pagedServers.every((server) => selectedIds.includes(server.id))}
-                      onCheckedChange={(checked) =>
-                        setSelectedIds((prev) => {
-                          const pageIds = pagedServers.map((server) => server.id)
-                          if (checked === true) return [...new Set([...prev, ...pageIds])]
-                          return prev.filter((id) => !pageIds.includes(id))
-                        })
-                      }
+        <Table
+          footer={
+            <PaginationBar
+              page={page}
+              perPage={pageSize}
+              total={filteredServers.length}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head className="w-10">
+                <Checkbox
+                  aria-label="全选网站"
+                  checked={pagedServers.length > 0 && pagedServers.every((server) => selectedIds.includes(server.id))}
+                  onCheckedChange={(checked) =>
+                    setSelectedIds((prev) => {
+                      const pageIds = pagedServers.map((server) => server.id)
+                      if (checked === true) return [...new Set([...prev, ...pageIds])]
+                      return prev.filter((id) => !pageIds.includes(id))
+                    })
+                  }
+                />
+              </Table.Head>
+              <Table.Head>网站名称</Table.Head>
+              <Table.Head>域名</Table.Head>
+              <Table.Head>CNAME</Table.Head>
+              <Table.Head>类型</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head className="w-36">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {pagedServers.map((server) => (
+              <Table.Row
+                key={server.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/servers/${server.id}`)}
+              >
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    aria-label={`选择网站 ${server.name}`}
+                    checked={selectedIds.includes(server.id)}
+                    onCheckedChange={(checked) => toggleServerSelected(server.id, checked === true)}
+                  />
+                </Table.Cell>
+                <Table.Cell>
+                  <span className="truncate font-medium text-kumo-default">{server.name}</span>
+                </Table.Cell>
+                <Table.Cell>
+                  {(server.domains?.length ?? 0) > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant="secondary">{server.domains[0]}</Badge>
+                      {server.domains.length > 1 && (
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <Tooltip
+                            content={
+                              <div className="flex flex-col gap-1">
+                                {server.domains.slice(1).map((d) => (
+                                  <span key={d}>{d}</span>
+                                ))}
+                              </div>
+                            }
+                            render={<span className="inline-flex cursor-default" />}
+                          >
+                            <Badge variant="secondary">+{server.domains.length - 1}</Badge>
+                          </Tooltip>
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <Text variant="secondary" size="xs">
+                      -
+                    </Text>
+                  )}
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  {server.cname || server.dnsName ? (
+                    <div className="max-w-[260px]">
+                      <ClipboardText text={server.cname || server.dnsName} size="sm" />
+                    </div>
+                  ) : (
+                    <Text variant="secondary" size="xs">
+                      -
+                    </Text>
+                  )}
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{server.typeName || server.type}</Badge>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    <StatusBadge active={server.isOn} />
+                    {server.isAuditing && <Badge variant="beta">审核中</Badge>}
+                  </div>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => navigate(`/servers/${server.id}`)}
+                    >
+                      管理
+                    </Button>
+                    <IconActionButton
+                      label="删除网站"
+                      icon={TrashIcon}
+                      onClick={() => setDeleteTarget(server)}
                     />
-                  </Table.Head>
-                  <Table.Head>网站名称 / 域名</Table.Head>
-                  <Table.Head>CNAME</Table.Head>
-                  <Table.Head>部署集群</Table.Head>
-                  <Table.Head>类型</Table.Head>
-                  <Table.Head>状态</Table.Head>
-                  <Table.Head className="w-36">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {pagedServers.map((server) => (
-                  <Table.Row key={server.id}>
-                    <Table.Cell>
-                      <Checkbox
-                        aria-label={`选择网站 ${server.name}`}
-                        checked={selectedIds.includes(server.id)}
-                        onCheckedChange={(checked) => toggleServerSelected(server.id, checked === true)}
-                      />
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-col gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => navigate(`/servers/${server.id}`)}
-                        >
-                          {server.name}
-                        </Button>
-                        {(server.domains?.length ?? 0) > 0 && (
-                          <div className="flex flex-wrap gap-1 px-2">
-                            {server.domains.slice(0, 3).map((d) => (
-                              <Badge key={d} variant="secondary">
-                                {d}
-                              </Badge>
-                            ))}
-                            {server.domains.length > 3 && (
-                              <Badge variant="secondary">+{server.domains.length - 3}</Badge>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {server.cname || server.dnsName || '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="sm">
-                        {server.clusterName || '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Badge variant="secondary">{server.typeName || server.type}</Badge>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-wrap gap-1">
-                        <StatusBadge active={server.isOn} />
-                        {server.isAuditing && <Badge variant="beta">审核中</Badge>}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => navigate(`/servers/${server.id}`)}
-                        >
-                          管理
-                        </Button>
-                        <IconActionButton
-                          label="删除网站"
-                          icon={TrashIcon}
-                          onClick={() => setDeleteTarget(server)}
-                        />
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar
-            page={page}
-            perPage={PAGE_SIZE}
-            total={filteredServers.length}
-            onPageChange={setPage}
-          />
-        </LayerCard>
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <ConfirmDialog

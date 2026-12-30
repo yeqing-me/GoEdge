@@ -133,40 +133,54 @@ export function PaginationBar({
   perPage,
   total,
   onPageChange,
+  onPerPageChange,
 }: {
   page: number
   perPage: number
   total: number
   onPageChange: (nextPage: number) => void
+  onPerPageChange?: (nextPerPage: number) => void
 }) {
-  if (total <= perPage && page <= 1) {
-    return null
-  }
+  const pageSizeOptions = Array.from(new Set([10, 20, 50, 100, perPage])).sort((a, b) => a - b)
+  const range =
+    total === 0 ? '0-0' : `${(page - 1) * perPage + 1}-${Math.min(page * perPage, total)}`
   return (
-    <div className="flex justify-end pt-2">
-      <Pagination
-        page={page}
-        perPage={perPage}
-        totalCount={total}
-        setPage={onPageChange}
-        labels={{
-          firstPage: '首页',
-          previousPage: '上一页',
-          nextPage: '下一页',
-          lastPage: '末页',
-          pageNumber: '页码',
-          pageSize: '每页数量',
-        }}
-      >
-        <Pagination.Info>
-          {({ pageShowingRange, totalCount }) => (
-            <Text variant="secondary" size="sm">
-              第 {pageShowingRange} 条，共 {totalCount ?? 0} 条
-            </Text>
-          )}
-        </Pagination.Info>
-        <Pagination.Controls />
-      </Pagination>
+    <div className="flex flex-col gap-3 border-t border-kumo-hairline px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-xs text-kumo-subtle whitespace-nowrap">
+        共 {total} 条，显示第 {range} 条
+      </span>
+      <div className="flex items-center gap-2">
+        {onPerPageChange && (
+          <select
+            aria-label="每页条数"
+            value={perPage}
+            onChange={(e) => onPerPageChange(Number(e.target.value))}
+            className="h-9 shrink-0 rounded-lg border-0 bg-kumo-control px-2.5 text-sm text-kumo-default ring ring-kumo-line outline-none focus:outline-none focus:ring-[1.5px] focus:ring-kumo-focus/50"
+          >
+            {pageSizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size} 条/页
+              </option>
+            ))}
+          </select>
+        )}
+        <Pagination
+          page={page}
+          perPage={perPage}
+          totalCount={total}
+          setPage={onPageChange}
+          labels={{
+            firstPage: '首页',
+            previousPage: '上一页',
+            nextPage: '下一页',
+            lastPage: '末页',
+            pageNumber: '页码',
+            pageSize: '每页数量',
+          }}
+        >
+          <Pagination.Controls />
+        </Pagination>
+      </div>
     </div>
   )
 }

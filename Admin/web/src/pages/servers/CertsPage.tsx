@@ -1,8 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -39,6 +38,7 @@ export function CertsPage() {
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -55,12 +55,12 @@ export function CertsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<CertItem>>('/servers/certs', { page: p, size: 20, type, keyword })
+        .get<PagedResult<CertItem>>('/servers/certs', { page: p, size: pageSize, type, keyword })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载证书失败'))
         .finally(() => setLoading(false))
     },
-    [page, type, keyword],
+    [page, pageSize, type, keyword],
   )
 
   useEffect(() => {
@@ -170,65 +170,73 @@ export function CertsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 SSL 证书" />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>证书名称</Table.Head>
-                  <Table.Head>包含域名</Table.Head>
-                  <Table.Head>有效期</Table.Head>
-                  <Table.Head>来源</Table.Head>
-                  <Table.Head className="w-24">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.items.map((cert) => (
-                  <Table.Row key={cert.id}>
-                    <Table.Cell>
-                      <button
-                        type="button"
-                        className="flex flex-col text-left hover:underline"
-                        onClick={() => navigate(`/servers/certs/${cert.id}`)}
-                      >
-                        <Text size="sm">{cert.name}</Text>
-                        {cert.description && (
-                          <Text variant="secondary" size="xs">
-                            {cert.description}
-                          </Text>
-                        )}
-                      </button>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-wrap gap-1">
-                        {(cert.dnsNames ?? []).slice(0, 3).map((d) => (
-                          <Badge key={d} variant="secondary">
-                            {d}
-                          </Badge>
-                        ))}
-                        {(cert.dnsNames?.length ?? 0) > 3 && (
-                          <Badge variant="secondary">+{(cert.dnsNames?.length ?? 0) - 3}</Badge>
-                        )}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>证书名称</Table.Head>
+              <Table.Head>包含域名</Table.Head>
+              <Table.Head>有效期</Table.Head>
+              <Table.Head>来源</Table.Head>
+              <Table.Head className="w-24">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((cert) => (
+              <Table.Row
+                key={cert.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/servers/certs/${cert.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{cert.name}</Text>
+                    {cert.description && (
                       <Text variant="secondary" size="xs">
-                        {cert.beginTime} ~ {cert.endTime}
+                        {cert.description}
                       </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Badge variant="secondary">{cert.isACME ? 'ACME' : '手动上传'}</Badge>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <IconActionButton label="删除证书" icon={TrashIcon} onClick={() => setDeleteTarget(cert)} />
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    {(cert.dnsNames ?? []).slice(0, 3).map((d) => (
+                      <Badge key={d} variant="secondary">
+                        {d}
+                      </Badge>
+                    ))}
+                    {(cert.dnsNames?.length ?? 0) > 3 && (
+                      <Badge variant="secondary">+{(cert.dnsNames?.length ?? 0) - 3}</Badge>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {cert.beginTime} ~ {cert.endTime}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{cert.isACME ? 'ACME' : '手动上传'}</Badge>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <IconActionButton label="删除证书" icon={TrashIcon} onClick={() => setDeleteTarget(cert)} />
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog

@@ -2,7 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -32,6 +32,7 @@ export function RegionNodesPage() {
   const [data, setData] = useState<PagedResult<RegionNode> | null>(null)
   const [regions, setRegions] = useState<{ id: number; name: string }[]>([])
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -45,7 +46,7 @@ export function RegionNodesPage() {
       setError('')
       try {
         const [nodes, regionsRes] = await Promise.all([
-          api.get<PagedResult<RegionNode>>(`/clusters/regions/${regionId}/nodes`, { page: p, size: 50 }),
+          api.get<PagedResult<RegionNode>>(`/clusters/regions/${regionId}/nodes`, { page: p, size: pageSize }),
           api.get<{ items: { id: number; name: string }[] }>('/clusters/regions'),
         ])
         setData(nodes)
@@ -56,7 +57,7 @@ export function RegionNodesPage() {
         setLoading(false)
       }
     },
-    [regionId, page],
+    [regionId, page, pageSize],
   )
   useEffect(() => {
     void load(page)
@@ -99,52 +100,56 @@ export function RegionNodesPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="该区域暂无节点" />
       ) : (
-        <>
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>节点名称</Table.Head>
-                <Table.Head>所属集群</Table.Head>
-                <Table.Head>区域</Table.Head>
-                <Table.Head className="w-32">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>节点名称</Table.Head>
+              <Table.Head>所属集群</Table.Head>
+              <Table.Head>区域</Table.Head>
+              <Table.Head className="w-32">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((node) => (
+              <Table.Row
+                key={node.id}
+                className={node.clusterId ? 'cursor-pointer' : ''}
+                onClick={() => {
+                  if (node.clusterId) navigate(`/clusters/${node.clusterId}/nodes/${node.id}`)
+                }}
+              >
+                <Table.Cell>{node.name}</Table.Cell>
+                <Table.Cell>{node.clusterName || '-'}</Table.Cell>
+                <Table.Cell>{node.regionName || '-'}</Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setMoveTarget(node)
+                      setMoveRegionId(String(node.regionId || 0))
+                    }}
+                  >
+                    调整区域
+                  </Button>
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((node) => (
-                <Table.Row key={node.id}>
-                  <Table.Cell>{node.name}</Table.Cell>
-                  <Table.Cell>
-                    {node.clusterName ? (
-                      <button
-                        type="button"
-                        className="hover:underline"
-                        onClick={() => navigate(`/clusters/${node.clusterId}/nodes/${node.id}`)}
-                      >
-                        {node.clusterName}
-                      </button>
-                    ) : (
-                      '-'
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>{node.regionName || '-'}</Table.Cell>
-                  <Table.Cell>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setMoveTarget(node)
-                        setMoveRegionId(String(node.regionId || 0))
-                      }}
-                    >
-                      调整区域
-                    </Button>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       {moveTarget && (

@@ -1,6 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'

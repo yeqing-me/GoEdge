@@ -1,7 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -91,11 +90,10 @@ export function DNSTasksPage() {
       ) : items.length === 0 ? (
         <EmptyState title="暂无 DNS 同步任务" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>集群</Table.Head>
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>集群</Table.Head>
                 <Table.Head>域名</Table.Head>
                 <Table.Head>类型</Table.Head>
                 <Table.Head>状态</Table.Head>
@@ -134,7 +132,6 @@ export function DNSTasksPage() {
               ))}
             </Table.Body>
           </Table>
-        </LayerCard>
       )}
 
       <ConfirmDialog

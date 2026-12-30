@@ -1,10 +1,9 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -37,6 +36,7 @@ export function MetricsPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<MetricItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<MetricItem | null>(null)
@@ -55,12 +55,12 @@ export function MetricsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<MetricItem>>('/servers/metrics', { page: p, size: 20, category })
+        .get<PagedResult<MetricItem>>('/servers/metrics', { page: p, size: pageSize, category })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载统计指标失败'))
         .finally(() => setLoading(false))
     },
-    [page, category],
+    [page, pageSize, category],
   )
 
   useEffect(() => {
@@ -125,55 +125,63 @@ export function MetricsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无统计指标" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>指标名称</Table.Head>
-                <Table.Head>统计对象</Table.Head>
-                <Table.Head>周期</Table.Head>
-                <Table.Head>数值</Table.Head>
-                <Table.Head>状态</Table.Head>
-                <Table.Head className="w-20">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>指标名称</Table.Head>
+              <Table.Head>统计对象</Table.Head>
+              <Table.Head>周期</Table.Head>
+              <Table.Head>数值</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head className="w-20">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row
+                key={item.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/servers/metrics/${item.id}`)}
+              >
+                <Table.Cell>
+                  <span className="font-medium text-kumo-default">{item.name}</span>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    {(item.keys ?? []).map((k) => (
+                      <Badge key={k} variant="secondary">
+                        {k}
+                      </Badge>
+                    ))}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  {item.period} {item.periodUnit}
+                </Table.Cell>
+                <Table.Cell>{item.value}</Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={item.isOn} />
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <IconActionButton label="删除指标" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((item) => (
-                <Table.Row key={item.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/servers/metrics/${item.id}`)}
-                    >
-                      {item.name}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex flex-wrap gap-1">
-                      {(item.keys ?? []).map((k) => (
-                        <Badge key={k} variant="secondary">
-                          {k}
-                        </Badge>
-                      ))}
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell>
-                    {item.period} {item.periodUnit}
-                  </Table.Cell>
-                  <Table.Cell>{item.value}</Table.Cell>
-                  <Table.Cell>
-                    <StatusBadge active={item.isOn} />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <IconActionButton label="删除指标" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog

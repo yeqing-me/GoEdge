@@ -1,8 +1,7 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -34,6 +33,7 @@ export function AuditLogsPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<AuditLogItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [level, setLevel] = useState('')
   const [dayFrom, setDayFrom] = useState('')
   const [dayTo, setDayTo] = useState('')
@@ -53,7 +53,7 @@ export function AuditLogsPage() {
       api
         .get<PagedResult<AuditLogItem>>('/logs', {
           page: p,
-          size: 20,
+          size: pageSize,
           level,
           dayFrom,
           dayTo,
@@ -64,7 +64,7 @@ export function AuditLogsPage() {
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载审计日志失败'))
         .finally(() => setLoading(false))
     },
-    [page, level, dayFrom, dayTo, userType, keyword],
+    [page, pageSize, level, dayFrom, dayTo, userType, keyword],
   )
 
   useEffect(() => {
@@ -199,54 +199,62 @@ export function AuditLogsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无审计日志" />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head className="w-20">级别</Table.Head>
-                  <Table.Head className="w-32">操作者</Table.Head>
-                  <Table.Head>操作内容</Table.Head>
-                  <Table.Head className="w-36">来源 IP</Table.Head>
-                  <Table.Head className="w-44">时间</Table.Head>
-                  <Table.Head className="w-16">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.items.map((item) => (
-                  <Table.Row key={item.id}>
-                    <Table.Cell>
-                      <LevelBadge level={item.level} />
-                    </Table.Cell>
-                    <Table.Cell>{item.userName || '-'}</Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-col">
-                        <Text size="sm">{item.description}</Text>
-                        <Text variant="secondary" size="xs">
-                          {item.action}
-                        </Text>
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {item.ip || '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {item.createdTime}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <IconActionButton label="删除日志" icon={TrashIcon} onClick={() => deleteLog(item.id)} />
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head className="w-20">级别</Table.Head>
+              <Table.Head className="w-32">操作者</Table.Head>
+              <Table.Head>操作内容</Table.Head>
+              <Table.Head className="w-36">来源 IP</Table.Head>
+              <Table.Head className="w-44">时间</Table.Head>
+              <Table.Head className="w-16">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row key={item.id}>
+                <Table.Cell>
+                  <LevelBadge level={item.level} />
+                </Table.Cell>
+                <Table.Cell>{item.userName || '-'}</Table.Cell>
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{item.description}</Text>
+                    <Text variant="secondary" size="xs">
+                      {item.action}
+                    </Text>
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {item.ip || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {item.createdTime}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <IconActionButton label="删除日志" icon={TrashIcon} onClick={() => deleteLog(item.id)} />
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <ConfirmDialog

@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Trash2 as TrashIcon } from 'lucide-react'
@@ -37,6 +37,7 @@ export function CacheBatchPage() {
   const [urlsText, setUrlsText] = useState('')
   const [tasks, setTasks] = useState<PagedResult<CacheTaskItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -46,12 +47,12 @@ export function CacheBatchPage() {
     (p = page) => {
       setLoading(true)
       api
-        .get<PagedResult<CacheTaskItem>>('/servers/cache-tasks', { page: p, size: 20 })
+        .get<PagedResult<CacheTaskItem>>('/servers/cache-tasks', { page: p, size: pageSize })
         .then(setTasks)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载任务记录失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -150,53 +151,61 @@ export function CacheBatchPage() {
           ) : !tasks || tasks.items.length === 0 ? (
             <EmptyState title="暂无缓存任务记录" />
           ) : (
-            <LayerCard className="p-4">
-              <Table>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>ID</Table.Head>
-                    <Table.Head>类型</Table.Head>
-                    <Table.Head>状态</Table.Head>
-                    <Table.Head>创建时间</Table.Head>
-                    <Table.Head className="w-20">操作</Table.Head>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {tasks.items.map((t) => (
-                    <Table.Row key={t.id}>
-                      <Table.Cell>
-                      <button
-                        type="button"
-                        className="hover:underline"
-                        onClick={() => navigate(`/servers/components/cache/batch/tasks/${t.id}`)}
-                      >
-                        #{t.id}
-                      </button>
+            <Table
+              footer={
+                <PaginationBar
+                  page={tasks.page}
+                  perPage={tasks.size}
+                  total={tasks.total}
+                  onPageChange={setPage}
+                  onPerPageChange={(size) => {
+                    setPageSize(size)
+                    setPage(1)
+                  }}
+                />
+              }
+            >
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>ID</Table.Head>
+                  <Table.Head>类型</Table.Head>
+                  <Table.Head>状态</Table.Head>
+                  <Table.Head>创建时间</Table.Head>
+                  <Table.Head className="w-20">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {tasks.items.map((t) => (
+                  <Table.Row
+                    key={t.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/servers/components/cache/batch/tasks/${t.id}`)}
+                  >
+                    <Table.Cell>
+                      <span className="font-medium text-kumo-default">#{t.id}</span>
                     </Table.Cell>
-                      <Table.Cell>
-                        <Badge variant="secondary">{t.type === 'fetch' ? '预热' : '刷新'}</Badge>
-                      </Table.Cell>
-                      <Table.Cell>
-                        {t.isDone ? (
-                          <Badge variant={t.isOk ? 'success' : 'error'}>{t.isOk ? '完成' : '失败'}</Badge>
-                        ) : (
-                          <Badge variant="beta">执行中</Badge>
-                        )}
-                      </Table.Cell>
-                      <Table.Cell>
-                        <Text variant="secondary" size="xs">
-                          {t.createdTime}
-                        </Text>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <IconActionButton label="删除任务" icon={TrashIcon} onClick={() => deleteTask(t.id)} />
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table>
-              <PaginationBar page={tasks.page} perPage={tasks.size} total={tasks.total} onPageChange={setPage} />
-            </LayerCard>
+                    <Table.Cell>
+                      <Badge variant="secondary">{t.type === 'fetch' ? '预热' : '刷新'}</Badge>
+                    </Table.Cell>
+                    <Table.Cell>
+                      {t.isDone ? (
+                        <Badge variant={t.isOk ? 'success' : 'error'}>{t.isOk ? '完成' : '失败'}</Badge>
+                      ) : (
+                        <Badge variant="beta">执行中</Badge>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {t.createdTime}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
+                      <IconActionButton label="删除任务" icon={TrashIcon} onClick={() => deleteTask(t.id)} />
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
           )}
         </>
       )}

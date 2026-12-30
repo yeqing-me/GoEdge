@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
+import { Table } from '@/components/common/Table'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -37,6 +36,7 @@ export function DBNodesPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<DBNodeItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -56,12 +56,12 @@ export function DBNodesPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<DBNodeItem>>('/db', { page: p, size: 20 })
+        .get<PagedResult<DBNodeItem>>('/db', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载数据库节点失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -125,60 +125,68 @@ export function DBNodesPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无数据库节点" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>节点名称</Table.Head>
-                <Table.Head>地址</Table.Head>
-                <Table.Head>数据库名</Table.Head>
-                <Table.Head>连接状态</Table.Head>
-                <Table.Head>启用</Table.Head>
-                <Table.Head className="w-20">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>节点名称</Table.Head>
+              <Table.Head>地址</Table.Head>
+              <Table.Head>数据库名</Table.Head>
+              <Table.Head>连接状态</Table.Head>
+              <Table.Head>启用</Table.Head>
+              <Table.Head className="w-20">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((n) => (
+              <Table.Row
+                key={n.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/db/${n.id}`)}
+              >
+                <Table.Cell>
+                  <span className="font-medium text-kumo-default">{n.name}</span>
+                </Table.Cell>
+                <Table.Cell>
+                  {n.host}:{n.port}
+                </Table.Cell>
+                <Table.Cell>{n.database}</Table.Cell>
+                <Table.Cell>
+                  {n.statusOk ? (
+                    <Badge variant="success">正常</Badge>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      <Badge variant="error">异常</Badge>
+                      {n.statusError && (
+                        <Text variant="secondary" size="xs">
+                          {n.statusError}
+                        </Text>
+                      )}
+                    </div>
+                  )}
+                </Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={n.isOn} />
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <IconActionButton label="删除数据库节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((n) => (
-                <Table.Row key={n.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/db/${n.id}`)}
-                    >
-                      {n.name}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    {n.host}:{n.port}
-                  </Table.Cell>
-                  <Table.Cell>{n.database}</Table.Cell>
-                  <Table.Cell>
-                    {n.statusOk ? (
-                      <Badge variant="success">正常</Badge>
-                    ) : (
-                      <div className="flex flex-col gap-0.5">
-                        <Badge variant="error">异常</Badge>
-                        {n.statusError && (
-                          <Text variant="secondary" size="xs">
-                            {n.statusError}
-                          </Text>
-                        )}
-                      </div>
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <StatusBadge active={n.isOn} />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <IconActionButton label="删除数据库节点" icon={TrashIcon} onClick={() => setDeleteTarget(n)} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog open={open} onOpenChange={setOpen} title="添加数据库节点" loading={saving} onSubmit={handleCreate}>

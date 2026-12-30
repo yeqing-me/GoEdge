@@ -1,9 +1,10 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
+import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, RotateCw as ArrowClockwiseIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -221,7 +222,15 @@ export function DNSClusterDetailPage() {
                   {servers.map((server) => (
                     <Table.Row key={String(server.id)}>
                       <Table.Cell>{String(server.name ?? '')}</Table.Cell>
-                      <Table.Cell>{String(server.dnsName || '-')}</Table.Cell>
+                      <Table.Cell>
+                        {server.dnsName ? (
+                          <div className="max-w-[260px]">
+                            <ClipboardText text={String(server.dnsName)} size="sm" />
+                          </div>
+                        ) : (
+                          '-'
+                        )}
+                      </Table.Cell>
                       <Table.Cell>
                         <Badge variant={server.isResolved ? 'success' : 'beta'}>{server.isResolved ? '已解析' : '待解析'}</Badge>
                       </Table.Cell>
@@ -331,6 +340,7 @@ export function DNSProviderDetailPage() {
   const [data, setData] = useState<ProviderDetailData | null>(null)
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -346,7 +356,7 @@ export function DNSProviderDetailPage() {
     setLoading(true)
     setError('')
     try {
-      const res = await api.get<ProviderDetailData>(`/dns/providers/${providerId}`, { page, size: 20, filter })
+      const res = await api.get<ProviderDetailData>(`/dns/providers/${providerId}`, { page, size: pageSize, filter })
       setData(res)
       setName(res.provider.name)
       setMinTTL(String(res.provider.minTTL || 600))
@@ -356,7 +366,7 @@ export function DNSProviderDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [providerId, page, filter])
+  }, [providerId, page, pageSize, filter])
   useEffect(() => {
     void load()
   }, [load])
@@ -493,54 +503,62 @@ export function DNSProviderDetailPage() {
         ) : data.domains.items.length === 0 ? (
           <EmptyState title="暂无域名" />
         ) : (
-          <>
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>域名</Table.Head>
-                  <Table.Head>状态</Table.Head>
-                  <Table.Head>解析记录</Table.Head>
-                  <Table.Head>更新时间</Table.Head>
-                  <Table.Head className="w-24">操作</Table.Head>
+          <Table
+            footer={
+              <PaginationBar
+                page={data.domains.page}
+                perPage={data.domains.size}
+                total={data.domains.total}
+                onPageChange={setPage}
+                onPerPageChange={(size) => {
+                  setPageSize(size)
+                  setPage(1)
+                }}
+              />
+            }
+          >
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>域名</Table.Head>
+                <Table.Head>状态</Table.Head>
+                <Table.Head>解析记录</Table.Head>
+                <Table.Head>更新时间</Table.Head>
+                <Table.Head className="w-24">操作</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {data.domains.items.map((domain) => (
+                <Table.Row
+                  key={domain.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/dns/domains/${domain.id}`)}
+                >
+                  <Table.Cell>
+                    <span className="font-medium text-kumo-default">{domain.name}</span>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex flex-wrap gap-1">
+                      <StatusBadge active={domain.isUp} activeText="正常" inactiveText="异常" />
+                      {domain.isDeleted && <Badge variant="error">已删除</Badge>}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="xs">
+                      节点 {domain.countNodeRecords} / 网站 {domain.countServerRecords} / 集群 {domain.countClusters}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Text variant="secondary" size="xs">
+                      {domain.dataUpdatedTime || '-'}
+                    </Text>
+                  </Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
+                    <IconActionButton label="删除域名" icon={TrashIcon} onClick={() => setDeleteDomain(domain)} />
+                  </Table.Cell>
                 </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.domains.items.map((domain) => (
-                  <Table.Row key={domain.id}>
-                    <Table.Cell>
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => navigate(`/dns/domains/${domain.id}`)}
-                      >
-                        {domain.name}
-                      </button>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex flex-wrap gap-1">
-                        <StatusBadge active={domain.isUp} activeText="正常" inactiveText="异常" />
-                        {domain.isDeleted && <Badge variant="error">已删除</Badge>}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        节点 {domain.countNodeRecords} / 网站 {domain.countServerRecords} / 集群 {domain.countClusters}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {domain.dataUpdatedTime || '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <IconActionButton label="删除域名" icon={TrashIcon} onClick={() => setDeleteDomain(domain)} />
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-            <PaginationBar page={data.domains.page} perPage={data.domains.size} total={data.domains.total} onPageChange={setPage} />
-          </>
+              ))}
+            </Table.Body>
+          </Table>
         )}
       </section>
 
@@ -793,10 +811,14 @@ export function DNSDomainDetailPage() {
             </Table.Header>
             <Table.Body>
               {domain.clusters.map((cluster) => (
-                <Table.Row key={cluster.id}>
+                <Table.Row
+                  key={cluster.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/dns/clusters/${cluster.id}`)}
+                >
                   <Table.Cell>{cluster.name}</Table.Cell>
                   <Table.Cell>{cluster.dnsName || '-'}</Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <Button variant="ghost" size="sm" onClick={() => navigate(`/dns/clusters/${cluster.id}`)}>
                       查看
                     </Button>

@@ -2,7 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -517,34 +517,34 @@ export function WAFPolicyDetailPage({
               </Table.Header>
               <Table.Body>
                 {filteredGroups.map((g, index) => (
-                  <Table.Row key={g.id}>
+                  <Table.Row
+                    key={g.id}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      navigate(
+                        serverContext
+                          ? `/servers/${serverContext}/waf/groups/${g.id}`
+                          : groupContext
+                            ? `/servers/groups/${groupContext}/waf/groups/${g.id}`
+                            : `/servers/components/waf/${policyId}/groups/${g.id}`,
+                      )
+                    }
+                  >
                     <Table.Cell>
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() =>
-                          navigate(
-                            serverContext
-                              ? `/servers/${serverContext}/waf/groups/${g.id}`
-                              : groupContext
-                                ? `/servers/groups/${groupContext}/waf/groups/${g.id}`
-                                : `/servers/components/waf/${policyId}/groups/${g.id}`,
-                          )
-                        }
-                      >
+                      <div className="flex flex-col">
                         <Text size="sm">{g.name}</Text>
                         {g.description && (
                           <Text variant="secondary" size="xs">
                             {g.description}
                           </Text>
                         )}
-                      </button>
+                      </div>
                     </Table.Cell>
                     <Table.Cell>{g.countSets}</Table.Cell>
-                    <Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
                       <Switch checked={g.isOn} onCheckedChange={(v) => void toggleGroup(g, v)} />
                     </Table.Cell>
-                    <Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => void moveGroup(g.id, -1)}>
                           上移

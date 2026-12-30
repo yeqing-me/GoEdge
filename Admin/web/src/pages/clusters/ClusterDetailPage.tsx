@@ -4,7 +4,7 @@ import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -83,6 +83,7 @@ export function ClusterDetailPage() {
   const [grants, setGrants] = useState<GrantOption[]>([])
   const [regions, setRegions] = useState<GroupItem[]>([])
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -120,7 +121,7 @@ export function ClusterDetailPage() {
     try {
       const [detail, nodePage, groupRes, grantRes, regionRes] = await Promise.all([
         api.get<ClusterDetail>(`/clusters/${clusterId}`),
-        api.get<PagedResult<NodeItem>>(`/clusters/${clusterId}/nodes`, { page, size: 20 }),
+        api.get<PagedResult<NodeItem>>(`/clusters/${clusterId}/nodes`, { page, size: pageSize }),
         api.get<{ items: GroupItem[] }>(`/clusters/${clusterId}/groups`),
         api.get<PagedResult<GrantOption>>('/clusters/grants', { page: 1, size: 100 }),
         api.get<{ items: GroupItem[] }>('/clusters/regions'),
@@ -149,7 +150,7 @@ export function ClusterDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [clusterId, page])
+  }, [clusterId, page, pageSize])
 
   useEffect(() => {
     void loadCluster()
@@ -326,87 +327,93 @@ export function ClusterDetailPage() {
               }
             />
           ) : (
-            <LayerCard className="p-4">
-              <div className="overflow-x-auto">
-                <Table>
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.Head>节点名称</Table.Head>
-                      <Table.Head>IP 地址</Table.Head>
-                      <Table.Head>状态</Table.Head>
-                      <Table.Head>CPU / 内存 / 负载</Table.Head>
-                      <Table.Head>版本</Table.Head>
-                      <Table.Head className="w-36">操作</Table.Head>
-                    </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {nodes.items.map((node) => (
-                      <Table.Row key={node.id}>
-                        <Table.Cell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`/clusters/${clusterId}/nodes/${node.id}`)}
-                          >
-                            {node.name}
-                          </Button>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <div className="flex flex-wrap gap-1">
-                            {node.ipAddresses.length > 0 ? (
-                              node.ipAddresses.map((addr) => (
-                                <Badge key={addr.id} variant="secondary">
-                                  {addr.ip}
-                                </Badge>
-                              ))
-                            ) : (
-                              <Text variant="secondary" size="xs">
-                                -
-                              </Text>
-                            )}
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <div className="flex flex-wrap items-center gap-1">
-                            <StatusBadge active={node.isActive} activeText="在线" inactiveText="离线" />
-                            {!node.isInstalled && <Badge variant="beta">未安装</Badge>}
-                          </div>
-                        </Table.Cell>
-                        <Table.Cell>
+            <Table
+              footer={
+                <PaginationBar
+                  page={nodes.page}
+                  perPage={nodes.size}
+                  total={nodes.total}
+                  onPageChange={setPage}
+                  onPerPageChange={(size) => {
+                    setPageSize(size)
+                    setPage(1)
+                  }}
+                />
+              }
+            >
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>节点名称</Table.Head>
+                  <Table.Head>IP 地址</Table.Head>
+                  <Table.Head>状态</Table.Head>
+                  <Table.Head>CPU / 内存 / 负载</Table.Head>
+                  <Table.Head>版本</Table.Head>
+                  <Table.Head className="w-36">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {nodes.items.map((node) => (
+                  <Table.Row
+                    key={node.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/clusters/${clusterId}/nodes/${node.id}`)}
+                  >
+                    <Table.Cell>
+                      <span className="font-medium text-kumo-default">{node.name}</span>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div className="flex flex-wrap gap-1">
+                        {node.ipAddresses.length > 0 ? (
+                          node.ipAddresses.map((addr) => (
+                            <Badge key={addr.id} variant="secondary">
+                              {addr.ip}
+                            </Badge>
+                          ))
+                        ) : (
                           <Text variant="secondary" size="xs">
-                            {node.isActive
-                              ? `${formatPercent(node.cpuUsage * 100)} / ${formatPercent(node.memUsage * 100)} / ${node.load1m.toFixed(2)}`
-                              : '-'}
+                            -
                           </Text>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <Text variant="secondary" size="xs">
-                            {node.version ? `v${node.version}` : '-'}
-                          </Text>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => navigate(`/clusters/${clusterId}/nodes/${node.id}`)}
-                            >
-                              详情
-                            </Button>
-                            <IconActionButton
-                              label="删除节点"
-                              icon={TrashIcon}
-                              onClick={() => setDeleteNodeTarget(node)}
-                            />
-                          </div>
-                        </Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table>
-              </div>
-              <PaginationBar page={nodes.page} perPage={nodes.size} total={nodes.total} onPageChange={setPage} />
-            </LayerCard>
+                        )}
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusBadge active={node.isActive} activeText="在线" inactiveText="离线" />
+                        {!node.isInstalled && <Badge variant="beta">未安装</Badge>}
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {node.isActive
+                          ? `${formatPercent(node.cpuUsage * 100)} / ${formatPercent(node.memUsage * 100)} / ${node.load1m.toFixed(2)}`
+                          : '-'}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {node.version ? `v${node.version}` : '-'}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => navigate(`/clusters/${clusterId}/nodes/${node.id}`)}
+                        >
+                          详情
+                        </Button>
+                        <IconActionButton
+                          label="删除节点"
+                          icon={TrashIcon}
+                          onClick={() => setDeleteNodeTarget(node)}
+                        />
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
           )}
         </>
       )}
@@ -496,8 +503,8 @@ export function ClusterDetailPage() {
       )}
 
       {tab === 'groups' && (
-        <LayerCard className="p-4">
-          <div className="mb-4 flex items-center justify-between">
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
             <Text variant="heading" as="h2">
               节点分组
             </Text>
@@ -548,7 +555,7 @@ export function ClusterDetailPage() {
               </Table.Body>
             </Table>
           )}
-        </LayerCard>
+        </section>
       )}
 
       <FormDialog

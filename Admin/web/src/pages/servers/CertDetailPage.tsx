@@ -2,7 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -204,9 +204,13 @@ export function CertDetailPage() {
             </Table.Header>
             <Table.Body>
               {cert.servers.map((s) => (
-                <Table.Row key={s.id}>
+                <Table.Row
+                  key={s.id}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/servers/${s.id}`)}
+                >
                   <Table.Cell>{s.name}</Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell onClick={(e) => e.stopPropagation()}>
                     <Button variant="ghost" size="sm" onClick={() => navigate(`/servers/${s.id}`)}>
                       查看
                     </Button>

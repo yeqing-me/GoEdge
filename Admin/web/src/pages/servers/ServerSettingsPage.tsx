@@ -4,7 +4,7 @@ import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -1422,7 +1422,11 @@ function LocationsSection() {
               {items.map((item) => {
                 const id = Number(item.id)
                 return (
-                  <Table.Row key={id}>
+                  <Table.Row
+                    key={id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`/servers/${serverId}/locations/${id}/settings/basic`)}
+                  >
                     <Table.Cell>{String(item.name || '-')}</Table.Cell>
                     <Table.Cell>
                       <Text size="sm">{String(item.pattern || '-')}</Text>
@@ -1432,7 +1436,7 @@ function LocationsSection() {
                         {item.isOn === false ? '停用' : '启用'}
                       </Badge>
                     </Table.Cell>
-                    <Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1">
                         <IconActionButton
                           label="设置路由规则"

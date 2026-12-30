@@ -1,8 +1,7 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
@@ -37,6 +36,7 @@ export function NodeLogsPage() {
   const nodeId = params.nodeId || searchParams.get('nodeId') || ''
   const [data, setData] = useState<PagedResult<NodeLogItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [logType, setLogType] = useState('')
   const [level, setLevel] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -56,7 +56,7 @@ export function NodeLogsPage() {
       api
         .get<PagedResult<NodeLogItem>>('/clusters/logs', {
           page: p,
-          size: 20,
+          size: pageSize,
           type: logType || undefined,
           level: level || undefined,
           keyword: keyword || undefined,
@@ -68,7 +68,7 @@ export function NodeLogsPage() {
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载节点日志失败'))
         .finally(() => setLoading(false))
     },
-    [page, logType, level, keyword, dayFrom, dayTo, nodeId],
+    [page, pageSize, logType, level, keyword, dayFrom, dayTo, nodeId],
   )
 
   useEffect(() => {
@@ -249,65 +249,73 @@ export function NodeLogsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无节点日志" />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head className="w-24">级别</Table.Head>
-                  <Table.Head className="w-32">标签</Table.Head>
-                  <Table.Head>日志描述</Table.Head>
-                  <Table.Head className="w-20">次数</Table.Head>
-                  <Table.Head className="w-44">时间</Table.Head>
-                  <Table.Head className="w-32">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.items.map((item) => (
-                  <Table.Row key={item.id}>
-                    <Table.Cell>
-                      <LevelBadge level={item.level} />
-                    </Table.Cell>
-                    <Table.Cell>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head className="w-24">级别</Table.Head>
+              <Table.Head className="w-32">标签</Table.Head>
+              <Table.Head>日志描述</Table.Head>
+              <Table.Head className="w-20">次数</Table.Head>
+              <Table.Head className="w-44">时间</Table.Head>
+              <Table.Head className="w-32">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row key={item.id}>
+                <Table.Cell>
+                  <LevelBadge level={item.level} />
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {item.tag || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text size="sm">{item.description}</Text>
+                </Table.Cell>
+                <Table.Cell>{item.count || 1}</Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {item.createdTime}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex items-center gap-1">
+                    {!item.isFixed && (
+                      <Button variant="ghost" size="sm" disabled={saving} onClick={() => void fixOne(item.id)}>
+                        已修复
+                      </Button>
+                    )}
+                    {item.isFixed && !item.isRead && (
+                      <Button variant="ghost" size="sm" disabled={saving} onClick={() => void readOne(item.id)}>
+                        已读
+                      </Button>
+                    )}
+                    {item.isFixed && item.isRead && (
                       <Text variant="secondary" size="xs">
-                        {item.tag || '-'}
+                        已读
                       </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text size="sm">{item.description}</Text>
-                    </Table.Cell>
-                    <Table.Cell>{item.count || 1}</Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {item.createdTime}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-1">
-                        {!item.isFixed && (
-                          <Button variant="ghost" size="sm" disabled={saving} onClick={() => void fixOne(item.id)}>
-                            已修复
-                          </Button>
-                        )}
-                        {item.isFixed && !item.isRead && (
-                          <Button variant="ghost" size="sm" disabled={saving} onClick={() => void readOne(item.id)}>
-                            已读
-                          </Button>
-                        )}
-                        {item.isFixed && item.isRead && (
-                          <Text variant="secondary" size="xs">
-                            已读
-                          </Text>
-                        )}
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+                    )}
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <ConfirmDialog

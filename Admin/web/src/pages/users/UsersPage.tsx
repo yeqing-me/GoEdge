@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { KeyRound as KeyIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -46,6 +45,7 @@ export function UsersPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<UserItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
@@ -72,12 +72,12 @@ export function UsersPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<UserItem>>('/users', { page: p, size: 20, keyword })
+        .get<PagedResult<UserItem>>('/users', { page: p, size: pageSize, keyword })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载平台用户失败'))
         .finally(() => setLoading(false))
     },
-    [page, keyword],
+    [page, pageSize, keyword],
   )
 
   useEffect(() => {
@@ -211,65 +211,75 @@ export function UsersPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无平台用户" />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>用户名 / 姓名</Table.Head>
-                  <Table.Head>联系方式</Table.Head>
-                  <Table.Head>所属集群</Table.Head>
-                  <Table.Head>状态</Table.Head>
-                  <Table.Head>创建时间</Table.Head>
-                  <Table.Head className="w-36">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.items.map((u) => (
-                  <Table.Row key={u.id}>
-                    <Table.Cell>
-                      <div className="flex flex-col">
-                        <button type="button" className="text-left hover:underline" onClick={() => navigate(`/users/${u.id}`)}>
-                          <Text size="sm">{u.username}</Text>
-                        </button>
-                        <Text variant="secondary" size="xs">
-                          {u.fullname}
-                        </Text>
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {[u.mobile, u.email].filter(Boolean).join(' / ') || '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>{u.clusterName || '-'}</Table.Cell>
-                    <Table.Cell>
-                      <StatusBadge active={u.isOn} />
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {u.createdTime}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-1">
-                        <IconActionButton label="管理 AccessKey" icon={KeyIcon} onClick={() => void openAccessKeys(u)} />
-                        <IconActionButton label="修改用户" icon={PencilSimpleIcon} onClick={() => openEdit(u)} />
-                        <IconActionButton label="删除用户" icon={TrashIcon} onClick={() => setDeleteTarget(u)} />
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>用户名 / 姓名</Table.Head>
+              <Table.Head>联系方式</Table.Head>
+              <Table.Head>所属集群</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head>创建时间</Table.Head>
+              <Table.Head className="w-36">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((u) => (
+              <Table.Row
+                key={u.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/users/${u.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{u.username}</Text>
+                    <Text variant="secondary" size="xs">
+                      {u.fullname}
+                    </Text>
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {[u.mobile, u.email].filter(Boolean).join(' / ') || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>{u.clusterName || '-'}</Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={u.isOn} />
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {u.createdTime}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <IconActionButton label="管理 AccessKey" icon={KeyIcon} onClick={() => void openAccessKeys(u)} />
+                    <IconActionButton label="修改用户" icon={PencilSimpleIcon} onClick={() => openEdit(u)} />
+                    <IconActionButton label="删除用户" icon={TrashIcon} onClick={() => setDeleteTarget(u)} />
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       {akUser && (
-        <LayerCard className="p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Text variant="heading" as="h2">
               {akUser.username} — AccessKey 管理
             </Text>
@@ -320,7 +330,7 @@ export function UsersPage() {
               </Table.Body>
             </Table>
           )}
-        </LayerCard>
+        </section>
       )}
 
       <FormDialog

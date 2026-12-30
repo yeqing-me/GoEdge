@@ -1,8 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -37,6 +36,7 @@ export function ClustersPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<ClusterItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [keyword, setKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
@@ -53,12 +53,12 @@ export function ClustersPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<ClusterItem>>('/clusters', { page: targetPage, size: 20, keyword: kw })
+        .get<PagedResult<ClusterItem>>('/clusters', { page: targetPage, size: pageSize, keyword: kw })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载集群列表失败'))
         .finally(() => setLoading(false))
     },
-    [page, keyword],
+    [page, pageSize, keyword],
   )
 
   useEffect(() => {
@@ -165,77 +165,87 @@ export function ClustersPage() {
           }
         />
       ) : (
-        <LayerCard className="p-4">
-          <div className="overflow-x-auto">
-            <Table>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>集群名称</Table.Head>
-                  <Table.Head>节点数 / 在线</Table.Head>
-                  <Table.Head>DNS 子域名</Table.Head>
-                  <Table.Head>安装目录</Table.Head>
-                  <Table.Head className="w-40">操作</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {data.items.map((cluster) => (
-                  <Table.Row key={cluster.id}>
-                    <Table.Cell>
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/${cluster.id}`)}>
-                          {cluster.name}
-                        </Button>
-                        {cluster.isPinned && <Badge variant="beta">已置顶</Badge>}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={cluster.countActiveNodes > 0 ? 'success' : 'secondary'}>
-                          {cluster.countActiveNodes} / {cluster.countAllNodes}
-                        </Badge>
-                        {cluster.countUpgradeNodes > 0 && (
-                          <Badge variant="beta">待升级 {cluster.countUpgradeNodes}</Badge>
-                        )}
-                      </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="sm">
-                        {cluster.dnsName && cluster.dnsDomainName
-                          ? `${cluster.dnsName}.${cluster.dnsDomainName}`
-                          : '-'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text variant="secondary" size="xs">
-                        {cluster.installDir || '默认目录'}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => navigate(`/clusters/${cluster.id}`)}
-                        >
-                          管理
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => void togglePin(cluster)}>
-                          {cluster.isPinned ? '取消置顶' : '置顶'}
-                        </Button>
-                        <IconActionButton
-                          label="删除集群"
-                          icon={TrashIcon}
-                          onClick={() => setDeleteTarget(cluster)}
-                        />
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
-          </div>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>集群名称</Table.Head>
+              <Table.Head>节点数 / 在线</Table.Head>
+              <Table.Head>DNS 子域名</Table.Head>
+              <Table.Head>安装目录</Table.Head>
+              <Table.Head className="w-40">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((cluster) => (
+              <Table.Row
+                key={cluster.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/clusters/${cluster.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-kumo-default">{cluster.name}</span>
+                    {cluster.isPinned && <Badge variant="beta">已置顶</Badge>}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={cluster.countActiveNodes > 0 ? 'success' : 'secondary'}>
+                      {cluster.countActiveNodes} / {cluster.countAllNodes}
+                    </Badge>
+                    {cluster.countUpgradeNodes > 0 && (
+                      <Badge variant="beta">待升级 {cluster.countUpgradeNodes}</Badge>
+                    )}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="sm">
+                    {cluster.dnsName && cluster.dnsDomainName
+                      ? `${cluster.dnsName}.${cluster.dnsDomainName}`
+                      : '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {cluster.installDir || '默认目录'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => navigate(`/clusters/${cluster.id}`)}
+                    >
+                      管理
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => void togglePin(cluster)}>
+                      {cluster.isPinned ? '取消置顶' : '置顶'}
+                    </Button>
+                    <IconActionButton
+                      label="删除集群"
+                      icon={TrashIcon}
+                      onClick={() => setDeleteTarget(cluster)}
+                    />
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog

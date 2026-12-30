@@ -1,9 +1,8 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { RotateCw as ArrowClockwiseIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -49,6 +48,7 @@ export function DNSProvidersPage() {
   const [data, setData] = useState<PagedResult<ProviderItem> | null>(null)
   const [types, setTypes] = useState<ProviderType[]>([])
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -78,12 +78,12 @@ export function DNSProvidersPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<ProviderItem>>('/dns/providers', { page: p, size: 20 })
+        .get<PagedResult<ProviderItem>>('/dns/providers', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 DNS 服务商失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -166,62 +166,70 @@ export function DNSProvidersPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 DNS 服务商" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>名称</Table.Head>
-                <Table.Head>类型</Table.Head>
-                <Table.Head>域名数</Table.Head>
-                <Table.Head>更新时间</Table.Head>
-                <Table.Head className="w-48">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>名称</Table.Head>
+              <Table.Head>类型</Table.Head>
+              <Table.Head>域名数</Table.Head>
+              <Table.Head>更新时间</Table.Head>
+              <Table.Head className="w-48">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((p) => (
+              <Table.Row
+                key={p.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/dns/providers/${p.id}`)}
+              >
+                <Table.Cell>
+                  <span className="font-medium text-kumo-default">{p.name}</span>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{p.typeName || p.type}</Badge>
+                </Table.Cell>
+                <Table.Cell>{p.countDomains}</Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {p.dataUpdatedTime || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <Button variant="secondary" size="sm" onClick={() => loadDomains(p)}>
+                      域名
+                    </Button>
+                    <IconActionButton
+                      label="同步域名"
+                      icon={ArrowClockwiseIcon}
+                      onClick={() => syncDomains(p)}
+                    />
+                    <IconActionButton label="删除服务商" icon={TrashIcon} onClick={() => setDeleteTarget(p)} />
+                  </div>
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((p) => (
-                <Table.Row key={p.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/dns/providers/${p.id}`)}
-                    >
-                      {p.name}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Badge variant="secondary">{p.typeName || p.type}</Badge>
-                  </Table.Cell>
-                  <Table.Cell>{p.countDomains}</Table.Cell>
-                  <Table.Cell>
-                    <Text variant="secondary" size="xs">
-                      {p.dataUpdatedTime || '-'}
-                    </Text>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex items-center gap-1">
-                      <Button variant="secondary" size="sm" onClick={() => loadDomains(p)}>
-                        域名
-                      </Button>
-                      <IconActionButton
-                        label="同步域名"
-                        icon={ArrowClockwiseIcon}
-                        onClick={() => syncDomains(p)}
-                      />
-                      <IconActionButton label="删除服务商" icon={TrashIcon} onClick={() => setDeleteTarget(p)} />
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       {activeProvider && (
-        <LayerCard className="p-4">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
             <Text variant="heading" as="h2">
               {activeProvider.name} — 域名列表
             </Text>
@@ -259,7 +267,7 @@ export function DNSProvidersPage() {
               </Table.Body>
             </Table>
           )}
-        </LayerCard>
+        </section>
       )}
 
       <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="添加 DNS 服务商" loading={saving} onSubmit={handleCreate}>

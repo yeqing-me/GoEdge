@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -304,9 +304,13 @@ export function CachePolicyDetailPage() {
                     </Table.Header>
                     <Table.Body>
                       {clusters.map((cluster) => (
-                        <Table.Row key={cluster.id}>
+                        <Table.Row
+                          key={cluster.id}
+                          className="cursor-pointer"
+                          onClick={() => navigate(`/clusters/${cluster.id}/settings/cache`)}
+                        >
                           <Table.Cell>{cluster.name}</Table.Cell>
-                          <Table.Cell>
+                          <Table.Cell onClick={(e) => e.stopPropagation()}>
                             <Button variant="ghost" size="sm" onClick={() => navigate(`/clusters/${cluster.id}/settings/cache`)}>
                               设置
                             </Button>

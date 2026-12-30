@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, History as ClockCounterClockwiseIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -49,6 +49,7 @@ export function IPListDetailPage() {
   const [detail, setDetail] = useState<IPListDetail | null>(null)
   const [items, setItems] = useState<PagedResult<IPItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(30)
   const [keyword, setKeyword] = useState('')
   const [eventLevel, setEventLevel] = useState('')
   const [loading, setLoading] = useState(true)
@@ -90,7 +91,7 @@ export function IPListDetailPage() {
         setItems(
           await api.get<PagedResult<IPItem>>(`/servers/ip-lists/${listId}/items`, {
             page,
-            size: 30,
+            size: pageSize,
             keyword,
             eventLevel,
           }),
@@ -104,7 +105,7 @@ export function IPListDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [listId, section, page, keyword, eventLevel])
+  }, [listId, section, page, pageSize, keyword, eventLevel])
 
   useEffect(() => {
     void load()
@@ -333,65 +334,75 @@ export function IPListDetailPage() {
           ) : !items || items.items.length === 0 ? (
             <EmptyState title="暂无 IP 条目" />
           ) : (
-            <>
-              <Table>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head className="w-10">
+            <Table
+              footer={
+                <PaginationBar
+                  page={items.page}
+                  perPage={items.size}
+                  total={items.total}
+                  onPageChange={setPage}
+                  onPerPageChange={(size) => {
+                    setPageSize(size)
+                    setPage(1)
+                  }}
+                />
+              }
+            >
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head className="w-10">
+                    <Checkbox
+                      aria-label="全选 IP 条目"
+                      checked={items.items.length > 0 && selectedIds.length === items.items.length}
+                      onCheckedChange={(checked) =>
+                        setSelectedIds(checked === true ? items.items.map((item) => item.id) : [])
+                      }
+                    />
+                  </Table.Head>
+                  <Table.Head>IP / 起始 IP</Table.Head>
+                  <Table.Head>结束 IP</Table.Head>
+                  <Table.Head>备注原因</Table.Head>
+                  <Table.Head>添加时间</Table.Head>
+                  <Table.Head className="w-24">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {items.items.map((item) => (
+                  <Table.Row key={item.id}>
+                    <Table.Cell>
                       <Checkbox
-                        aria-label="全选 IP 条目"
-                        checked={items.items.length > 0 && selectedIds.length === items.items.length}
+                        aria-label={`选择 ${item.value || item.ipFrom}`}
+                        checked={selectedIds.includes(item.id)}
                         onCheckedChange={(checked) =>
-                          setSelectedIds(checked === true ? items.items.map((item) => item.id) : [])
+                          setSelectedIds((prev) =>
+                            checked === true ? [...new Set([...prev, item.id])] : prev.filter((id) => id !== item.id),
+                          )
                         }
                       />
-                    </Table.Head>
-                    <Table.Head>IP / 起始 IP</Table.Head>
-                    <Table.Head>结束 IP</Table.Head>
-                    <Table.Head>备注原因</Table.Head>
-                    <Table.Head>添加时间</Table.Head>
-                    <Table.Head className="w-24">操作</Table.Head>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {items.items.map((item) => (
-                    <Table.Row key={item.id}>
-                      <Table.Cell>
-                        <Checkbox
-                          aria-label={`选择 ${item.value || item.ipFrom}`}
-                          checked={selectedIds.includes(item.id)}
-                          onCheckedChange={(checked) =>
-                            setSelectedIds((prev) =>
-                              checked === true ? [...new Set([...prev, item.id])] : prev.filter((id) => id !== item.id),
-                            )
-                          }
+                    </Table.Cell>
+                    <Table.Cell>{item.value || item.ipFrom}</Table.Cell>
+                    <Table.Cell>{item.ipTo || '-'}</Table.Cell>
+                    <Table.Cell>{item.reason || '-'}</Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {item.createdTime}
+                      </Text>
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div className="flex gap-1">
+                        <IconActionButton
+                          label="访问日志"
+                          icon={ClockCounterClockwiseIcon}
+                          onClick={() => navigate(`/servers/ip-lists/${listId}/items/${item.id}/logs`)}
                         />
-                      </Table.Cell>
-                      <Table.Cell>{item.value || item.ipFrom}</Table.Cell>
-                      <Table.Cell>{item.ipTo || '-'}</Table.Cell>
-                      <Table.Cell>{item.reason || '-'}</Table.Cell>
-                      <Table.Cell>
-                        <Text variant="secondary" size="xs">
-                          {item.createdTime}
-                        </Text>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className="flex gap-1">
-                          <IconActionButton
-                            label="访问日志"
-                            icon={ClockCounterClockwiseIcon}
-                            onClick={() => navigate(`/servers/ip-lists/${listId}/items/${item.id}/logs`)}
-                          />
-                          <IconActionButton label="修改 IP" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
-                          <IconActionButton label="删除 IP" icon={TrashIcon} onClick={() => setDeleteItem(item)} />
-                        </div>
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table>
-              <PaginationBar page={items.page} perPage={items.size} total={items.total} onPageChange={setPage} />
-            </>
+                        <IconActionButton label="修改 IP" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
+                        <IconActionButton label="删除 IP" icon={TrashIcon} onClick={() => setDeleteItem(item)} />
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table>
           )}
         </>
       )}

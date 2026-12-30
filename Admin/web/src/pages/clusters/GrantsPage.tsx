@@ -1,10 +1,9 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -34,6 +33,7 @@ export function GrantsPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<GrantItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -55,12 +55,12 @@ export function GrantsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<GrantItem>>('/clusters/grants', { page: p, size: 20 })
+        .get<PagedResult<GrantItem>>('/clusters/grants', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载 SSH 认证失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -145,50 +145,58 @@ export function GrantsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无 SSH 认证" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>名称</Table.Head>
-                <Table.Head>认证方式</Table.Head>
-                <Table.Head>用户名</Table.Head>
-                <Table.Head>备注</Table.Head>
-                <Table.Head className="w-28">操作</Table.Head>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>名称</Table.Head>
+              <Table.Head>认证方式</Table.Head>
+              <Table.Head>用户名</Table.Head>
+              <Table.Head>备注</Table.Head>
+              <Table.Head className="w-28">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((item) => (
+              <Table.Row
+                key={item.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/clusters/grants/${item.id}`)}
+              >
+                <Table.Cell>
+                  <span className="font-medium text-kumo-default">{item.name}</span>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge variant="secondary">{item.method === 'privateKey' ? '私钥' : '用户名密码'}</Badge>
+                </Table.Cell>
+                <Table.Cell>{item.username || '-'}</Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="sm">
+                    {item.description || '-'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <IconActionButton label="修改认证" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
+                    <IconActionButton label="删除认证" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
+                  </div>
+                </Table.Cell>
               </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((item) => (
-                <Table.Row key={item.id}>
-                  <Table.Cell>
-                    <button
-                      type="button"
-                      className="text-left hover:underline"
-                      onClick={() => navigate(`/clusters/grants/${item.id}`)}
-                    >
-                      {item.name}
-                    </button>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <Badge variant="secondary">{item.method === 'privateKey' ? '私钥' : '用户名密码'}</Badge>
-                  </Table.Cell>
-                  <Table.Cell>{item.username || '-'}</Table.Cell>
-                  <Table.Cell>
-                    <Text variant="secondary" size="sm">
-                      {item.description || '-'}
-                    </Text>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex items-center gap-1">
-                      <IconActionButton label="修改认证" icon={PencilSimpleIcon} onClick={() => openEdit(item)} />
-                      <IconActionButton label="删除认证" icon={TrashIcon} onClick={() => setDeleteTarget(item)} />
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       <FormDialog

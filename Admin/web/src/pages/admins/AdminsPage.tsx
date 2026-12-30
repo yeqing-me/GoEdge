@@ -2,9 +2,8 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input } from '@cloudflare/kumo/components/input'
-import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { KeyRound as KeyIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -55,6 +54,7 @@ export function AdminsPage() {
   const navigate = useNavigate()
   const [data, setData] = useState<PagedResult<AdminItem> | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -79,12 +79,12 @@ export function AdminsPage() {
       setLoading(true)
       setError('')
       api
-        .get<PagedResult<AdminItem>>('/admins', { page: p, size: 20 })
+        .get<PagedResult<AdminItem>>('/admins', { page: p, size: pageSize })
         .then(setData)
         .catch((err) => setError(err instanceof ApiError ? err.message : '加载管理员失败'))
         .finally(() => setLoading(false))
     },
-    [page],
+    [page, pageSize],
   )
 
   useEffect(() => {
@@ -202,69 +202,81 @@ export function AdminsPage() {
       ) : !data || data.items.length === 0 ? (
         <EmptyState title="暂无系统管理员" />
       ) : (
-        <LayerCard className="p-4">
-          <Table>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>用户名 / 全名</Table.Head>
-                <Table.Head>角色权限</Table.Head>
-                <Table.Head>状态</Table.Head>
-                <Table.Head>创建时间</Table.Head>
-                <Table.Head className="w-36">操作</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {data.items.map((a) => (
-                <Table.Row key={a.id}>
-                  <Table.Cell>
-                    <div className="flex flex-col">
-                      <button type="button" className="text-left hover:underline" onClick={() => navigate(`/admins/${a.id}`)}>
-                        <Text size="sm">{a.username}</Text>
-                      </button>
-                      <Text variant="secondary" size="xs">
-                        {a.fullname}
-                      </Text>
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell>
-                    {a.isSuper ? (
-                      <Badge variant="primary">超级管理员</Badge>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {(a.modules ?? []).map((m) => (
-                          <Badge key={m} variant="secondary">
-                            {ALL_MODULES.find((x) => x.code === m)?.label ?? m}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <StatusBadge active={a.isOn} />
-                  </Table.Cell>
-                  <Table.Cell>
+        <Table
+          footer={
+            <PaginationBar
+              page={data.page}
+              perPage={data.size}
+              total={data.total}
+              onPageChange={setPage}
+              onPerPageChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          }
+        >
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>用户名 / 全名</Table.Head>
+              <Table.Head>角色权限</Table.Head>
+              <Table.Head>状态</Table.Head>
+              <Table.Head>创建时间</Table.Head>
+              <Table.Head className="w-36">操作</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {data.items.map((a) => (
+              <Table.Row
+                key={a.id}
+                className="cursor-pointer"
+                onClick={() => navigate(`/admins/${a.id}`)}
+              >
+                <Table.Cell>
+                  <div className="flex flex-col">
+                    <Text size="sm">{a.username}</Text>
                     <Text variant="secondary" size="xs">
-                      {a.createdTime}
+                      {a.fullname}
                     </Text>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <div className="flex items-center gap-1">
-                      <IconActionButton label="管理 AccessKey" icon={KeyIcon} onClick={() => void openAccessKeys(a)} />
-                      <IconActionButton label="修改管理员" icon={PencilSimpleIcon} onClick={() => openEdit(a)} />
-                      <IconActionButton label="删除管理员" icon={TrashIcon} onClick={() => setDeleteTarget(a)} />
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  {a.isSuper ? (
+                    <Badge variant="primary">超级管理员</Badge>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {(a.modules ?? []).map((m) => (
+                        <Badge key={m} variant="secondary">
+                          {ALL_MODULES.find((x) => x.code === m)?.label ?? m}
+                        </Badge>
+                      ))}
                     </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-          <PaginationBar page={data.page} perPage={data.size} total={data.total} onPageChange={setPage} />
-        </LayerCard>
+                  )}
+                </Table.Cell>
+                <Table.Cell>
+                  <StatusBadge active={a.isOn} />
+                </Table.Cell>
+                <Table.Cell>
+                  <Text variant="secondary" size="xs">
+                    {a.createdTime}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1">
+                    <IconActionButton label="管理 AccessKey" icon={KeyIcon} onClick={() => void openAccessKeys(a)} />
+                    <IconActionButton label="修改管理员" icon={PencilSimpleIcon} onClick={() => openEdit(a)} />
+                    <IconActionButton label="删除管理员" icon={TrashIcon} onClick={() => setDeleteTarget(a)} />
+                  </div>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
       )}
 
       {akAdmin && (
-        <LayerCard className="p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Text variant="heading" as="h2">
               {akAdmin.username} — AccessKey 管理
             </Text>
@@ -315,7 +327,7 @@ export function AdminsPage() {
               </Table.Body>
             </Table>
           )}
-        </LayerCard>
+        </section>
       )}
 
       <FormDialog

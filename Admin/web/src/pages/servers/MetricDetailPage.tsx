@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
-import { Table } from '@cloudflare/kumo/components/table'
+import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -67,7 +67,9 @@ export function MetricDetailPage() {
   const [charts, setCharts] = useState<PagedResult<MetricChart> | null>(null)
   const [stats, setStats] = useState<PagedResult<MetricStat> | null>(null)
   const [chartPage, setChartPage] = useState(1)
+  const [chartPageSize, setChartPageSize] = useState(20)
   const [statPage, setStatPage] = useState(1)
+  const [statPageSize, setStatPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -105,16 +107,26 @@ export function MetricDetailPage() {
         setIsOn(data.isOn)
         setIsPublic(data.isPublic)
       } else if (section === 'charts') {
-        setCharts(await api.get<PagedResult<MetricChart>>(`/servers/metrics/${itemId}/charts`, { page: chartPage, size: 20 }))
+        setCharts(
+          await api.get<PagedResult<MetricChart>>(`/servers/metrics/${itemId}/charts`, {
+            page: chartPage,
+            size: chartPageSize,
+          }),
+        )
       } else if (section === 'stats') {
-        setStats(await api.get<PagedResult<MetricStat>>(`/servers/metrics/${itemId}/stats`, { page: statPage, size: 20 }))
+        setStats(
+          await api.get<PagedResult<MetricStat>>(`/servers/metrics/${itemId}/stats`, {
+            page: statPage,
+            size: statPageSize,
+          }),
+        )
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载统计指标失败')
     } finally {
       setLoading(false)
     }
-  }, [itemId, section, chartPage, statPage])
+  }, [itemId, section, chartPage, chartPageSize, statPage, statPageSize])
 
   useEffect(() => {
     void load()
@@ -316,46 +328,54 @@ export function MetricDetailPage() {
           ) : !charts || charts.items.length === 0 ? (
             <EmptyState title="暂无图表" />
           ) : (
-            <>
-              <Table>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>名称</Table.Head>
-                    <Table.Head>类型</Table.Head>
-                    <Table.Head>宽度占比</Table.Head>
-                    <Table.Head>状态</Table.Head>
-                    <Table.Head className="w-24">操作</Table.Head>
+            <Table
+              footer={
+                <PaginationBar
+                  page={charts.page}
+                  perPage={charts.size}
+                  total={charts.total}
+                  onPageChange={setChartPage}
+                  onPerPageChange={(size) => {
+                    setChartPageSize(size)
+                    setChartPage(1)
+                  }}
+                />
+              }
+            >
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>名称</Table.Head>
+                  <Table.Head>类型</Table.Head>
+                  <Table.Head>宽度占比</Table.Head>
+                  <Table.Head>状态</Table.Head>
+                  <Table.Head className="w-24">操作</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {charts.items.map((chart) => (
+                  <Table.Row
+                    key={chart.id}
+                    className="cursor-pointer"
+                    onClick={() => navigate(`${base}/charts/${chart.id}`)}
+                  >
+                    <Table.Cell>
+                      <span className="font-medium text-kumo-default">{chart.name}</span>
+                    </Table.Cell>
+                    <Table.Cell>{chart.type}</Table.Cell>
+                    <Table.Cell>1/{chart.widthDiv}</Table.Cell>
+                    <Table.Cell>
+                      <Badge variant={chart.isOn ? 'success' : 'secondary'}>{chart.isOn ? '启用' : '停用'}</Badge>
+                    </Table.Cell>
+                    <Table.Cell onClick={(e) => e.stopPropagation()}>
+                      <div className="flex gap-1">
+                        <IconActionButton label="修改图表" icon={PencilSimpleIcon} onClick={() => openEditChart(chart)} />
+                        <IconActionButton label="删除图表" icon={TrashIcon} onClick={() => setDeleteChart(chart)} />
+                      </div>
+                    </Table.Cell>
                   </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {charts.items.map((chart) => (
-                    <Table.Row key={chart.id}>
-                      <Table.Cell>
-                        <button
-                          type="button"
-                          className="text-left hover:underline"
-                          onClick={() => navigate(`${base}/charts/${chart.id}`)}
-                        >
-                          {chart.name}
-                        </button>
-                      </Table.Cell>
-                      <Table.Cell>{chart.type}</Table.Cell>
-                      <Table.Cell>1/{chart.widthDiv}</Table.Cell>
-                      <Table.Cell>
-                        <Badge variant={chart.isOn ? 'success' : 'secondary'}>{chart.isOn ? '启用' : '停用'}</Badge>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className="flex gap-1">
-                          <IconActionButton label="修改图表" icon={PencilSimpleIcon} onClick={() => openEditChart(chart)} />
-                          <IconActionButton label="删除图表" icon={TrashIcon} onClick={() => setDeleteChart(chart)} />
-                        </div>
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table>
-              <PaginationBar page={charts.page} perPage={charts.size} total={charts.total} onPageChange={setChartPage} />
-            </>
+                ))}
+              </Table.Body>
+            </Table>
           )}
         </div>
       )}
@@ -370,35 +390,45 @@ export function MetricDetailPage() {
           ) : !stats || stats.items.length === 0 ? (
             <EmptyState title="暂无统计数据" />
           ) : (
-            <>
-              <Table>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>时间</Table.Head>
-                    <Table.Head>对象</Table.Head>
-                    <Table.Head>数值</Table.Head>
-                    <Table.Head>占比</Table.Head>
-                    <Table.Head>来源</Table.Head>
+            <Table
+              footer={
+                <PaginationBar
+                  page={stats.page}
+                  perPage={stats.size}
+                  total={stats.total}
+                  onPageChange={setStatPage}
+                  onPerPageChange={(size) => {
+                    setStatPageSize(size)
+                    setStatPage(1)
+                  }}
+                />
+              }
+            >
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>时间</Table.Head>
+                  <Table.Head>对象</Table.Head>
+                  <Table.Head>数值</Table.Head>
+                  <Table.Head>占比</Table.Head>
+                  <Table.Head>来源</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {stats.items.map((stat) => (
+                  <Table.Row key={stat.id}>
+                    <Table.Cell>{stat.time}</Table.Cell>
+                    <Table.Cell>{(stat.keys ?? []).join(', ') || '-'}</Table.Cell>
+                    <Table.Cell>{formatNumber(stat.value)}</Table.Cell>
+                    <Table.Cell>{formatPercent(stat.ratio)}</Table.Cell>
+                    <Table.Cell>
+                      <Text variant="secondary" size="xs">
+                        {[stat.clusterName, stat.nodeName, stat.serverName].filter(Boolean).join(' / ') || '-'}
+                      </Text>
+                    </Table.Cell>
                   </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {stats.items.map((stat) => (
-                    <Table.Row key={stat.id}>
-                      <Table.Cell>{stat.time}</Table.Cell>
-                      <Table.Cell>{(stat.keys ?? []).join(', ') || '-'}</Table.Cell>
-                      <Table.Cell>{formatNumber(stat.value)}</Table.Cell>
-                      <Table.Cell>{formatPercent(stat.ratio)}</Table.Cell>
-                      <Table.Cell>
-                        <Text variant="secondary" size="xs">
-                          {[stat.clusterName, stat.nodeName, stat.serverName].filter(Boolean).join(' / ') || '-'}
-                        </Text>
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table>
-              <PaginationBar page={stats.page} perPage={stats.size} total={stats.total} onPageChange={setStatPage} />
-            </>
+                ))}
+              </Table.Body>
+            </Table>
           )}
         </div>
       )}
