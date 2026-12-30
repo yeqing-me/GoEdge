@@ -13,12 +13,6 @@ export interface SettingsTabDef {
 
 export const BASIC_SETTINGS_TABS: SettingsTabDef[] = [
   {
-    key: 'server',
-    label: 'Web服务',
-    to: '/settings/server',
-    isActive: (pathname) => pathname === '/settings/server',
-  },
-  {
     key: 'ui',
     label: '管理界面设置',
     to: '/settings',

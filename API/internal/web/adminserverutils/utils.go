@@ -4,8 +4,10 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strconv"
 	"time"
 
+	teaconst "github.com/TeaOSLab/EdgeAPI/internal/const"
 	"github.com/iwind/TeaGo"
 	"github.com/iwind/TeaGo/Tea"
 	"github.com/iwind/TeaGo/types"
@@ -16,11 +18,23 @@ var ServerConfigIsChanged = false
 
 const configFilename = "server.yaml"
 
-// LoadServerConfig 读取当前服务配置
+// DefaultServerConfig 默认 Web 服务配置
+func DefaultServerConfig() *TeaGo.ServerConfig {
+	cfg := &TeaGo.ServerConfig{}
+	cfg.Env = "prod"
+	cfg.Http.On = true
+	cfg.Http.Listen = []string{":" + strconv.Itoa(teaconst.DefaultHTTPPort)}
+	return cfg
+}
+
+// LoadServerConfig 读取当前服务配置（不存在时返回默认 :8001 配置）
 func LoadServerConfig() (*TeaGo.ServerConfig, error) {
 	configFile := Tea.ConfigFile(configFilename)
 	data, err := os.ReadFile(configFile)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return DefaultServerConfig(), nil
+		}
 		return nil, err
 	}
 	var serverConfig = &TeaGo.ServerConfig{}
@@ -35,6 +49,9 @@ func LoadServerConfig() (*TeaGo.ServerConfig, error) {
 func WriteServerConfig(serverConfig *TeaGo.ServerConfig) error {
 	data, err := yaml.Marshal(serverConfig)
 	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(Tea.ConfigDir(), 0755); err != nil {
 		return err
 	}
 	err = os.WriteFile(Tea.ConfigFile(configFilename), data, 0666)

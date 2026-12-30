@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -30,6 +31,7 @@ import (
 	"github.com/TeaOSLab/EdgeAPI/internal/rpc"
 	"github.com/TeaOSLab/EdgeAPI/internal/setup"
 	"github.com/TeaOSLab/EdgeAPI/internal/utils"
+	"github.com/TeaOSLab/EdgeAPI/internal/web/adminserverutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/iplibrary"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/go-sql-driver/mysql"
@@ -147,35 +149,103 @@ func (this *APINode) Start() {
 	select {}
 }
 
-// startHTTPServer 启动 HTTP 服务（/api/v1 + 内置前端），默认监听 :8001
+// startHTTPServer 启动 HTTP/HTTPS 服务（/api/v1 + 内置前端），优先读取 configs/server.yaml，默认监听 :8001
 func (this *APINode) startHTTPServer() {
 	if this.httpHandler == nil {
 		return
 	}
-	addr := strings.TrimSpace(os.Getenv("EDGE_HTTP_LISTEN"))
-	if addr == "" {
-		addr = ":" + strconv.Itoa(teaconst.DefaultHTTPPort)
+	var ports = []int{}
+	var started = false
+
+	listenHTTP := func(addr string) {
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			remotelogs.Error("API_NODE", "listening HTTP '"+addr+"' failed: "+err.Error())
+			this.addStartIssue("http", "listening HTTP '"+addr+"' failed: "+err.Error(), "")
+			return
+		}
+		started = true
+		logs.Println("[API_NODE]listening HTTP " + addr + " (/api/v1 + frontend) ...")
+		if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
+			if port := types.Int(portStr); port > 0 && !lists.ContainsInt(ports, port) {
+				ports = append(ports, port)
+			}
+		}
+		goman.New(func() {
+			server := &http.Server{Handler: this.httpHandler}
+			if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				remotelogs.Error("API_NODE", "HTTP server '"+addr+"' stopped: "+serveErr.Error())
+			}
+		})
 	}
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		remotelogs.Error("API_NODE", "listening HTTP '"+addr+"' failed: "+err.Error())
-		this.addStartIssue("http", "listening HTTP '"+addr+"' failed: "+err.Error(), "")
+
+	if envAddr := strings.TrimSpace(os.Getenv("EDGE_HTTP_LISTEN")); envAddr != "" {
+		listenHTTP(envAddr)
+		if len(ports) > 0 {
+			go utils.AddPortsToFirewall(ports)
+		}
 		return
 	}
-	logs.Println("[API_NODE]listening HTTP " + addr + " (/api/v1 + frontend) ...")
-	if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
-		if port := types.Int(portStr); port > 0 {
-			go utils.AddPortsToFirewall([]int{port})
+
+	serverCfg, cfgErr := adminserverutils.LoadServerConfig()
+	if cfgErr == nil && serverCfg != nil {
+		if serverCfg.Http.On {
+			for _, addr := range serverCfg.Http.Listen {
+				addr = strings.TrimSpace(addr)
+				if addr != "" {
+					listenHTTP(addr)
+				}
+			}
+		}
+		if serverCfg.Https.On && len(serverCfg.Https.Listen) > 0 && strings.TrimSpace(serverCfg.Https.Cert) != "" && strings.TrimSpace(serverCfg.Https.Key) != "" {
+			certPath := strings.TrimSpace(serverCfg.Https.Cert)
+			keyPath := strings.TrimSpace(serverCfg.Https.Key)
+			if !filepath.IsAbs(certPath) {
+				certPath = filepath.Join(Tea.Root, certPath)
+			}
+			if !filepath.IsAbs(keyPath) {
+				keyPath = filepath.Join(Tea.Root, keyPath)
+			}
+			cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+			if err != nil {
+				remotelogs.Error("API_NODE", "load web HTTPS certificate failed: "+err.Error())
+			} else {
+				tlsConfig := &tls.Config{Certificates: []tls.Certificate{cert}}
+				for _, addr := range serverCfg.Https.Listen {
+					addr = strings.TrimSpace(addr)
+					if addr == "" {
+						continue
+					}
+					listener, err := net.Listen("tcp", addr)
+					if err != nil {
+						remotelogs.Error("API_NODE", "listening HTTPS '"+addr+"' failed: "+err.Error())
+						this.addStartIssue("https", "listening HTTPS '"+addr+"' failed: "+err.Error(), "")
+						continue
+					}
+					started = true
+					logs.Println("[API_NODE]listening HTTPS " + addr + " (/api/v1 + frontend) ...")
+					if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
+						if port := types.Int(portStr); port > 0 && !lists.ContainsInt(ports, port) {
+							ports = append(ports, port)
+						}
+					}
+					goman.New(func() {
+						server := &http.Server{Handler: this.httpHandler, TLSConfig: tlsConfig}
+						if serveErr := server.ServeTLS(listener, "", ""); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+							remotelogs.Error("API_NODE", "HTTPS server '"+addr+"' stopped: "+serveErr.Error())
+						}
+					})
+				}
+			}
 		}
 	}
-	goman.New(func() {
-		server := &http.Server{
-			Handler: this.httpHandler,
-		}
-		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			remotelogs.Error("API_NODE", "HTTP server '"+addr+"' stopped: "+serveErr.Error())
-		}
-	})
+
+	if !started {
+		listenHTTP(":" + strconv.Itoa(teaconst.DefaultHTTPPort))
+	}
+	if len(ports) > 0 {
+		go utils.AddPortsToFirewall(ports)
+	}
 }
 
 // startLocalRPC 启动进程内 gRPC 并初始化共享 RPC 客户端

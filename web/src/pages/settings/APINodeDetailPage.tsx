@@ -2,13 +2,17 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
+import { Switch } from '@cloudflare/kumo/components/switch'
+import { TagInput } from '@cloudflare/kumo/components/tag-input'
 import { Table } from '@/components/common/Table'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, RotateCw as ArrowClockwiseIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { ConfigForm, parseObject } from '@/components/ConfigForm'
+import { parseObject } from '@/components/ConfigForm'
+import { FileDropTextarea } from '@/components/FileDropTextarea'
 import { ListenAddressEditor, type ListenAddress } from '@/components/ListenAddressEditor'
 import {
   EmptyState,
@@ -82,7 +86,19 @@ export function APINodeDetailPage() {
   const [logDayFrom, setLogDayFrom] = useState('')
   const [logDayTo, setLogDayTo] = useState('')
   const [loading, setLoading] = useState(true)
+  const [configTab, setConfigTab] = useState('web')
   const [saving, setSaving] = useState(false)
+  const [savingWeb, setSavingWeb] = useState(false)
+  const [webHttpOn, setWebHttpOn] = useState(true)
+  const [webHttpListens, setWebHttpListens] = useState<string[]>([':8001'])
+  const [webHttpsOn, setWebHttpsOn] = useState(false)
+  const [webHttpsListens, setWebHttpsListens] = useState<string[]>([])
+  const [webHasCert, setWebHasCert] = useState(false)
+  const [webCertDomains, setWebCertDomains] = useState<string[]>([])
+  const [webCertExpiresAt, setWebCertExpiresAt] = useState('')
+  const [webCertData, setWebCertData] = useState('')
+  const [webKeyData, setWebKeyData] = useState('')
+  const [webConfigChanged, setWebConfigChanged] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -117,9 +133,22 @@ export function APINodeDetailPage() {
           }),
         )
       } else {
-        const [detail, certsRes] = await Promise.all([
+        const [detail, certsRes, webRes] = await Promise.all([
           api.get<APINodeDetail>(`/settings/api-nodes/${id}`),
           api.get<{ items: CertOption[] }>('/settings/api-nodes/cert-options'),
+          api
+            .get<{
+              http?: { isOn?: boolean; listens?: string[] }
+              https?: {
+                isOn?: boolean
+                listens?: string[]
+                hasCert?: boolean
+                certDomains?: string[]
+                certExpiresAt?: string
+              }
+              changed?: boolean
+            }>('/settings/server')
+            .catch(() => null),
         ])
         setNode(detail)
         setEditConfig({
@@ -133,6 +162,16 @@ export function APINodeDetailPage() {
         setAccessAddrsText((detail.accessAddrs ?? []).join('\n'))
         setCertIds(detail.certIds ?? [])
         setCertOptions(certsRes.items ?? [])
+        if (webRes) {
+          setWebHttpOn(Boolean(webRes.http?.isOn ?? true))
+          setWebHttpListens(webRes.http?.listens ?? [':8001'])
+          setWebHttpsOn(Boolean(webRes.https?.isOn))
+          setWebHttpsListens(webRes.https?.listens ?? [])
+          setWebHasCert(Boolean(webRes.https?.hasCert))
+          setWebCertDomains(webRes.https?.certDomains ?? [])
+          setWebCertExpiresAt(webRes.https?.certExpiresAt ?? '')
+          setWebConfigChanged(Boolean(webRes.changed))
+        }
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载主控配置失败')
@@ -155,12 +194,30 @@ export function APINodeDetailPage() {
         .split(/\n+/)
         .map((s) => s.trim())
         .filter(Boolean)
-        .map((addr) => {
-          const idx = addr.lastIndexOf(':')
-          if (idx > 0) {
-            return { protocol: 'http', host: addr.slice(0, idx), portRange: addr.slice(idx + 1) }
+        .map((raw) => {
+          let protocol: 'http' | 'https' = 'http'
+          let rest = raw.replace(/\/+$/, '')
+          const schemeMatch = rest.match(/^(https?):\/\//i)
+          if (schemeMatch) {
+            protocol = schemeMatch[1].toLowerCase() === 'https' ? 'https' : 'http'
+            rest = rest.slice(schemeMatch[0].length)
           }
-          return { protocol: 'http', host: addr, portRange: '7788' }
+          const defaultPort = protocol === 'https' ? '443' : '7788'
+          // IPv6 with brackets: [::1]:7788 or [::1]
+          if (rest.startsWith('[')) {
+            const closeIdx = rest.indexOf(']')
+            if (closeIdx > 0) {
+              const host = rest.slice(1, closeIdx)
+              const after = rest.slice(closeIdx + 1)
+              const portRange = after.startsWith(':') && after.length > 1 ? after.slice(1) : defaultPort
+              return { protocol, host, portRange }
+            }
+          }
+          const lastColon = rest.lastIndexOf(':')
+          if (lastColon > 0 && /^\d+(-\d+)?$/.test(rest.slice(lastColon + 1))) {
+            return { protocol, host: rest.slice(0, lastColon), portRange: rest.slice(lastColon + 1) }
+          }
+          return { protocol, host: rest, portRange: defaultPort }
         })
       const payload: JsonObject = {
         ...editConfig,
@@ -175,12 +232,51 @@ export function APINodeDetailPage() {
         return
       }
       await api.put(`/settings/api-nodes/${nodeId}`, payload)
-      setNotice('保存成功')
+      setNotice('gRPC 配置已保存')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function saveWebService() {
+    if (!webHttpOn && !webHttpsOn) {
+      setError('HTTP 和 HTTPS 不能同时关闭，请至少保留一个访问方式')
+      return
+    }
+    setSavingWeb(true)
+    setError('')
+    setNotice('')
+    try {
+      const saveHttp = () =>
+        api.put('/settings/server/http', {
+          isOn: webHttpOn,
+          listens: webHttpListens,
+        })
+      const saveHttps = () =>
+        api.put('/settings/server/https', {
+          isOn: webHttpsOn,
+          listens: webHttpsListens,
+          certData: webCertData.trim(),
+          keyData: webKeyData.trim(),
+        })
+      if (!webHttpOn && webHttpsOn) {
+        await saveHttps()
+        await saveHttp()
+      } else {
+        await saveHttp()
+        await saveHttps()
+      }
+      setWebCertData('')
+      setWebKeyData('')
+      setNotice('Web 服务配置已保存，重启主控（edge-api restart）后生效')
+      void load()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '保存 Web 服务配置失败')
+    } finally {
+      setSavingWeb(false)
     }
   }
 
@@ -363,79 +459,177 @@ export function APINodeDetailPage() {
             </div>
           </div>
 
-          <div className="max-w-2xl">
-            <ConfigForm
-              value={editConfig}
-              onChange={setEditConfig}
-              fields={[
-                { path: 'http.isOn', label: '启用 HTTP gRPC 监听', type: 'switch', description: '边缘节点通过 gRPC 访问主控进程监听的网络端口。' },
-                { path: 'https.isOn', label: '启用 HTTPS gRPC 监听', type: 'switch' },
+          <div className="flex flex-col gap-4">
+            <Tabs
+              className="w-fit max-w-full"
+              variant="segmented"
+              value={configTab}
+              onValueChange={setConfigTab}
+              tabs={[
+                { value: 'web', label: 'Web 服务' },
+                { value: 'grpc', label: 'gRPC 服务' },
               ]}
-              jsonRows={0}
             />
-          </div>
 
-          <div className="flex max-w-2xl flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <Textarea
-                label="GRPC 访问地址（每行一个，格式 host:port）"
-                rows={3}
-                value={accessAddrsText}
-                onChange={(e) => setAccessAddrsText(e.target.value)}
-              />
-              <Text variant="secondary" size="xs">
-                边缘节点访问主控的网络地址，需要保证边缘节点能够通过此地址连接到主控 gRPC 服务。可以是“IP:端口”或者“域名:端口”。
-              </Text>
-            </div>
-            <div className="flex flex-col gap-1">
-              <ListenAddressEditor
-                label="GRPC 监听端口"
-                protocol="http"
-                defaultPort="7788"
-                value={(Array.isArray(httpConfig.listen) ? httpConfig.listen : []) as ListenAddress[]}
-                onChange={(next) => setConfigSection('http', { ...httpConfig, listen: next })}
-              />
-              <Text variant="secondary" size="xs">边缘节点通过 gRPC 访问主控进程监听的网络端口（默认 7788）。</Text>
-            </div>
-            <ListenAddressEditor
-              label="GRPC HTTPS 监听端口"
-              protocol="https"
-              defaultPort="443"
-              value={(Array.isArray(httpsConfig.listen) ? httpsConfig.listen : []) as ListenAddress[]}
-              onChange={(next) => setConfigSection('https', { ...httpsConfig, listen: next })}
-            />
-            <div className="flex flex-col gap-2">
-              <Text size="sm">HTTPS 证书</Text>
-              {certOptions.length === 0 ? (
-                <Text variant="secondary" size="xs">暂无可选证书</Text>
-              ) : (
-                <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border border-kumo-line p-2">
-                  {certOptions.map((cert) => (
-                    <label key={cert.id} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={certIds.includes(cert.id)}
-                        onChange={(e) =>
-                          setCertIds((prev) =>
-                            e.target.checked ? [...new Set([...prev, cert.id])] : prev.filter((id) => id !== cert.id),
-                          )
-                        }
+            {configTab === 'web' && (
+              <div className="flex max-w-2xl flex-col gap-4">
+                {webConfigChanged && (
+                  <Text variant="secondary" size="xs">
+                    配置已修改，重启主控（edge-api restart）后生效。
+                  </Text>
+                )}
+                <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+                  <div className="flex flex-col gap-3 px-4 py-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="text-sm font-medium text-kumo-default">HTTP 访问</div>
+                      <Switch checked={webHttpOn} onCheckedChange={setWebHttpOn} />
+                    </div>
+                    {webHttpOn && (
+                      <TagInput
+                        label="绑定地址"
+                        placeholder="0.0.0.0:8001"
+                        value={webHttpListens}
+                        onValueChange={setWebHttpListens}
                       />
-                      <span>
-                        {cert.name}
-                        {cert.dnsNames && cert.dnsNames.length > 0 ? ` (${cert.dnsNames.join(', ')})` : ''}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                    )}
+                  </div>
 
-          <div>
-            <Button variant="primary" loading={saving} onClick={save}>
-              保存
-            </Button>
+                  <div className="flex flex-col gap-3 px-4 py-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="text-sm font-medium text-kumo-default">HTTPS 访问</div>
+                      <Switch checked={webHttpsOn} onCheckedChange={setWebHttpsOn} />
+                    </div>
+                    {webHttpsOn && (
+                      <div className="flex flex-col gap-3">
+                        <TagInput
+                          label="绑定地址"
+                          placeholder="0.0.0.0:8443"
+                          value={webHttpsListens}
+                          onValueChange={setWebHttpsListens}
+                        />
+                        {webHasCert && (
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-kumo-subtle">
+                            <Badge variant="success">已配置本地证书</Badge>
+                            {webCertDomains.length > 0 && <span>{webCertDomains.join(', ')}</span>}
+                            {webCertExpiresAt && <span>有效期至 {webCertExpiresAt}</span>}
+                          </div>
+                        )}
+                        <FileDropTextarea
+                          label={webHasCert ? '更换证书 (PEM，留空则保持当前)' : '上传证书 (PEM)'}
+                          accept=".pem,.crt,.cer"
+                          rows={4}
+                          placeholder="-----BEGIN CERTIFICATE-----"
+                          value={webCertData}
+                          onChange={setWebCertData}
+                        />
+                        <FileDropTextarea
+                          label={webHasCert ? '更换私钥 (KEY，留空则保持当前)' : '上传私钥 (KEY)'}
+                          accept=".pem,.key"
+                          rows={4}
+                          placeholder="-----BEGIN PRIVATE KEY-----"
+                          value={webKeyData}
+                          onChange={setWebKeyData}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <Button variant="primary" loading={savingWeb} onClick={() => void saveWebService()}>
+                    保存
+                  </Button>
+                  <Text variant="secondary" size="xs">
+                    保存于 configs/server.yaml
+                  </Text>
+                </div>
+              </div>
+            )}
+
+            {configTab === 'grpc' && (
+              <div className="flex max-w-2xl flex-col gap-4">
+                <div className="divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
+                  <div className="px-4 py-4">
+                    <Textarea
+                      label="访问地址（每行一个 host:port）"
+                      rows={3}
+                      value={accessAddrsText}
+                      onChange={(e) => setAccessAddrsText(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-3 px-4 py-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="text-sm font-medium text-kumo-default">HTTP gRPC 监听</div>
+                      <Switch
+                        checked={Boolean(httpConfig.isOn)}
+                        onCheckedChange={(v) => setConfigSection('http', { ...httpConfig, isOn: v })}
+                      />
+                    </div>
+                    {Boolean(httpConfig.isOn) && (
+                      <ListenAddressEditor
+                        label="监听端口"
+                        protocol="http"
+                        defaultPort="7788"
+                        value={(Array.isArray(httpConfig.listen) ? httpConfig.listen : []) as ListenAddress[]}
+                        onChange={(next) => setConfigSection('http', { ...httpConfig, listen: next })}
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-3 px-4 py-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="text-sm font-medium text-kumo-default">HTTPS gRPC 监听</div>
+                      <Switch
+                        checked={Boolean(httpsConfig.isOn)}
+                        onCheckedChange={(v) => setConfigSection('https', { ...httpsConfig, isOn: v })}
+                      />
+                    </div>
+                    {Boolean(httpsConfig.isOn) && (
+                      <div className="flex flex-col gap-3">
+                        <ListenAddressEditor
+                          label="监听端口"
+                          protocol="https"
+                          defaultPort="443"
+                          value={(Array.isArray(httpsConfig.listen) ? httpsConfig.listen : []) as ListenAddress[]}
+                          onChange={(next) => setConfigSection('https', { ...httpsConfig, listen: next })}
+                        />
+                        <div className="flex flex-col gap-2">
+                          <Text size="sm">SSL 证书</Text>
+                          {certOptions.length === 0 ? (
+                            <Text variant="secondary" size="xs">暂无可选证书</Text>
+                          ) : (
+                            <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border border-kumo-line p-2">
+                              {certOptions.map((cert) => (
+                                <label key={cert.id} className="flex items-center gap-2 text-sm">
+                                  <input
+                                    type="checkbox"
+                                    checked={certIds.includes(cert.id)}
+                                    onChange={(e) =>
+                                      setCertIds((prev) =>
+                                        e.target.checked ? [...new Set([...prev, cert.id])] : prev.filter((id) => id !== cert.id),
+                                      )
+                                    }
+                                  />
+                                  <span>
+                                    {cert.name}
+                                    {cert.dnsNames && cert.dnsNames.length > 0 ? ` (${cert.dnsNames.join(', ')})` : ''}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <Button variant="primary" loading={saving} onClick={save}>
+                    保存
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

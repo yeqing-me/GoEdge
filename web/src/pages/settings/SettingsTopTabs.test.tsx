@@ -27,8 +27,9 @@ describe('SettingsTopTabs', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByText('Web服务')).toBeTruthy()
+    expect(screen.getByText('管理界面设置')).toBeTruthy()
     expect(screen.getByText('检查更新')).toBeTruthy()
+    expect(screen.queryByText('Web服务')).toBeNull()
     expect(screen.queryByText('个人资料')).toBeNull()
     await userEvent.click(screen.getByText('安全设置'))
     expect(await screen.findByText('安全设置页')).toBeTruthy()
@@ -71,8 +72,8 @@ describe('SettingsLoginPage', () => {
     )
     expect(await screen.findByRole('heading', { name: '登录设置' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: '登录设置' })).toBeTruthy()
-    expect(screen.getByText('Web服务')).toBeTruthy()
     expect(screen.getByText('管理界面设置')).toBeTruthy()
+    expect(screen.queryByText('Web服务')).toBeNull()
     expect(screen.queryByText('返回系统设置')).toBeNull()
   })
 })

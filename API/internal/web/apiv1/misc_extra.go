@@ -4,12 +4,16 @@ package apiv1
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -300,15 +304,53 @@ func handleLogsCleanAll(c *gin.Context) {
 
 // ==================== Settings: Server / Login / Database ====================
 
+func readWebServerCertSummary(certPath string, keyPath string) (hasCert bool, domains []string, expiresAt string) {
+	certPath = strings.TrimSpace(certPath)
+	keyPath = strings.TrimSpace(keyPath)
+	if certPath == "" || keyPath == "" {
+		return false, nil, ""
+	}
+	if !filepath.IsAbs(certPath) {
+		certPath = filepath.Join(Tea.Root, certPath)
+	}
+	if !filepath.IsAbs(keyPath) {
+		keyPath = filepath.Join(Tea.Root, keyPath)
+	}
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		return false, nil, ""
+	}
+	hasCert = true
+	if len(pair.Certificate) > 0 {
+		if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+			domains = leaf.DNSNames
+			if len(domains) == 0 && leaf.Subject.CommonName != "" {
+				domains = []string{leaf.Subject.CommonName}
+			}
+			expiresAt = leaf.NotAfter.Format("2006-01-02")
+		}
+	}
+	return hasCert, domains, expiresAt
+}
+
 func handleSettingsServerGet(c *gin.Context) {
 	cfg, err := adminserverutils.LoadServerConfig()
 	if err != nil {
 		respondRPCError(c, err)
 		return
 	}
+	hasCert, certDomains, certExpiresAt := readWebServerCertSummary(cfg.Https.Cert, cfg.Https.Key)
 	respondOK(c, gin.H{
-		"http":    gin.H{"isOn": cfg.Http.On, "listens": cfg.Http.Listen},
-		"https":   gin.H{"isOn": cfg.Https.On, "listens": cfg.Https.Listen, "cert": cfg.Https.Cert, "key": cfg.Https.Key},
+		"http": gin.H{"isOn": cfg.Http.On, "listens": cfg.Http.Listen},
+		"https": gin.H{
+			"isOn":          cfg.Https.On,
+			"listens":       cfg.Https.Listen,
+			"cert":          cfg.Https.Cert,
+			"key":           cfg.Https.Key,
+			"hasCert":       hasCert,
+			"certDomains":   certDomains,
+			"certExpiresAt": certExpiresAt,
+		},
 		"changed": adminserverutils.ServerConfigIsChanged,
 	})
 }
@@ -334,11 +376,16 @@ func handleSettingsServerUpdate(kind string) gin.HandlerFunc {
 			return
 		}
 		var req struct {
-			IsOn    bool     `json:"isOn"`
-			Listens []string `json:"listens"`
-			CertId  int64    `json:"certId"`
+			IsOn     bool     `json:"isOn"`
+			Listens  []string `json:"listens"`
+			CertData string   `json:"certData"`
+			KeyData  string   `json:"keyData"`
 		}
-		if err := c.ShouldBindJSON(&req); err != nil || len(req.Listens) == 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请求参数错误")
+			return
+		}
+		if req.IsOn && len(req.Listens) == 0 {
 			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入绑定地址")
 			return
 		}
@@ -348,41 +395,51 @@ func handleSettingsServerUpdate(kind string) gin.HandlerFunc {
 			return
 		}
 		if kind == "http" {
-			cfg.Http.On = req.IsOn
-			cfg.Http.Listen = normalizeListenList(req.Listens, "80")
-		} else {
-			if req.IsOn && req.CertId <= 0 && strings.TrimSpace(cfg.Https.Cert) == "" {
-				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "启用 HTTPS 时必须选择证书")
+			if !req.IsOn && !cfg.Https.On {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "HTTP 和 HTTPS 不能同时关闭，请至少保留一个访问方式")
 				return
 			}
-			cfg.Https.On = req.IsOn
-			cfg.Https.Listen = normalizeListenList(req.Listens, "443")
-			if req.CertId > 0 {
-				rpcClient, ok := getRPC(c)
-				if !ok {
+			cfg.Http.On = req.IsOn
+			cfg.Http.Listen = normalizeListenList(req.Listens, strconv.Itoa(teaconst.DefaultHTTPPort))
+		} else {
+			if !req.IsOn && !cfg.Http.On {
+				respondError(c, http.StatusBadRequest, errorCodeBadRequest, "HTTP 和 HTTPS 不能同时关闭，请至少保留一个访问方式")
+				return
+			}
+			certData := strings.TrimSpace(req.CertData)
+			keyData := strings.TrimSpace(req.KeyData)
+			if certData != "" || keyData != "" {
+				if certData == "" || keyData == "" {
+					respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请同时上传证书（PEM）和私钥（KEY）")
 					return
 				}
-				certResp, err := rpcClient.SSLCertRPC().FindEnabledSSLCertConfig(adminRPCContext(c, rpcClient), &pb.FindEnabledSSLCertConfigRequest{SslCertId: req.CertId})
-				if err != nil {
-					respondRPCError(c, err)
+				if _, err := tls.X509KeyPair([]byte(certData), []byte(keyData)); err != nil {
+					respondError(c, http.StatusBadRequest, errorCodeBadRequest, "证书与私钥不匹配或格式无效："+err.Error())
 					return
 				}
-				if len(certResp.SslCertJSON) == 0 {
-					respondError(c, http.StatusBadRequest, errorCodeBadRequest, "选择的证书已失效")
+				if err := os.MkdirAll(Tea.ConfigDir(), 0755); err != nil {
+					respondError(c, http.StatusInternalServerError, errorCodeInternal, "创建配置目录失败："+err.Error())
 					return
 				}
-				cfgMap := parseJSONMap(certResp.SslCertJSON)
-				if err := os.WriteFile(Tea.ConfigFile("https.key.pem"), []byte(stringValue(cfgMap["keyData"])), 0600); err != nil {
-					respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存密钥失败："+err.Error())
+				if err := os.WriteFile(Tea.ConfigFile("https.key.pem"), []byte(keyData+"\n"), 0600); err != nil {
+					respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存私钥失败："+err.Error())
 					return
 				}
-				if err := os.WriteFile(Tea.ConfigFile("https.cert.pem"), []byte(stringValue(cfgMap["certData"])), 0644); err != nil {
+				if err := os.WriteFile(Tea.ConfigFile("https.cert.pem"), []byte(certData+"\n"), 0644); err != nil {
 					respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存证书失败："+err.Error())
 					return
 				}
 				cfg.Https.Key = "configs/https.key.pem"
 				cfg.Https.Cert = "configs/https.cert.pem"
+			} else if req.IsOn {
+				hasCert, _, _ := readWebServerCertSummary(cfg.Https.Cert, cfg.Https.Key)
+				if !hasCert {
+					respondError(c, http.StatusBadRequest, errorCodeBadRequest, "启用 HTTPS 时请上传证书和私钥")
+					return
+				}
 			}
+			cfg.Https.On = req.IsOn
+			cfg.Https.Listen = normalizeListenList(req.Listens, "443")
 		}
 		if err := adminserverutils.WriteServerConfig(cfg); err != nil {
 			respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())

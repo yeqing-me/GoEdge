@@ -213,9 +213,6 @@ const APINodeDetailPage = lazy(() =>
 const APIMethodStatsPage = lazy(() =>
   import('@/pages/settings/APINodeDetailPage').then((m) => ({ default: m.APIMethodStatsPage })),
 )
-const SettingsServerPage = lazy(() =>
-  import('@/pages/settings/SettingsResourcesPages').then((m) => ({ default: m.SettingsServerPage })),
-)
 const SettingsLoginPage = lazy(() =>
   import('@/pages/settings/SettingsResourcesPages').then((m) => ({ default: m.SettingsLoginPage })),
 )
@@ -480,9 +477,9 @@ export function App() {
               <Route path="/settings/ui" element={<SettingsPage />} />
               <Route path="/settings/security" element={<SettingsPage />} />
               <Route path="/settings/updates" element={<SettingsPage />} />
-              <Route path="/settings/server" element={<SettingsServerPage />} />
               <Route path="/settings/login" element={<SettingsLoginPage />} />
             </Route>
+            <Route path="/settings/server" element={<Navigate to="/settings/master" replace />} />
             <Route path="/settings/profile" element={<Navigate to="/profile" replace />} />
             <Route element={<SettingsTabsLayout section="advanced" />}>
               <Route path="/db" element={<DBNodesPage />} />
