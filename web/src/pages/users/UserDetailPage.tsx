@@ -355,7 +355,7 @@ export function UserDetailPage() {
                 />
                 <div className="flex flex-col gap-2">
                   <Text variant="secondary" size="sm">
-                    使用验证器应用扫描二维码，或下载二维码图片。
+                    可以通过二维码快速添加OTP认证信息到认证App中。
                   </Text>
                   {user.otpSecret && (
                     <Text size="sm">
@@ -441,7 +441,7 @@ export function UserDetailPage() {
                 <Text variant="secondary" size="xs">按在计时时间段内（5分钟）最高带宽峰值计算，比如5分钟内最高的某个时间点带宽为100Mbps，那么就认为此时间段内的峰值带宽为100Mbps。</Text>
               )}
               {bandwidthAlgo === 'avg' && (
-                <Text variant="secondary" size="xs">按在计时时间段内（5分钟）平均带宽计算，即此时间段内的总流量除以时间段的秒数；通常平均带宽算法要比峰值带宽要少很多。</Text>
+                <Text variant="secondary" size="xs">按在计时时间段内（5分钟）平均带宽计算，即此时间段内的总流量除以时间段的秒数，比如5分钟（300秒）内总流量600MiB，那么带宽即为 600MiB * 8bit/300s = 16Mbps；通常平均带宽算法要比峰值带宽要少很多。</Text>
               )}
             </div>
             <Switch label="启用当前用户" checked={isOn} onCheckedChange={setIsOn} />
@@ -593,7 +593,10 @@ export function UserDetailPage() {
       )}
 
       <FormDialog open={keyOpen} onOpenChange={setKeyOpen} title="创建 AccessKey" loading={saving} onSubmit={createKey}>
-        <Input label="描述" value={keyDesc} onChange={(e) => setKeyDesc(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="描述" value={keyDesc} onChange={(e) => setKeyDesc(e.target.value)} />
+          <Text variant="secondary" size="xs">描述AccessKey的用途等。</Text>
+        </div>
       </FormDialog>
       <ConfirmDialog
         open={deleteKeyId !== null}
@@ -612,16 +615,21 @@ export function UserDetailPage() {
         loading={saving}
         onSubmit={verifyUser}
       >
-        <Select
-          label="审核结果"
-          value={verifyResult}
-          onValueChange={(v) => setVerifyResult((v as 'pass' | 'reject' | 'delete') ?? 'pass')}
-          items={[
-            { value: 'pass', label: '通过认证' },
-            { value: 'reject', label: '拒绝认证' },
-            { value: 'delete', label: '拒绝并删除用户' },
-          ]}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="审核结果"
+            value={verifyResult}
+            onValueChange={(v) => setVerifyResult((v as 'pass' | 'reject' | 'delete') ?? 'pass')}
+            items={[
+              { value: 'pass', label: '通过认证' },
+              { value: 'reject', label: '拒绝认证' },
+              { value: 'delete', label: '拒绝并删除用户' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {verifyResult === 'pass' ? '通过后，用户可正常创建服务。' : verifyResult === 'reject' ? '拒绝后，用户不可创建服务。' : '将删除当前用户信息。'}
+          </Text>
+        </div>
         {verifyResult !== 'pass' && (
           <Input label="拒绝原因" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
         )}

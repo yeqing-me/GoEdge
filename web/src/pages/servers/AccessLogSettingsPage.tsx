@@ -81,41 +81,56 @@ export function AccessLogSettingsPage() {
             <Text variant="heading" size="lg" as="h2">
               存储队列设置
             </Text>
-            <Input
-              label="采样率 (%)"
-              type="number"
-              value={String(config.percent)}
-              onChange={(e) => setConfig({ ...config, percent: Number(e.target.value) || 0 })}
-            />
-            <Input
-              label="每秒写入数量（0 表示不限制）"
-              type="number"
-              value={String(config.countPerSecond)}
-              onChange={(e) => setConfig({ ...config, countPerSecond: Number(e.target.value) || 0 })}
-            />
-            <Input
-              label="队列最大长度（0 表示不限制）"
-              type="number"
-              value={String(config.maxLength)}
-              onChange={(e) => setConfig({ ...config, maxLength: Number(e.target.value) || 0 })}
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                label="采样率 (%)"
+                type="number"
+                value={String(config.percent)}
+                onChange={(e) => setConfig({ ...config, percent: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">表示将写入当前采样率百分比的访问日志数据；此设置不影响WAF相关日志。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="每秒写入数量（0 表示不限制）"
+                type="number"
+                value={String(config.countPerSecond)}
+                onChange={(e) => setConfig({ ...config, countPerSecond: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">单个API节点每秒写入的访问日志数量；0表示不限制。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="队列最大长度（0 表示不限制）"
+                type="number"
+                value={String(config.maxLength)}
+                onChange={(e) => setConfig({ ...config, maxLength: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">等待写入的队列最大长度，超出此长度的访问日志将被丢弃；0表示不限制。</Text>
+            </div>
           </section>
           <section className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
             <Text variant="heading" size="lg" as="h2">
               自动分表设置
             </Text>
-            <Switch
-              label="启用自动分表"
-              checked={config.enableAutoPartial}
-              onCheckedChange={(v) => setConfig({ ...config, enableAutoPartial: v })}
-            />
-            {config.enableAutoPartial && (
-              <Input
-                label="单表最多行数"
-                type="number"
-                value={String(config.rowsPerTable)}
-                onChange={(e) => setConfig({ ...config, rowsPerTable: Number(e.target.value) || 0 })}
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="启用自动分表"
+                checked={config.enableAutoPartial}
+                onCheckedChange={(v) => setConfig({ ...config, enableAutoPartial: v })}
               />
+              <Text variant="secondary" size="xs">启用后，可以将单天访问日志自动存储到多个数据表中，以提升查询速度。</Text>
+            </div>
+            {config.enableAutoPartial && (
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="单表最多行数"
+                  type="number"
+                  value={String(config.rowsPerTable)}
+                  onChange={(e) => setConfig({ ...config, rowsPerTable: Number(e.target.value) || 0 })}
+                />
+                <Text variant="secondary" size="xs">单个数据表最多能存储的最多行数。</Text>
+              </div>
             )}
           </section>
           <div>

@@ -230,6 +230,10 @@ export function DNSClusterDetailPage() {
   const servers = Array.isArray(data.servers) ? (data.servers as JsonObject[]) : []
   const issues = Array.isArray(data.issues) ? (data.issues as JsonObject[]) : []
   const tasks = Array.isArray(data.tasks) ? (data.tasks as JsonObject[]) : []
+  const selectedDomain = domains.find((d) => String(d.id) === String(form.domainId ?? ''))
+  const domainName = selectedDomain?.name || 'example.com'
+  const dnsName = String(form.dnsName ?? '')
+  const fixedCname = dnsName ? `${dnsName}.${selectedDomain?.name || '主域名'}` : '当前集群的DNS子域名'
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -262,22 +266,52 @@ export function DNSClusterDetailPage() {
 
       {tab === 'overview' && (
         <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-          <Select
-            label="主域名"
-            value={String(form.domainId ?? 0)}
-            onValueChange={(v) => setForm({ ...form, domainId: Number(v) || 0 })}
-            items={[
-              { value: '0', label: '不使用主域名' },
-              ...domains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
-            ]}
-          />
-          <Input label="DNS子域名" value={String(form.dnsName ?? '')} onChange={(e) => setForm({ ...form, dnsName: e.target.value })} />
+          <div className="flex flex-col gap-1">
+            <Select
+              label="主域名"
+              value={String(form.domainId ?? 0)}
+              onValueChange={(v) => setForm({ ...form, domainId: Number(v) || 0 })}
+              items={[
+                { value: '0', label: '不使用主域名' },
+                ...domains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
+              ]}
+            />
+            <Text variant="secondary" size="xs">
+              用于生成集群节点和网站的CNAME和DNS解析记录，修改后将自动删除旧域名中的相关记录。
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="DNS子域名" value={String(form.dnsName ?? '')} onChange={(e) => setForm({ ...form, dnsName: e.target.value })} />
+            <Text variant="secondary" size="xs">
+              当前集群的子域名，和主域名一起组成集群节点的子域名，修改后将自动删除旧域名中的相关记录。
+            </Text>
+          </div>
           <Switch label="自动同步节点解析" checked={Boolean(form.nodesAutoSync)} onCheckedChange={(v) => setForm({ ...form, nodesAutoSync: v })} />
           <Switch label="自动同步网站解析" checked={Boolean(form.serversAutoSync)} onCheckedChange={(v) => setForm({ ...form, serversAutoSync: v })} />
-          <Switch label="为每个网站生成 CNAME" checked={Boolean(form.generateServerCNAME)} onCheckedChange={(v) => setForm({ ...form, generateServerCNAME: v })} />
-          <Switch label="允许使用 CNAME 访问网站" checked={Boolean(form.cnameAsDomain)} onCheckedChange={(v) => setForm({ ...form, cnameAsDomain: v })} />
-          <Switch label="包含 Ln 节点" checked={Boolean(form.includingLnNodes)} onCheckedChange={(v) => setForm({ ...form, includingLnNodes: v })} />
-          <Input label="TTL（秒）" type="number" value={String(form.ttl ?? 0)} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) || 0 })} />
+          <div className="flex flex-col gap-1">
+            <Switch label="为每个网站生成 CNAME" checked={Boolean(form.generateServerCNAME)} onCheckedChange={(v) => setForm({ ...form, generateServerCNAME: v })} />
+            <Text variant="secondary" size="xs">
+              {`选中后，表示自动为每个网站生成一个不同的CNAME(比如015ea810.${domainName});如果不选中，表示每个网站都使用当前集群的DNS子域名作为固定的CNAME(即${fixedCname})。`}
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Switch label="允许使用 CNAME 访问网站" checked={Boolean(form.cnameAsDomain)} onCheckedChange={(v) => setForm({ ...form, cnameAsDomain: v })} />
+            <Text variant="secondary" size="xs">
+              选中后，表示允许使用CNAME直接访问网站；如果取消选中，则表示CNAME只作为DNS解析记录使用。
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Switch label="包含 Ln 节点" checked={Boolean(form.includingLnNodes)} onCheckedChange={(v) => setForm({ ...form, includingLnNodes: v })} />
+            <Text variant="secondary" size="xs">
+              选中后，表示域名解析中包含L2及以上级别节点，也就意味着用户请求可能会被分配到这些节点。
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="TTL（秒）" type="number" value={String(form.ttl ?? 0)} onChange={(e) => setForm({ ...form, ttl: Number(e.target.value) || 0 })} />
+            <Text variant="secondary" size="xs">
+              每个DNS服务商或者账号的TTL限制各有不同，请注意取值范围；修改后，只对新的解析记录生效。0表示使用默认。
+            </Text>
+          </div>
           <div className="flex flex-col gap-2">
             <Text variant="secondary" size="xs">
               自动生成 CNAME 记录（每行一个）
@@ -288,6 +322,9 @@ export function DNSClusterDetailPage() {
               value={cnameText}
               onChange={(e) => setCnameText(e.target.value)}
             />
+            <Text variant="secondary" size="xs">
+              除集群已创建的网站之外，自动解析到集群的CNAME记录，比如www。
+            </Text>
           </div>
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
@@ -299,6 +336,9 @@ export function DNSClusterDetailPage() {
 
       {tab === 'records' && (
         <div className="flex flex-col gap-6">
+          <Text variant="secondary" size="sm">
+            下面的DNS解析记录也可以手工在DNS服务商提供的管理平台添加。
+          </Text>
           <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
             <Text variant="heading" as="h3">
               节点解析记录
@@ -344,6 +384,11 @@ export function DNSClusterDetailPage() {
             <Text variant="heading" as="h3">
               网站解析记录
             </Text>
+            {!Boolean(form.generateServerCNAME) && (
+              <Text variant="secondary" size="sm">
+                {`当前集群未开启“为每个网站生成CNAME”，所有网站共用集群的DNS子域名（${selectedDomain?.name ? `${dnsName}.${selectedDomain.name}` : '未设置'}）作为固定CNAME，无需单独设置网站解析记录。`}
+              </Text>
+            )}
             {servers.length === 0 ? (
               <Text variant="secondary" size="sm">
                 暂无网站解析记录
@@ -482,30 +527,39 @@ export function DNSClusterDetailPage() {
       >
         {nodeDnsEdit && (
           <>
-            <Input
-              label="解析 IP"
-              value={nodeDnsEdit.ipAddr}
-              onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, ipAddr: e.target.value })}
-            />
-            <Input
-              label="DNS域名 ID"
-              type="number"
-              value={String(nodeDnsEdit.dnsDomainId)}
-              onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, dnsDomainId: Number(e.target.value) || 0 })}
-            />
-            <Input
-              label="解析线路代码（逗号分隔）"
-              value={nodeDnsEdit.routes.join(', ')}
-              onChange={(e) =>
-                setNodeDnsEdit({
-                  ...nodeDnsEdit,
-                  routes: e.target.value
-                    .split(/[\s,]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                label="解析 IP"
+                value={nodeDnsEdit.ipAddr}
+                onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, ipAddr: e.target.value })}
+              />
+              <Text variant="secondary" size="xs">用于域名解析的节点IP地址。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="DNS域名 ID"
+                type="number"
+                value={String(nodeDnsEdit.dnsDomainId)}
+                onChange={(e) => setNodeDnsEdit({ ...nodeDnsEdit, dnsDomainId: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">由当前节点所属集群设置。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="解析线路代码（逗号分隔）"
+                value={nodeDnsEdit.routes.join(', ')}
+                onChange={(e) =>
+                  setNodeDnsEdit({
+                    ...nodeDnsEdit,
+                    routes: e.target.value
+                      .split(/[\s,]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <Text variant="secondary" size="xs">当前节点IP对应的线路。</Text>
+            </div>
             {nodeDnsEdit.routesAll.length > 0 && (
               <Text variant="secondary" size="xs">
                 可用线路：{nodeDnsEdit.routesAll.map((r) => `${r.name}(${r.code})`).join('、')}
@@ -523,11 +577,14 @@ export function DNSClusterDetailPage() {
         onSubmit={saveServerDnsEdit}
       >
         {serverDnsEdit && (
-          <Input
-            label="DNS子域名"
-            value={serverDnsEdit.dnsName}
-            onChange={(e) => setServerDnsEdit({ ...serverDnsEdit, dnsName: e.target.value })}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label="DNS子域名"
+              value={serverDnsEdit.dnsName}
+              onChange={(e) => setServerDnsEdit({ ...serverDnsEdit, dnsName: e.target.value })}
+            />
+            <Text variant="secondary" size="xs">英文字母、数字的组合，最长30个字符。</Text>
+          </div>
         )}
       </FormDialog>
     </div>
@@ -701,7 +758,10 @@ export function DNSProviderDetailPage() {
         </Text>
         <div className="max-w-xl">
           <div className="mb-4 flex max-w-xl flex-col gap-4">
-            <Input label="账号名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Input label="账号名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+              <Text variant="secondary" size="xs">用来方便区分不同的账号。</Text>
+            </div>
             <div className="flex flex-col gap-1">
               <Input label="最小TTL（秒）" type="number" value={minTTL} onChange={(e) => setMinTTL(e.target.value)} />
               <Text variant="secondary" size="xs">生成的DNS时可以使用的最小TTL，请根据你选择的服务商和你在服务商中的账号等级进行填写；不填写或者0表示默认。</Text>

@@ -135,13 +135,22 @@ export function CacheBatchPage() {
                 ]}
               />
             )}
-            <Textarea
-              label={tab === 'fetch' ? '预热 URL 列表（每行一个）' : '刷新 URL 列表（每行一个）'}
-              rows={8}
-              placeholder="https://example.com/static/app.js"
-              value={urlsText}
-              onChange={(e) => setUrlsText(e.target.value)}
-            />
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label={tab === 'fetch' ? '预热 URL 列表（每行一个）' : keyType === 'prefix' && tab === 'purge' ? '刷新目录列表（每行一个）' : '刷新 URL 列表（每行一个）'}
+                rows={8}
+                placeholder="https://example.com/static/app.js"
+                value={urlsText}
+                onChange={(e) => setUrlsText(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">
+                {tab === 'fetch'
+                  ? '每行一个URL。'
+                  : keyType === 'prefix'
+                    ? '每行一个URL目录，比如https://example.com/hello/；如果只填写域名部分，表示清理全站，比如https://example.com/。'
+                    : '每行一个URL，比如https://example.com/hello/world.html。'}
+              </Text>
+            </div>
             <div>
               <Button variant="primary" loading={submitting} onClick={submitTask}>
                 {tab === 'fetch' ? '提交预热任务' : '提交刷新任务'}

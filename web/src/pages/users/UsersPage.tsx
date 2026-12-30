@@ -362,6 +362,7 @@ export function UsersPage() {
               </Button>
             </div>
           </div>
+          <Text variant="secondary" size="xs">描述AccessKey的用途等。</Text>
           {accessKeys.length === 0 ? (
             <Text variant="secondary" size="sm">
               暂无 AccessKey
@@ -431,7 +432,11 @@ export function UsersPage() {
             onValueChange={(v) => setClusterId(String(v ?? '0'))}
             items={[{ value: '0', label: '不指定' }, ...clusters.map((c) => ({ value: String(c.id), label: c.name }))]}
           />
-          <Text variant="secondary" size="xs">用户发布的网站会自动部署到此集群。</Text>
+          <Text variant="secondary" size="xs">
+            {editing
+              ? '用户发布的网站会自动部署到此集群，修改此选项会同步修改当前用户下的所有网站，但不影响和套餐绑定的服务。'
+              : '用户发布的网站会自动部署到此集群。'}
+          </Text>
         </div>
         <Input label="手机号" value={mobile} onChange={(e) => setMobile(e.target.value)} />
         <Input label="联系电话" value={tel} onChange={(e) => setTel(e.target.value)} />

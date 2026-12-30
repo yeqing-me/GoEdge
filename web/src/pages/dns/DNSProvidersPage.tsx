@@ -331,18 +331,21 @@ export function DNSProvidersPage() {
       )}
 
       <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="添加 DNS服务商" loading={saving} onSubmit={handleCreate}>
-        <Input label="账号说明 *" value={name} onChange={(e) => setName(e.target.value)} />
-        <Select
-          label="服务商厂家 *"
-          value={type}
-          onValueChange={(v) => setType(String(v ?? ''))}
-          items={types.map((t) => ({ value: t.code, label: t.name }))}
-        />
-        {selectedType?.description && (
+        <div className="flex flex-col gap-1">
+          <Input label="账号说明 *" value={name} onChange={(e) => setName(e.target.value)} />
+          <Text variant="secondary" size="xs">用来方便区分不同的账号。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="服务商厂家 *"
+            value={type}
+            onValueChange={(v) => setType(String(v ?? ''))}
+            items={types.map((t) => ({ value: t.code, label: t.name }))}
+          />
           <Text variant="secondary" size="xs">
-            {selectedType.description}
+            {selectedType?.description ? `${selectedType.description} 系统会保留原有域名下的域名解析，请放心使用。` : '系统会保留原有域名下的域名解析，请放心使用。'}
           </Text>
-        )}
+        </div>
         <div className="flex flex-col gap-1">
           <Input label="最小TTL（秒）" type="number" value={minTTL} onChange={(e) => setMinTTL(e.target.value)} />
           <Text variant="secondary" size="xs">生成的DNS时可以使用的最小TTL，请根据你选择的服务商和你在服务商中的账号等级进行填写；不填写或者0表示默认。</Text>

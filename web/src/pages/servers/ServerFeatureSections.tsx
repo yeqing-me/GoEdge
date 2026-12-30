@@ -193,7 +193,10 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
-        <Switch label="优先于上级配置" checked={ref.isPrior} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
+        <div className="flex flex-col gap-1">
+          <Switch label="优先于上级配置" checked={ref.isPrior} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
+          <Text variant="secondary" size="xs">打开后可以覆盖父级或子级配置。</Text>
+        </div>
         <Switch label="启用 FastCGI" checked={ref.isOn} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
         {ref.isOn && (
           <div className="flex flex-col gap-2">
@@ -241,6 +244,7 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
         <Input label="Fastcgi地址 *" placeholder="比如 127.0.0.1:9000" value={address} onChange={(e) => setAddress(e.target.value)} />
         <div className="flex flex-col gap-2">
           <Text size="sm">自定义参数集</Text>
+          <Text variant="secondary" size="xs">可以在参数值中使用一些变量。</Text>
           {params.map((param, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input
@@ -277,8 +281,14 @@ export function FastCGISection({ baseUrl }: { baseUrl: string }) {
           </Button>
         </div>
         <Input label="读取超时时间（秒）" type="number" value={readTimeout} onChange={(e) => setReadTimeout(e.target.value)} />
-        <Input label="连接池尺寸" type="number" value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
-        <Input label="PATH_INFO 匹配" value={pathInfoPattern} onChange={(e) => setPathInfoPattern(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="连接池尺寸" type="number" value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
+          <Text variant="secondary" size="xs">0表示不限制，通常可以设置为CPU数量的两倍。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="PATH_INFO 匹配" value={pathInfoPattern} onChange={(e) => setPathInfoPattern(e.target.value)} />
+          <Text variant="secondary" size="xs">{'匹配PATH_INFO的正则表达式，用括号表示匹配的内容，如果只有一个匹配括号表示第一个括号为${fastcgi.pathInfo}值；如果有两个或两个以上的匹配括号，则第一个表示匹配的是${fastcgi.filename}，第二个匹配的是${fastcgi.pathInfo}，比如(\w+\.php)(.+)$。'}</Text>
+        </div>
         <Switch label="启用当前Fastcgi" checked={addressIsOn} onCheckedChange={setAddressIsOn} />
       </FormDialog>
     </div>
@@ -395,15 +405,21 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
-        <Switch label="优先于上级配置" checked={ref.isPrior} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
+        <div className="flex flex-col gap-1">
+          <Switch label="优先于上级配置" checked={ref.isPrior} onCheckedChange={(v) => setRef({ ...ref, isPrior: v })} />
+          <Text variant="secondary" size="xs">打开后可以覆盖父级或子级配置。</Text>
+        </div>
         <Switch label="启用Websocket" checked={ref.isOn} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
         {ref.isOn && (
           <>
-            <Switch
-              label="允许所有来源域（Origin）"
-              checked={config.allowAllOrigins}
-              onCheckedChange={(v) => setConfig({ ...config, allowAllOrigins: v })}
-            />
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="允许所有来源域（Origin）"
+                checked={config.allowAllOrigins}
+                onCheckedChange={(v) => setConfig({ ...config, allowAllOrigins: v })}
+              />
+              <Text variant="secondary" size="xs">选中表示允许所有的来源域。</Text>
+            </div>
             {!config.allowAllOrigins && (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -421,6 +437,7 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
                     添加来源域
                   </Button>
                 </div>
+                <Text variant="secondary" size="xs">只允许在列表中的来源域名访问Websocket服务。</Text>
                 {config.allowedOrigins.length === 0 ? (
                   <Text variant="secondary" size="sm">
                     尚未添加来源域
@@ -448,17 +465,23 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
                 )}
               </div>
             )}
-            <Switch
-              label="传递请求来源域"
-              checked={config.requestSameOrigin}
-              onCheckedChange={(v) => setConfig({ ...config, requestSameOrigin: v })}
-            />
-            {!config.requestSameOrigin && (
-              <Input
-                label="指定传递的来源域"
-                value={config.requestOrigin}
-                onChange={(e) => setConfig({ ...config, requestOrigin: e.target.value })}
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="传递请求来源域"
+                checked={config.requestSameOrigin}
+                onCheckedChange={(v) => setConfig({ ...config, requestSameOrigin: v })}
               />
+              <Text variant="secondary" size="xs">选中后，表示把接收到的请求中的Origin字段传递到源站。</Text>
+            </div>
+            {!config.requestSameOrigin && (
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="指定传递的来源域"
+                  value={config.requestOrigin}
+                  onChange={(e) => setConfig({ ...config, requestOrigin: e.target.value })}
+                />
+                <Text variant="secondary" size="xs">指定向源站传递的Origin字段值。</Text>
+              </div>
             )}
           </>
         )}
@@ -477,7 +500,10 @@ export function WebSocketSection({ baseUrl }: { baseUrl: string }) {
         onSubmit={addOrigin}
       >
         {originError && <ErrorBanner message={originError} />}
-        <Input label="域名 *" placeholder="比如 www.example.com" value={originInput} onChange={(e) => setOriginInput(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="域名 *" placeholder="比如 www.example.com" value={originInput} onChange={(e) => setOriginInput(e.target.value)} />
+          <Text variant="secondary" size="xs">允许客户端通过Websocket可以访问的域名，可以使用星号通配符（*）来表示匹配一组域名，比如www.example.com *.google.com。</Text>
+        </div>
       </FormDialog>
     </div>
   )

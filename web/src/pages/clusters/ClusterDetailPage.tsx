@@ -532,79 +532,124 @@ export function ClusterDetailPage() {
         <LayerCard className="p-6">
           <div className="flex max-w-2xl flex-col gap-5">
             <Input label="集群名称" value={name} onChange={(e) => setName(e.target.value)} />
-            <Input
-              label="默认安装目录"
-              placeholder="/usr/local/goedge"
-              value={installDir}
-              onChange={(e) => setInstallDir(e.target.value)}
-            />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
-                label="默认 SSH认证"
-                value={grantId}
-                onValueChange={(val) => setGrantId(String(val ?? '0'))}
-                items={[
-                  { value: '0', label: '不指定' },
-                  ...grants.map((g) => ({ value: String(g.id), label: g.name })),
-                ]}
-              />
+            <div className="flex flex-col gap-1">
               <Input
-                label="默认 SSH端口"
-                type="number"
-                value={sshPort}
-                onChange={(e) => setSshPort(e.target.value)}
+                label="默认安装目录"
+                placeholder="/usr/local/goedge"
+                value={installDir}
+                onChange={(e) => setInstallDir(e.target.value)}
               />
+              <Text variant="secondary" size="xs">当节点没有单独设置安装目录时，默认使用此设置。如果集群和节点都没有设置安装目录，则使用$登录用户HOME路径/edge-node 目录。</Text>
             </div>
-            <Input label="集群时区" value={timeZone} onChange={(e) => setTimeZone(e.target.value)} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="默认 SSH认证"
+                  value={grantId}
+                  onValueChange={(val) => setGrantId(String(val ?? '0'))}
+                  items={[
+                    { value: '0', label: '不指定' },
+                    ...grants.map((g) => ({ value: String(g.id), label: g.name })),
+                  ]}
+                />
+                <Text variant="secondary" size="xs">当节点没有单独设置SSH认证时，默认使用此设置。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="默认 SSH端口"
+                  type="number"
+                  value={sshPort}
+                  onChange={(e) => setSshPort(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">节点默认SSH登录端口。</Text>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="集群时区" value={timeZone} onChange={(e) => setTimeZone(e.target.value)} />
+              <Text variant="secondary" size="xs">节点记录日志使用的时区。</Text>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Input label="节点最大线程数（0 为默认）" type="number" value={nodeMaxThreads} onChange={(e) => setNodeMaxThreads(e.target.value)} />
-              <Input label="最大并发读" type="number" value={maxConcurrentReads} onChange={(e) => setMaxConcurrentReads(e.target.value)} />
-              <Input label="最大并发写" type="number" value={maxConcurrentWrites} onChange={(e) => setMaxConcurrentWrites(e.target.value)} />
+              <div className="flex flex-col gap-1">
+                <Input label="节点最大线程数（0 为默认）" type="number" value={nodeMaxThreads} onChange={(e) => setNodeMaxThreads(e.target.value)} />
+                <Text variant="secondary" size="xs">取值在1000和100000之间；如果为0，则默认为20000。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input label="最大并发读" type="number" value={maxConcurrentReads} onChange={(e) => setMaxConcurrentReads(e.target.value)} />
+                <Text variant="secondary" size="xs">0表示根据系统资源自动计算；通常不需要修改，请在专业人士指导下操作。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input label="最大并发写" type="number" value={maxConcurrentWrites} onChange={(e) => setMaxConcurrentWrites(e.target.value)} />
+                <Text variant="secondary" size="xs">0表示根据系统资源自动计算；通常不需要修改，请在专业人士指导下操作。</Text>
+              </div>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-kumo-line pt-4">
-              <Switch
-                label="自动放行端口"
-                checked={autoOpenPorts}
-                onCheckedChange={setAutoOpenPorts}
-              />
-              <Switch
-                label="自动远程启动节点"
-                checked={autoRemoteStart}
-                onCheckedChange={setAutoRemoteStart}
-              />
-              <Switch
-                label="自动安装 nftables"
-                checked={autoInstallNftables}
-                onCheckedChange={setAutoInstallNftables}
-              />
-              <Switch
-                label="自动启用 BBR"
-                checked={autoEnableBBR}
-                onCheckedChange={setAutoEnableBBR}
-              />
-              <Switch
-                label="自动系统参数调优"
-                checked={autoSystemTuning}
-                onCheckedChange={setAutoSystemTuning}
-              />
-              <Switch
-                label="自动 SSD TRIM"
-                checked={autoTrimDisks}
-                onCheckedChange={setAutoTrimDisks}
-              />
-              <Switch
-                label="自动同步节点时钟（chrony + 时区同步）"
-                checked={clockAutoSync}
-                onCheckedChange={setClockAutoSync}
-              />
-              {clockAutoSync && (
-                <Input
-                  label="NTP 时钟服务器（留空默认 pool.ntp.org）"
-                  placeholder="pool.ntp.org"
-                  value={clockServer}
-                  onChange={(e) => setClockServer(e.target.value)}
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动放行端口"
+                  checked={autoOpenPorts}
+                  onCheckedChange={setAutoOpenPorts}
                 />
+                <Text variant="secondary" size="xs">选中后会自动尝试在边缘节点正在运行的firewalld中开放所需端口；如果有别的防火墙或者安全策略，仍然需要手工操作。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动远程启动节点"
+                  checked={autoRemoteStart}
+                  onCheckedChange={setAutoRemoteStart}
+                />
+                <Text variant="secondary" size="xs">当检测到节点离线时，自动尝试远程启动（前提是节点已经设置了SSH登录认证）。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动安装 nftables"
+                  checked={autoInstallNftables}
+                  onCheckedChange={setAutoInstallNftables}
+                />
+                <Text variant="secondary" size="xs">选中后，表示在Linux系统中自动尝试安装nftables用于安全防御；此功能需要联网从Ubuntu、CentOS等软件库中下载安装包。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动启用 BBR"
+                  checked={autoEnableBBR}
+                  onCheckedChange={setAutoEnableBBR}
+                />
+                <Text variant="secondary" size="xs">选中后，表示在Linux系统中自动启用BBR拥塞控制算法并配置FQ队列。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动系统参数调优"
+                  checked={autoSystemTuning}
+                  onCheckedChange={setAutoSystemTuning}
+                />
+                <Text variant="secondary" size="xs">选中后，表示自动调整Linux内核等参数，以便提升性能；启用后，以往安装的边缘节点需要重启进程后才能生效。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动 SSD TRIM"
+                  checked={autoTrimDisks}
+                  onCheckedChange={setAutoTrimDisks}
+                />
+                <Text variant="secondary" size="xs">执行TRIM后可以移除SSD硬盘中无效的数据，从而显著提升SSD硬盘写入性能。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="自动同步节点时钟（chrony + 时区同步）"
+                  checked={clockAutoSync}
+                  onCheckedChange={setClockAutoSync}
+                />
+                <Text variant="secondary" size="xs">选中后，表示在Linux系统中自动安装chrony并配置定期自动同步，时区使用当前集群的时区。</Text>
+              </div>
+              {clockAutoSync && (
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="NTP 时钟服务器（留空默认 pool.ntp.org）"
+                    placeholder="pool.ntp.org"
+                    value={clockServer}
+                    onChange={(e) => setClockServer(e.target.value)}
+                  />
+                  <Text variant="secondary" size="xs">可选项。默认使用pool.ntp.org。</Text>
+                </div>
               )}
             </div>
 
@@ -691,30 +736,39 @@ export function ClusterDetailPage() {
         loading={saving}
         onSubmit={createBatchNodes}
       >
-        <Textarea
-          label="节点 IP 列表（每行一个 IP） *"
-          rows={10}
-          value={batchIPList}
-          onChange={(e) => setBatchIPList(e.target.value)}
-        />
-        <Select
-          label="所属分组"
-          value={batchGroupId}
-          onValueChange={(v) => setBatchGroupId(String(v ?? '0'))}
-          items={[
-            { value: '0', label: '无分组' },
-            ...groups.map((g) => ({ value: String(g.id), label: g.name })),
-          ]}
-        />
-        <Select
-          label="所属区域"
-          value={batchRegionId}
-          onValueChange={(v) => setBatchRegionId(String(v ?? '0'))}
-          items={[
-            { value: '0', label: '无区域' },
-            ...regions.map((r) => ({ value: String(r.id), label: r.name })),
-          ]}
-        />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="节点 IP 列表（每行一个 IP） *"
+            rows={10}
+            value={batchIPList}
+            onChange={(e) => setBatchIPList(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">每行一个节点IP。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="所属分组"
+            value={batchGroupId}
+            onValueChange={(v) => setBatchGroupId(String(v ?? '0'))}
+            items={[
+              { value: '0', label: '无分组' },
+              ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+            ]}
+          />
+          <Text variant="secondary" size="xs">用来筛选节点，同时可以在分组中设置二级缓存节点。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="所属区域"
+            value={batchRegionId}
+            onValueChange={(v) => setBatchRegionId(String(v ?? '0'))}
+            items={[
+              { value: '0', label: '无区域' },
+              ...regions.map((r) => ({ value: String(r.id), label: r.name })),
+            ]}
+          />
+          <Text variant="secondary" size="xs">设置区域后可以根据区域进行流量统计和计费。</Text>
+        </div>
       </FormDialog>
 
       <FormDialog

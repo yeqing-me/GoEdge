@@ -12,10 +12,10 @@ import { WAFPolicyDetailPage } from './WAFPolicyDetailPage'
 type JsonObject = Record<string, unknown>
 
 const GROUP_WAF_FIELDS: ConfigField[] = [
-  { path: 'isPrior', label: '优先于上级配置', type: 'switch' },
-  { path: 'isOn', label: '启用 WAF', type: 'switch' },
-  { path: 'firewallPolicyId', label: 'WAF策略 ID', type: 'number' },
-  { path: 'ignoreGlobalRules', label: '忽略系统全局规则', type: 'switch' },
+  { path: 'isPrior', label: '优先于上级配置', type: 'switch', description: '打开后可以覆盖父级或子级配置。' },
+  { path: 'isOn', label: '启用 WAF', type: 'switch', description: '选中后，表示启用当前网站的WAF功能。' },
+  { path: 'firewallPolicyId', label: 'WAF策略 ID', type: 'number', description: '当前网站所在集群的设置。' },
+  { path: 'ignoreGlobalRules', label: '忽略系统全局规则', type: 'switch', description: '选中后，表示忽略系统全局WAF策略中定义的规则。' },
 ]
 
 export function GroupWAFSection({ groupId }: { groupId: string }) {

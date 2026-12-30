@@ -3,17 +3,19 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   ErrorBanner,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -222,22 +224,6 @@ export function CachePolicyDetailPage() {
       unit: field === 'unit' ? String(value) : String(minFreeSize.unit ?? 'gb'),
     })
   }
-  const groups: SideNavGroup[] = [
-    {
-      title: '缓存策略',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: '测试', to: `${base}/test` },
-        { label: '统计', to: `${base}/stat` },
-        { label: '清理', to: `${base}/clean` },
-        { label: '刷新', to: `${base}/purge` },
-        { label: '预热', to: `${base}/fetch` },
-        { label: '修改', to: `${base}/update` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回缓存策略', to: '/servers/components/cache', end: true }] },
-  ]
-
   const clusterSelect = clusters.length > 0 && (
     <Select
       label="选择集群"
@@ -259,30 +245,41 @@ export function CachePolicyDetailPage() {
   )
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/servers/components/cache"
-          backLabel="返回缓存策略"
-          title={name || `缓存策略 #${policyId}`}
-          subtitle={String(config.description ?? '') || undefined}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/servers/components/cache')}>
+            返回缓存策略
+          </Button>
+        }
+        title={name || `缓存策略 #${policyId}`}
+        description={String(config.description ?? '') || undefined}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述' },
+          { value: 'test', label: '测试' },
+          { value: 'stat', label: '统计' },
+          { value: 'clean', label: '清理' },
+          { value: 'purge', label: '刷新' },
+          { value: 'fetch', label: '预热' },
+          { value: 'update', label: '修改' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={section === 'overview' || section === 'update' ? load : undefined} />}
       {notice && <SuccessBanner message={notice} />}
 
       {section === 'overview' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            缓存策略概述
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-4 border-t border-kumo-line pt-5 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 <div className="flex flex-col gap-1">
                   <Text variant="secondary" size="xs">
                     存储类型
@@ -368,10 +365,7 @@ export function CachePolicyDetailPage() {
 
       {section === 'test' && (
         <div className="flex flex-col gap-6">
-          <Text variant="heading" size="lg" as="h2">
-            测试缓存
-          </Text>
-          <div className="border-t border-kumo-line pt-5">{clusterSelect}</div>
+          <div>{clusterSelect}</div>
           {clusterSelect && (
             <>
               <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
@@ -418,10 +412,7 @@ export function CachePolicyDetailPage() {
 
       {section === 'stat' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            缓存统计
-          </Text>
-          <div className="border-t border-kumo-line pt-5">{clusterSelect}</div>
+          <div>{clusterSelect}</div>
           {clusterSelect && (
             <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
               <div>
@@ -441,28 +432,28 @@ export function CachePolicyDetailPage() {
 
       {section === 'clean' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            清理全部缓存
-          </Text>
           <Text variant="secondary" size="sm">
-            该操作会清理集群所有节点上由当前缓存策略产生的缓存，如果只需清理单个 URL 请使用刷新功能。
+            严重警告：该操作将清理集群所有节点上的所有当前策略产生的缓存；如果只是想清理单个缓存，请使用“刷新预热”功能。
           </Text>
           <div className="border-t border-kumo-line pt-5">{clusterSelect}</div>
           {clusterSelect && (
             <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
-              <Select
-                label="操作原因 *"
-                value={cleanReason}
-                onValueChange={(v) => setCleanReason(String(v ?? ''))}
-                items={[
-                  { value: '', label: '请选择操作原因' },
-                  { value: 'newbie', label: '我是一名新手，我不知道怎么清除缓存' },
-                  { value: 'batch', label: '要清理的域名太多，我比较懒，我不想用刷新预热功能' },
-                  { value: 'maintains', label: '因节点硬盘空间不足或缓存设置错误，想清除所有缓存重新开始' },
-                  { value: 'issue', label: '我怀疑刷新预热功能不起作用' },
-                ]}
-                className="max-w-xl"
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="操作原因 *"
+                  value={cleanReason}
+                  onValueChange={(v) => setCleanReason(String(v ?? ''))}
+                  items={[
+                    { value: '', label: '请选择操作原因' },
+                    { value: 'newbie', label: '我是一名新手，我不知道怎么清除缓存' },
+                    { value: 'batch', label: '要清理的域名太多，我比较懒，我不想用刷新预热功能' },
+                    { value: 'maintains', label: '因节点硬盘空间不足或缓存设置错误，想清除所有缓存重新开始' },
+                    { value: 'issue', label: '我怀疑刷新预热功能不起作用' },
+                  ]}
+                  className="max-w-xl"
+                />
+                <Text variant="secondary" size="xs">为了防止新手滥用此功能、导致节点崩溃，你需要选择操作原因，才能继续操作：</Text>
+              </div>
               <div>
                 <Button variant="destructive" loading={saving} disabled={!cleanReason} onClick={() => setCleanOpen(true)}>
                   清理全部缓存
@@ -488,10 +479,7 @@ export function CachePolicyDetailPage() {
 
       {section === 'purge' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            刷新缓存
-          </Text>
-          <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
+          <div className="flex max-w-2xl flex-col gap-4">
             <Select
               label="URL 类型"
               value={purgeKeyType}
@@ -501,13 +489,20 @@ export function CachePolicyDetailPage() {
                 { value: 'prefix', label: '按目录前缀刷新' },
               ]}
             />
-            <Textarea
-              label={purgeKeyType === 'key' ? 'URL 列表（每行一个）' : '目录列表（每行一个）'}
-              rows={10}
-              placeholder="https://example.com/hello/world.html"
-              value={purgeKeys}
-              onChange={(e) => setPurgeKeys(e.target.value)}
-            />
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label={purgeKeyType === 'key' ? 'URL 列表（每行一个）' : '目录列表（每行一个）'}
+                rows={10}
+                placeholder="https://example.com/hello/world.html"
+                value={purgeKeys}
+                onChange={(e) => setPurgeKeys(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">
+                {purgeKeyType === 'key'
+                  ? '每行一个URL，比如https://example.com/hello/world.html。'
+                  : '每行一个URL目录，比如https://example.com/hello/；如果只填写域名部分，表示清理全站，比如https://example.com/。'}
+              </Text>
+            </div>
             <div>
               <Button variant="secondary" loading={saving} onClick={() => void submitTask('purge')}>
                 提交刷新任务
@@ -520,17 +515,17 @@ export function CachePolicyDetailPage() {
 
       {section === 'fetch' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            预热缓存
-          </Text>
-          <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
-            <Textarea
-              label="URL 列表（每行一个）"
-              rows={10}
-              placeholder="https://example.com/hello/world.html"
-              value={fetchKeys}
-              onChange={(e) => setFetchKeys(e.target.value)}
-            />
+          <div className="flex max-w-2xl flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label="URL 列表（每行一个）"
+                rows={10}
+                placeholder="https://example.com/hello/world.html"
+                value={fetchKeys}
+                onChange={(e) => setFetchKeys(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">每行一个URL。</Text>
+            </div>
             <div>
               <Button variant="secondary" loading={saving} onClick={() => void submitTask('fetch')}>
                 提交预热任务
@@ -543,14 +538,11 @@ export function CachePolicyDetailPage() {
 
       {section === 'update' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            修改缓存策略
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+              <div className="flex max-w-xl flex-col gap-4">
                 <Input
                   label="策略名称 *"
                   value={String(config.name ?? '')}
@@ -566,132 +558,166 @@ export function CachePolicyDetailPage() {
                   ]}
                 />
                 {policyType === 'file' && (
-                  <Input
-                    label="缓存目录 *"
-                    value={String(options.dir ?? '')}
-                    onChange={(e) => updateOption('dir', e.target.value)}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="缓存目录 *"
+                      value={String(options.dir ?? '')}
+                      onChange={(e) => updateOption('dir', e.target.value)}
+                    />
+                    <Text variant="secondary" size="xs">存放文件缓存的目录，通常填写绝对路径。</Text>
+                  </div>
                 )}
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label={policyType === 'file' ? '缓存硬盘最大用量' : '缓存最大容量'}
-                    type="number"
-                    value={String(capacity.count ?? 0)}
-                    onChange={(e) => updateCapacity('capacity', 'count', e.target.value)}
-                  />
-                  <Select
-                    label="容量单位"
-                    value={String(capacity.unit ?? 'gb')}
-                    onValueChange={(v) => updateCapacity('capacity', 'unit', String(v ?? 'gb'))}
-                    items={[
-                      { value: 'kb', label: 'KB' },
-                      { value: 'mb', label: 'MB' },
-                      { value: 'gb', label: 'GB' },
-                      { value: 'tb', label: 'TB' },
-                    ]}
-                  />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      label={policyType === 'file' ? '缓存硬盘最大用量' : '缓存最大容量'}
+                      type="number"
+                      value={String(capacity.count ?? 0)}
+                      onChange={(e) => updateCapacity('capacity', 'count', e.target.value)}
+                    />
+                    <Select
+                      label="容量单位"
+                      value={String(capacity.unit ?? 'gb')}
+                      onValueChange={(v) => updateCapacity('capacity', 'unit', String(v ?? 'gb'))}
+                      items={[
+                        { value: 'kb', label: 'KB' },
+                        { value: 'mb', label: 'MB' },
+                        { value: 'gb', label: 'GB' },
+                        { value: 'tb', label: 'TB' },
+                      ]}
+                    />
+                  </div>
+                  <Text variant="secondary" size="xs">
+                    {policyType === 'file'
+                      ? '单个节点上缓存所在硬盘的最大用量，超出此用量或硬盘接近用尽时，将会自动尝试清理旧数据，如果为0表示没有限制。'
+                      : '单个节点上允许缓存的最大容量，如果为0表示没有限制。'}
+                  </Text>
                 </div>
                 {policyType === 'file' && (
                   <>
-                    <div className="grid grid-cols-2 gap-4">
-                      <Input
-                        label="内存最大容量"
-                        type="number"
-                        value={String(memoryCapacity.count ?? 0)}
-                        onChange={(e) => updateMemoryCapacity('count', e.target.value)}
-                      />
-                      <Select
-                        label="内存容量单位"
-                        value={String(memoryCapacity.unit ?? 'gb')}
-                        onValueChange={(v) => updateMemoryCapacity('unit', String(v ?? 'gb'))}
-                        items={[
-                          { value: 'mb', label: 'MB' },
-                          { value: 'gb', label: 'GB' },
-                        ]}
-                      />
+                    <div className="flex flex-col gap-1">
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input
+                          label="内存最大容量"
+                          type="number"
+                          value={String(memoryCapacity.count ?? 0)}
+                          onChange={(e) => updateMemoryCapacity('count', e.target.value)}
+                        />
+                        <Select
+                          label="内存容量单位"
+                          value={String(memoryCapacity.unit ?? 'gb')}
+                          onValueChange={(v) => updateMemoryCapacity('unit', String(v ?? 'gb'))}
+                          items={[
+                            { value: 'mb', label: 'MB' },
+                            { value: 'gb', label: 'GB' },
+                          ]}
+                        />
+                      </div>
+                      <Text variant="secondary" size="xs">单个节点上作为一级缓存的内存最大容量，可以作为硬盘缓冲区和存储热点缓存内容，如果为0表示不使用内存作为一级缓存。</Text>
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <Input
-                        label="缓存硬盘最小空余空间"
-                        type="number"
-                        value={String(minFreeSize.count ?? 0)}
-                        onChange={(e) => updateMinFreeSize('count', e.target.value)}
-                      />
-                      <Select
-                        label="最小空余空间单位"
-                        value={String(minFreeSize.unit ?? 'gb')}
-                        onValueChange={(v) => updateMinFreeSize('unit', String(v ?? 'gb'))}
-                        items={[
-                          { value: 'mb', label: 'MB' },
-                          { value: 'gb', label: 'GB' },
-                        ]}
-                      />
+                    <div className="flex flex-col gap-1">
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input
+                          label="缓存硬盘最小空余空间"
+                          type="number"
+                          value={String(minFreeSize.count ?? 0)}
+                          onChange={(e) => updateMinFreeSize('count', e.target.value)}
+                        />
+                        <Select
+                          label="最小空余空间单位"
+                          value={String(minFreeSize.unit ?? 'gb')}
+                          onValueChange={(v) => updateMinFreeSize('unit', String(v ?? 'gb'))}
+                          items={[
+                            { value: 'mb', label: 'MB' },
+                            { value: 'gb', label: 'GB' },
+                          ]}
+                        />
+                      </div>
+                      <Text variant="secondary" size="xs">缓存硬盘保留的最小空余空间，如果为0表示使用默认（目前默认保留5GiB）。</Text>
                     </div>
-                    <Input
-                      label="缓存文件句柄缓存数量（0 表示不启用）"
-                      type="number"
-                      value={String(openFileCache.max ?? 0)}
-                      onChange={(e) =>
-                        updateOption('openFileCache', {
-                          ...openFileCache,
-                          isOn: Number(e.target.value) > 0,
-                          max: Number(e.target.value) || 0,
-                        })
-                      }
-                    />
-                    <Switch
-                      label="允许读取不完整的 Partial Content"
-                      checked={options.enableIncompletePartialContent !== false}
-                      onCheckedChange={(v) => updateOption('enableIncompletePartialContent', v)}
-                    />
-                    <Switch
-                      label="启用 MMAP"
-                      checked={Boolean(options.enableMMAP)}
-                      onCheckedChange={(v) => updateOption('enableMMAP', v)}
-                    />
+                    <div className="flex flex-col gap-1">
+                      <Input
+                        label="缓存文件句柄缓存数量（0 表示不启用）"
+                        type="number"
+                        value={String(openFileCache.max ?? 0)}
+                        onChange={(e) =>
+                          updateOption('openFileCache', {
+                            ...openFileCache,
+                            isOn: Number(e.target.value) > 0,
+                            max: Number(e.target.value) || 0,
+                          })
+                        }
+                      />
+                      <Text variant="secondary" size="xs">保持在内存中的缓存文件句柄的数量，提升缓存文件打开速度，同时也会占用系统更多的内存，建议数量不超过缓存文件数量的百分之一；0表示不启用。</Text>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Switch
+                        label="允许读取不完整的 Partial Content"
+                        checked={options.enableIncompletePartialContent !== false}
+                        onCheckedChange={(v) => updateOption('enableIncompletePartialContent', v)}
+                      />
+                      <Text variant="secondary" size="xs">允许在有一部分内容缓存的情况下读取分区内容，剩余的部分将会自动回源读取。</Text>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Switch
+                        label="启用 MMAP"
+                        checked={Boolean(options.enableMMAP)}
+                        onCheckedChange={(v) => updateOption('enableMMAP', v)}
+                      />
+                      <Text variant="secondary" size="xs">选中后，表示允许系统自动利用MMAP提升缓存读取性能。</Text>
+                    </div>
                   </>
                 )}
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="最大内容长度（0 表示不限）"
-                    type="number"
-                    value={String(maxSize.count ?? 0)}
-                    onChange={(e) => updateCapacity('maxSize', 'count', e.target.value)}
-                  />
-                  <Select
-                    label="最大内容长度单位"
-                    value={String(maxSize.unit ?? 'mb')}
-                    onValueChange={(v) => updateCapacity('maxSize', 'unit', String(v ?? 'mb'))}
-                    items={[
-                      { value: 'kb', label: 'KB' },
-                      { value: 'mb', label: 'MB' },
-                      { value: 'gb', label: 'GB' },
-                    ]}
-                  />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      label="最大内容长度（0 表示不限）"
+                      type="number"
+                      value={String(maxSize.count ?? 0)}
+                      onChange={(e) => updateCapacity('maxSize', 'count', e.target.value)}
+                    />
+                    <Select
+                      label="最大内容长度单位"
+                      value={String(maxSize.unit ?? 'mb')}
+                      onValueChange={(v) => updateCapacity('maxSize', 'unit', String(v ?? 'mb'))}
+                      items={[
+                        { value: 'kb', label: 'KB' },
+                        { value: 'mb', label: 'MB' },
+                        { value: 'gb', label: 'GB' },
+                      ]}
+                    />
+                  </div>
+                  <Text variant="secondary" size="xs">允许缓存的单个内容最大尺寸，如果为0表示没有限制。</Text>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="预热超时时间（默认 20 分钟）"
-                    type="number"
-                    value={String(fetchTimeout.count ?? 0)}
-                    onChange={(e) => updateCapacity('fetchTimeout', 'count', e.target.value)}
-                  />
-                  <Select
-                    label="超时时间单位"
-                    value={String(fetchTimeout.unit ?? 'second')}
-                    onValueChange={(v) => updateCapacity('fetchTimeout', 'unit', String(v ?? 'second'))}
-                    items={[
-                      { value: 'second', label: '秒' },
-                      { value: 'minute', label: '分钟' },
-                      { value: 'hour', label: '小时' },
-                    ]}
-                  />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      label="预热超时时间（默认 20 分钟）"
+                      type="number"
+                      value={String(fetchTimeout.count ?? 0)}
+                      onChange={(e) => updateCapacity('fetchTimeout', 'count', e.target.value)}
+                    />
+                    <Select
+                      label="超时时间单位"
+                      value={String(fetchTimeout.unit ?? 'second')}
+                      onValueChange={(v) => updateCapacity('fetchTimeout', 'unit', String(v ?? 'second'))}
+                      items={[
+                        { value: 'second', label: '秒' },
+                        { value: 'minute', label: '分钟' },
+                        { value: 'hour', label: '小时' },
+                      ]}
+                    />
+                  </div>
+                  <Text variant="secondary" size="xs">预热读取源站的超时时间，默认20分钟。</Text>
                 </div>
-                <Switch
-                  label="同步压缩缓存"
-                  checked={Boolean(config.syncCompressionCache)}
-                  onCheckedChange={(v) => setConfig({ ...config, syncCompressionCache: v })}
-                />
+                <div className="flex flex-col gap-1">
+                  <Switch
+                    label="同步压缩缓存"
+                    checked={Boolean(config.syncCompressionCache)}
+                    onCheckedChange={(v) => setConfig({ ...config, syncCompressionCache: v })}
+                  />
+                  <Text variant="secondary" size="xs">选中后，在压缩设置开启的情况下，在缓存源站内容的同时，也会同步写入压缩缓存；不选中，表示在源站内容缓存后，下一次调用才会缓存压缩内容，防止同一时间内硬盘IO负载过高。</Text>
+                </div>
                 <Input
                   label="描述"
                   value={String(config.description ?? '')}
@@ -768,11 +794,14 @@ export function CachePolicyDetailPage() {
                             删除
                           </Button>
                         </div>
-                        <Input
-                          label="缓存 Key"
-                          value={String(ref.key ?? '')}
-                          onChange={(e) => updateRef(index, { ...ref, key: e.target.value })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="缓存 Key"
+                            value={String(ref.key ?? '')}
+                            onChange={(e) => updateRef(index, { ...ref, key: e.target.value })}
+                          />
+                          <Text variant="secondary" size="xs">用来区分不同缓存内容的唯一Key。</Text>
+                        </div>
                         <div className="grid grid-cols-2 gap-3">
                           <Input
                             label="缓存时间"
@@ -795,65 +824,86 @@ export function CachePolicyDetailPage() {
                             ]}
                           />
                         </div>
-                        <Input
-                          label="缓存状态码（逗号分隔）"
-                          value={(Array.isArray(ref.status) ? (ref.status as unknown[]) : []).join(', ')}
-                          onChange={(e) =>
-                            updateRef(index, {
-                              ...ref,
-                              status: e.target.value
-                                .split(/[\s,]+/)
-                                .map((s) => Number(s.trim()))
-                                .filter((n) => Number.isFinite(n) && n > 0),
-                            })
-                          }
-                        />
-                        <Input
-                          label="请求方法（逗号分隔，留空表示全部）"
-                          value={(Array.isArray(ref.methods) ? (ref.methods as unknown[]) : []).join(', ')}
-                          onChange={(e) =>
-                            updateRef(index, {
-                              ...ref,
-                              methods: e.target.value
-                                .split(/[\s,]+/)
-                                .map((s) => s.trim().toUpperCase())
-                                .filter(Boolean),
-                            })
-                          }
-                        />
-                        <Input
-                          label="跳过的 Cache-Control（逗号分隔）"
-                          value={(Array.isArray(ref.skipCacheControlValues) ? (ref.skipCacheControlValues as unknown[]) : []).join(', ')}
-                          onChange={(e) =>
-                            updateRef(index, {
-                              ...ref,
-                              skipCacheControlValues: e.target.value
-                                .split(/[\s,]+/)
-                                .map((s) => s.trim())
-                                .filter(Boolean),
-                            })
-                          }
-                        />
-                        <Switch
-                          label="跳过包含 Set-Cookie 的响应"
-                          checked={Boolean(ref.skipSetCookie)}
-                          onCheckedChange={(v) => updateRef(index, { ...ref, skipSetCookie: v })}
-                        />
-                        <Switch
-                          label="允许缓存分段内容"
-                          checked={Boolean(ref.allowPartialContent)}
-                          onCheckedChange={(v) => updateRef(index, { ...ref, allowPartialContent: v })}
-                        />
-                        <Switch
-                          label="支持 If-None-Match"
-                          checked={Boolean(ref.enableIfNoneMatch)}
-                          onCheckedChange={(v) => updateRef(index, { ...ref, enableIfNoneMatch: v })}
-                        />
-                        <Switch
-                          label="支持 If-Modified-Since"
-                          checked={Boolean(ref.enableIfModifiedSince)}
-                          onCheckedChange={(v) => updateRef(index, { ...ref, enableIfModifiedSince: v })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="缓存状态码（逗号分隔）"
+                            value={(Array.isArray(ref.status) ? (ref.status as unknown[]) : []).join(', ')}
+                            onChange={(e) =>
+                              updateRef(index, {
+                                ...ref,
+                                status: e.target.value
+                                  .split(/[\s,]+/)
+                                  .map((s) => Number(s.trim()))
+                                  .filter((n) => Number.isFinite(n) && n > 0),
+                              })
+                            }
+                          />
+                          <Text variant="secondary" size="xs">允许缓存的HTTP状态码列表。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="请求方法（逗号分隔，留空表示全部）"
+                            value={(Array.isArray(ref.methods) ? (ref.methods as unknown[]) : []).join(', ')}
+                            onChange={(e) =>
+                              updateRef(index, {
+                                ...ref,
+                                methods: e.target.value
+                                  .split(/[\s,]+/)
+                                  .map((s) => s.trim().toUpperCase())
+                                  .filter(Boolean),
+                              })
+                            }
+                          />
+                          <Text variant="secondary" size="xs">允许请求的缓存方法，默认支持所有的请求方法。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="跳过的 Cache-Control（逗号分隔）"
+                            value={(Array.isArray(ref.skipCacheControlValues) ? (ref.skipCacheControlValues as unknown[]) : []).join(', ')}
+                            onChange={(e) =>
+                              updateRef(index, {
+                                ...ref,
+                                skipCacheControlValues: e.target.value
+                                  .split(/[\s,]+/)
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                          />
+                          <Text variant="secondary" size="xs">当响应的Cache-Control为这些值时不缓存响应内容，而且不区分大小写。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="跳过包含 Set-Cookie 的响应"
+                            checked={Boolean(ref.skipSetCookie)}
+                            onCheckedChange={(v) => updateRef(index, { ...ref, skipSetCookie: v })}
+                          />
+                          <Text variant="secondary" size="xs">选中后，当响应的报头中有Set-Cookie时不缓存响应内容，防止动态内容被缓存。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="允许缓存分段内容"
+                            checked={Boolean(ref.allowPartialContent)}
+                            onCheckedChange={(v) => updateRef(index, { ...ref, allowPartialContent: v })}
+                          />
+                          <Text variant="secondary" size="xs">选中后，支持缓存源站返回的某个分片的内容，该内容通过206 Partial Content状态码返回。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="支持 If-None-Match"
+                            checked={Boolean(ref.enableIfNoneMatch)}
+                            onCheckedChange={(v) => updateRef(index, { ...ref, enableIfNoneMatch: v })}
+                          />
+                          <Text variant="secondary" size="xs">特殊情况下才需要开启，可能会降低缓存命中率。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="支持 If-Modified-Since"
+                            checked={Boolean(ref.enableIfModifiedSince)}
+                            onCheckedChange={(v) => updateRef(index, { ...ref, enableIfModifiedSince: v })}
+                          />
+                          <Text variant="secondary" size="xs">特殊情况下才需要开启，可能会降低缓存命中率。</Text>
+                        </div>
                         {Object.keys(conds).length > 0 && (
                           <details>
                             <summary className="cursor-pointer text-xs text-kumo-subtle">复杂请求条件</summary>
@@ -905,6 +955,6 @@ export function CachePolicyDetailPage() {
           </Button>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }

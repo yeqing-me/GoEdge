@@ -58,7 +58,7 @@ export function InitPasswordPage() {
         <Card>
           <CardHeader>
             <CardTitle>初始化系统</CardTitle>
-            <CardDescription>设置管理员初始密码</CardDescription>
+            <CardDescription>由于你是第一次登录，所以需要设置管理员用户名和密码。</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">

@@ -135,7 +135,7 @@ export function ServerWAFSection({ serverId }: { serverId: string }) {
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
+            { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置。' },
             { path: 'isOn', label: '启用Web防火墙', type: 'switch', description: '选中后，表示启用当前网站的WAF功能。' },
             { path: 'firewallPolicyId', label: '全局WAF策略', type: 'number', description: '当前网站所在集群的设置。' },
             { path: 'ignoreGlobalRules', label: '启用系统全局规则', type: 'switch', description: '选中后，表示使用系统全局WAF策略中定义的规则。' },

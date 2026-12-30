@@ -288,28 +288,53 @@ export function ReverseProxyOriginsEditor({
             { value: 'backup', label: '备用源站' },
           ]}
         />
-        <Input label="源站地址 *" placeholder="http://10.0.0.2:8080" value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
+        <div className="flex flex-col gap-1">
+          <Input label="源站地址 *" placeholder="http://10.0.0.2:8080" value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
+          <Text variant="secondary" size="xs">源站服务器地址，通常是一个IP（或域名）加端口，80和443端口可以省略，不需要加 http:// 或 https://。</Text>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <Input label="协议" placeholder="http / https / tcp" value={form.protocol} onChange={(e) => setForm({ ...form, protocol: e.target.value })} />
-          <Input label="权重" type="number" value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
+          <div className="flex flex-col gap-1">
+            <Input label="权重" type="number" value={form.weight} onChange={(e) => setForm({ ...form, weight: e.target.value })} />
+            <Text variant="secondary" size="xs">数字越大，代表分配的请求比例越多。</Text>
+          </div>
         </div>
-        <Input label="名称" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Input label="回源 Host" value={form.requestHost} onChange={(e) => setForm({ ...form, requestHost: e.target.value })} />
-        <Textarea
-          label="专属域名（每行一个）"
-          rows={2}
-          value={form.domains}
-          onChange={(e) => setForm({ ...form, domains: e.target.value })}
-        />
+        <div className="flex flex-col gap-1">
+          <Input label="名称" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Text variant="secondary" size="xs">给当前源站起一个容易识别的名称。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="回源 Host" value={form.requestHost} onChange={(e) => setForm({ ...form, requestHost: e.target.value })} />
+          <Text variant="secondary" size="xs">可选项。请求源站时的Host字段值，用于设置访问源站的站点域名，支持请求变量；如果用户访问的域名和源站域名不一致，请务必设置为源站域名。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="专属域名（每行一个）"
+            rows={2}
+            value={form.domains}
+            onChange={(e) => setForm({ ...form, domains: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">默认不需要填写，表示支持所有域名。如果填写了专属域名，表示这些源站只会在所列的专属域名被访问时才生效。支持普通域名（example.com）、泛域名（*.example.com）、域名后缀（以点号开头，如.example.com）和正则表达式（以波浪号开头，如~.*.example.com）；如果域名后有端口，请加上端口号。</Text>
+        </div>
         <div className="grid grid-cols-2 gap-4">
-          <Input label="最大连接数" type="number" value={form.maxConns} onChange={(e) => setForm({ ...form, maxConns: e.target.value })} />
-          <Input label="最大空闲连接数" type="number" value={form.maxIdleConns} onChange={(e) => setForm({ ...form, maxIdleConns: e.target.value })} />
+          <div className="flex flex-col gap-1">
+            <Input label="最大连接数" type="number" value={form.maxConns} onChange={(e) => setForm({ ...form, maxConns: e.target.value })} />
+            <Text variant="secondary" size="xs">源站可以接受到的最大并发连接数，0表示使用系统默认。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="最大空闲连接数" type="number" value={form.maxIdleConns} onChange={(e) => setForm({ ...form, maxIdleConns: e.target.value })} />
+            <Text variant="secondary" size="xs">当没有请求时，源站保持等待的最大空闲连接数量，0表示使用系统默认。</Text>
+          </div>
         </div>
         <Textarea label="描述" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <div className="flex flex-wrap gap-4">
-          <Switch label="跟随源站端口" checked={form.followPort} onCheckedChange={(v) => setForm({ ...form, followPort: v })} />
-          <Switch label="启用 HTTP/2" checked={form.http2Enabled} onCheckedChange={(v) => setForm({ ...form, http2Enabled: v })} />
-          {form.id > 0 && <Switch label="启用源站" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />}
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap gap-4">
+            <Switch label="跟随源站端口" checked={form.followPort} onCheckedChange={(v) => setForm({ ...form, followPort: v })} />
+            <Switch label="启用 HTTP/2" checked={form.http2Enabled} onCheckedChange={(v) => setForm({ ...form, http2Enabled: v })} />
+            {form.id > 0 && <Switch label="启用源站" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />}
+          </div>
+          <Text variant="secondary" size="xs">选中后表示源站的端口保持和用户访问的服务端口保持一致；此时的源站地址中的端口号可以任意填写。</Text>
+          <Text variant="secondary" size="xs">选中后，表示源站支持HTTP/2协议。</Text>
         </div>
       </FormDialog>
       <ConfirmDialog

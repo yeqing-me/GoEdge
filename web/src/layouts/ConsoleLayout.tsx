@@ -12,7 +12,6 @@ import {
   Settings as GearIcon,
   Globe as GlobeIcon,
   Earth as GlobeSimpleIcon,
-  Info as InfoIcon,
   ListChecks as ListChecksIcon,
   ShieldCheck as ShieldCheckIcon,
   LogOut as SignOutIcon,
@@ -25,6 +24,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { MinimalScrollbarRail, useElementScroll } from '@/components/MinimalScrollbar'
 import { ThemeColorPicker } from '@/components/ThemeColorPicker'
 import {
   applyTheme,
@@ -63,6 +63,8 @@ export function ConsoleLayout() {
   const [sidebarSlide, setSidebarSlide] = useState<'left' | 'right' | null>(null)
   const previousDetailSidebarActiveRef = useRef(detailSidebarActive)
   const detailSidebarSlotRef = useRef<HTMLDivElement | null>(null)
+  const mainScrollRef = useRef<HTMLElement | null>(null)
+  const mainScroll = useElementScroll(mainScrollRef, location.pathname)
   const sidebarContextValue = useMemo(
     () => ({ slotRef: detailSidebarSlotRef, setDetailSidebarActive }),
     [],
@@ -470,15 +472,6 @@ export function ConsoleLayout() {
                   </Sidebar.Collapsible>
                 )
               })}
-              <Sidebar.MenuItem>
-                <Sidebar.MenuButton
-                  icon={InfoIcon}
-                  active={isPathActive('/about')}
-                  onClick={() => navigate('/about')}
-                >
-                  关于系统
-                </Sidebar.MenuButton>
-              </Sidebar.MenuItem>
             </Sidebar.Menu>
           </Sidebar.Group>
         </Sidebar.Content>
@@ -500,9 +493,9 @@ export function ConsoleLayout() {
             className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
           {detailSidebarActive && detailSidebarScroll.scrollable && (
-            <div className="pointer-events-none absolute right-0.5 top-4 bottom-4 w-1">
+            <div className="pointer-events-none absolute right-0 top-4 bottom-4 w-1">
               <div
-                className="absolute right-0 w-1 rounded-full bg-kumo-subtle/40"
+                className="absolute inset-x-0 rounded-full bg-muted-foreground/45"
                 style={{
                   height: `${detailSidebarScroll.ratio * 100}%`,
                   top: `${detailSidebarScroll.progress * (100 - detailSidebarScroll.ratio * 100)}%`,
@@ -578,17 +571,20 @@ export function ConsoleLayout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <Suspense
-            fallback={
-              <div className="flex min-h-[40vh] items-center justify-center text-kumo-subtle">
-                <Loader size="lg" aria-label="加载中" />
-              </div>
-            }
-          >
-            <Outlet />
-          </Suspense>
-        </main>
+        <div className="relative flex min-h-0 flex-1">
+          <main ref={mainScrollRef} className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <Suspense
+              fallback={
+                <div className="flex min-h-[40vh] items-center justify-center text-kumo-subtle">
+                  <Loader size="lg" aria-label="加载中" />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </main>
+          <MinimalScrollbarRail state={mainScroll} />
+        </div>
       </div>
     </Sidebar.Provider>
     </TooltipProvider>

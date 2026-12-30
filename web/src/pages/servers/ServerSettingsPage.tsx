@@ -88,29 +88,29 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
       { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
       { path: 'isOn', label: '启用内容压缩', type: 'switch' },
       { path: 'useDefaultTypes', label: '使用默认顺序', type: 'switch', description: '使用默认顺序（brotli、gzip、zstd、deflate）。' },
-      { path: 'types', label: '压缩算法', type: 'stringList', placeholder: 'gzip\ndeflate\nbrotli', description: '选择允许使用的压缩算法及其顺序。' },
+      { path: 'types', label: '压缩算法', type: 'stringList', placeholder: 'gzip\ndeflate\nbrotli', description: '选择支持的压缩算法和优先顺序，拖动图表排序。' },
       { path: 'level', label: '压缩级别', type: 'number', description: '压缩级别越高压缩率越高，但消耗更多CPU资源。' },
-      { path: 'decompressData', label: '解压已压缩内容', type: 'switch' },
-      { path: 'enablePartialContent', label: '支持Partial Content压缩', type: 'switch' },
+      { path: 'decompressData', label: '解压已压缩内容', type: 'switch', description: '支持对已压缩内容尝试重新使用新的算法压缩；不选中表示保留当前的压缩格式。' },
+      { path: 'enablePartialContent', label: '支持Partial Content压缩', type: 'switch', description: '支持对分片内容（PartialContent）的压缩；除非客户端有特殊要求，一般不需要启用。' },
       { path: 'gzipRef.isOn', label: '启用Gzip', type: 'switch' },
       { path: 'gzip.isOn', label: 'Gzip独立配置启用', type: 'switch' },
-      { path: 'gzip.level', label: 'Gzip级别', type: 'number' },
-      { path: 'gzip.minLength.count', label: 'Gzip最小长度数值', type: 'number' },
+      { path: 'gzip.level', label: 'Gzip级别', type: 'number', description: '级别越高，压缩比例越大。' },
+      { path: 'gzip.minLength.count', label: 'Gzip最小长度数值', type: 'number', description: '0表示不限制，内容长度从文件尺寸或Content-Length中获取。' },
       { path: 'gzip.minLength.unit', label: 'Gzip最小长度单位', type: 'select', options: [{ value: 'kb', label: 'KB' }, { value: 'mb', label: 'MB' }] },
-      { path: 'gzip.maxLength.count', label: 'Gzip最大长度数值', type: 'number' },
+      { path: 'gzip.maxLength.count', label: 'Gzip最大长度数值', type: 'number', description: '0表示不限制，内容长度从文件尺寸或Content-Length中获取。' },
       { path: 'gzip.maxLength.unit', label: 'Gzip最大长度单位', type: 'select', options: [{ value: 'kb', label: 'KB' }, { value: 'mb', label: 'MB' }] },
       { path: 'gzip.conds', label: 'Gzip匹配条件', type: 'json', rows: 5 },
       { path: 'deflateRef.isOn', label: '启用Deflate', type: 'switch' },
       { path: 'brotliRef.isOn', label: '启用Brotli', type: 'switch' },
-      { path: 'minLength.count', label: '内容最小长度', type: 'number' },
+      { path: 'minLength.count', label: '内容最小长度', type: 'number', description: '0表示不限制，内容长度从文件尺寸或Content-Length中获取。' },
       { path: 'minLength.unit', label: '最小长度单位', type: 'select', options: [{ value: 'kb', label: 'KB' }, { value: 'mb', label: 'MB' }] },
-      { path: 'maxLength.count', label: '内容最大长度', type: 'number' },
+      { path: 'maxLength.count', label: '内容最大长度', type: 'number', description: '0表示不限制，内容长度从文件尺寸或Content-Length中获取。' },
       { path: 'maxLength.unit', label: '最大长度单位', type: 'select', options: [{ value: 'kb', label: 'KB' }, { value: 'mb', label: 'MB' }] },
       { path: 'mimeTypes', label: '支持的MimeType', type: 'stringList', placeholder: 'text/*\napplication/json', description: '响应的Content-Type里包含这些MimeType的内容将会被压缩。' },
       { path: 'extensions', label: '支持的扩展名', type: 'stringList', placeholder: '.js\n.css', description: '含有这些扩展名的URL将会被压缩，不区分大小写。' },
       { path: 'exceptExtensions', label: '例外扩展名', type: 'stringList', description: '含有这些扩展名的URL将不会被压缩，不区分大小写。' },
       { path: 'conds', label: '匹配条件', type: 'json', rows: 5 },
-      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行处理；如果不填则表示支持所有的URL。' },
+      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行压缩处理；如果不填则表示支持所有的URL。' },
       { path: 'exceptURLPatterns', label: '例外URL', type: 'json', rows: 4, description: '如果填写了例外URL，表示这些URL跳过不做处理。' },
     ],
     load: valueLoad('compression'),
@@ -126,7 +126,7 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
       { path: 'checkOrigin', label: '同时检查Origin', type: 'switch', description: '如果请求没有指定Referer Header，则尝试检查Origin Header，多用于跨站调用。' },
       { path: 'allowDomains', label: '允许的来源域名', type: 'stringList', description: '允许的其他来源域名列表，比如 example.com、*.example.com。单个星号 * 表示允许所有域名。' },
       { path: 'denyDomains', label: '禁止的来源域名', type: 'stringList', description: '禁止的来源域名列表，比如 example.org、*.example.org；除了这些禁止的来源域名外，其他域名都会被允许，除非限定了允许的来源域名。' },
-      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行处理；如果不填则表示支持所有的URL。' },
+      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行压缩处理；如果不填则表示支持所有的URL。' },
       { path: 'exceptURLPatterns', label: '例外URL', type: 'json', rows: 4, description: '如果填写了例外URL，表示这些URL跳过不做处理。' },
     ],
     load: valueLoad('referers'),
@@ -137,8 +137,8 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
     fields: [
       { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
       { path: 'isOn', label: '启用UA名单', type: 'switch', description: '选中后表示开启UserAgent名单。' },
-      { path: 'filters', label: 'UA名单', type: 'json', rows: 6, description: '每行一个关键词；不区分大小写，支持 * 通配符；空行关键词表示空UserAgent。' },
-      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行处理；如果不填则表示支持所有的URL。' },
+      { path: 'filters', label: 'UA名单', type: 'json', rows: 6, description: '每行一个关键词；不区分大小写，比如Chrome；支持*通配符，比如*Firefox*；也支持空行关键词，表示空UserAgent。' },
+      { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示只对这些URL进行压缩处理；如果不填则表示支持所有的URL。' },
       { path: 'exceptURLPatterns', label: '例外URL', type: 'json', rows: 4, description: '如果填写了例外URL，表示这些URL跳过不做处理。' },
     ],
     load: valueLoad('userAgent'),
@@ -175,9 +175,9 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
     fields: [
       { path: 'isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
       { path: 'isOn', label: '启用访客IP设置', type: 'switch', description: '选中后，表示使用自定义的请求变量获取客户端IP。' },
-      { path: 'type', label: '获取IP方式', type: 'select', options: [{ value: 'default', label: '直接获取' }, { value: 'proxy', label: '从上级代理中获取' }, { value: 'requestHeader', label: '从请求报头中读取' }, { value: 'variable', label: '[自定义变量]' }], description: '直接获取：用户直接访问边缘节点；从上级代理中获取：上级代理传递的请求报头中必须包含 X-Forwarded-For 或 X-Real-IP 信息；从请求报头中读取：从自定义请求报头读取客户端IP。' },
+      { path: 'type', label: '获取IP方式', type: 'select', options: [{ value: 'default', label: '直接获取' }, { value: 'proxy', label: '从上级代理中获取' }, { value: 'requestHeader', label: '从请求报头中读取' }, { value: 'variable', label: '[自定义变量]' }], description: (value) => value === 'default' ? '用户直接访问边缘节点，即 "用户 --> 边缘节点" 模式，这时候系统会试图从直接的连接中读取到客户端IP地址。' : value === 'proxy' ? '用户和边缘节点之间有别的代理服务转发，即 "用户 --> [第三方代理服务] --> 边缘节点"，这时候只能从上级代理中获取传递的IP地址；上级代理传递的请求报头中必须包含 X-Forwarded-For 或 X-Real-IP 信息。' : value === 'requestHeader' ? '从自定义请求报头读取客户端IP。' : '通过自定义变量来获取客户端真实的IP地址。' },
       { path: 'requestHeaderName', label: '请求报头', description: '请输入包含有客户端IP的请求报头，需要注意大小写，常见的有 X-Forwarded-For、X-Real-IP、X-Client-IP 等。' },
-      { path: 'value', label: '读取IP变量值', description: '通过此变量获取用户的IP地址。比如通过报头传递IP的情形，可以使用 ${header.你的自定义报头}。' },
+      { path: 'value', label: '读取IP变量值', description: '通过此变量获取用户的IP地址。具体可用的请求变量列表可参考官方网站文档；比如通过报头传递IP的情形，可以使用 ${header.你的自定义报头}（类似于 ${header.X-Forwarded-For}，需要注意大小写规范）。' },
     ],
     load: valueLoad('remoteAddr'),
     build: valueBuild,
@@ -236,7 +236,14 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
         path: 'defaultCaptchaType',
         label: '人机识别验证方式',
         type: 'select',
-        description: '使用系统默认的设置。你需要在入站规则中添加规则集来决定哪些请求需要人机识别验证。',
+        description: (value) => {
+          const suffix = '你需要在入站规则中添加规则集来决定哪些请求需要人机识别验证。'
+          if (value === 'default') return `通过输入验证码来验证人机。${suffix}`
+          if (value === 'oneClick') return `通过点击界面元素来验证人机。${suffix}`
+          if (value === 'slide') return `通过滑动方块解锁来验证人机。${suffix}`
+          if (value === 'geetest') return `使用极验-行为验提供的人机验证方式。${suffix}`
+          return `使用系统默认的设置。${suffix}`
+        },
         options: [
           { value: 'none', label: '使用系统默认的设置' },
           { value: 'default', label: '默认' },
@@ -313,8 +320,8 @@ export const SERVER_SECTION_META: Record<string, SectionMeta> = {
       { path: 'isOn', label: '启用静态资源分发', type: 'switch' },
       { path: 'dir', label: '静态资源根目录', description: '可以访问此根目录下的静态资源。' },
       { path: 'indexes', label: '首页文件', type: 'stringList', description: '在URL中只有目录没有文件名时默认查找的首页文件。' },
-      { path: 'stripPrefix', label: '去除URL前缀', description: '可以把请求的路径部分前缀去除后再查找文件。' },
-      { path: 'decodePath', label: '路径解码', type: 'switch', description: '是否对请求路径进行URL解码后再查找文件。' },
+      { path: 'stripPrefix', label: '去除URL前缀', description: '可以把请求的路径部分前缀去除后再查找文件，比如把 /web/app/index.html 去除前缀 /web 后就变成 /app/index.html。' },
+      { path: 'decodePath', label: '路径解码', type: 'switch', description: '是否对请求路径进行URL解码，比如把 /Web+App+Browser.html 解码成 /Web App Browser.html 再查找文件。' },
       { path: 'isBreak', label: '终止请求', type: 'switch', description: '在找不到要访问的文件的情况下是否终止请求并返回404，如果选择终止请求，则不再尝试反向代理等设置。' },
       { path: 'exceptHiddenFiles', label: '排除隐藏文件', type: 'switch', description: '排除以点（.）符号开头的隐藏目录或文件，比如 /.git/logs/HEAD。' },
       { path: 'onlyURLPatterns', label: '限制URL', type: 'json', rows: 4, description: '如果填写了限制URL，表示仅支持通过这些URL访问。' },
@@ -438,12 +445,15 @@ function SectionsPage({ section }: { section: string }) {
         )}
         <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
           {users.length > 0 && (
-            <Select
-              label="所属用户"
-              value={userId}
-              onValueChange={(v) => setUserId(String(v ?? '0'))}
-              items={[{ value: '0', label: '不指定用户' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
-            />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="所属用户"
+                value={userId}
+                onValueChange={(v) => setUserId(String(v ?? '0'))}
+                items={[{ value: '0', label: '不指定用户' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+              />
+              <Text variant="secondary" size="xs">此操作同时会将与当前网站相关联的证书等数据自动修改为此用户所属。</Text>
+            </div>
           )}
           <Input label="网站名称" value={name} onChange={(e) => setName(e.target.value)} />
           <Select
@@ -453,7 +463,10 @@ function SectionsPage({ section }: { section: string }) {
             items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
           />
           {Number(clusterId) !== Number(server.clusterId) && (
-            <Switch label="保留原集群配置" checked={keepOldConfigs} onCheckedChange={setKeepOldConfigs} />
+            <div className="flex flex-col gap-1">
+              <Switch label="保留原集群配置" checked={keepOldConfigs} onCheckedChange={setKeepOldConfigs} />
+              <Text variant="secondary" size="xs">选中表示在先前的集群节点上仍然保留当前网站的配置，直至节点配置全部刷新时才会删除；不选中，则表示立即删除原集群上关于当前网站的配置。</Text>
+            </div>
           )}
           {groups.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -475,7 +488,10 @@ function SectionsPage({ section }: { section: string }) {
             </div>
           )}
           <Input label="备注描述" value={description} onChange={(e) => setDescription(e.target.value)} />
-          <Switch label="启用网站" checked={isOn} onCheckedChange={setIsOn} />
+          <div className="flex flex-col gap-1">
+            <Switch label="启用网站" checked={isOn} onCheckedChange={setIsOn} />
+            <Text variant="secondary" size="xs">可以使用此选项整体关闭当前网站。</Text>
+          </div>
           <div>
             <Button variant="primary" loading={saving} onClick={save}>
               保存基础设置
@@ -516,7 +532,10 @@ function SectionsPage({ section }: { section: string }) {
         {error && <ErrorBanner message={error} />}
         {notice && <SuccessBanner message={notice} />}
         <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-          <Textarea label="绑定域名" rows={10} value={domainsText} onChange={(e) => setDomainsText(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <Textarea label="绑定域名" rows={10} value={domainsText} onChange={(e) => setDomainsText(e.target.value)} />
+            <Text variant="secondary" size="xs">用户可以通过这些域名访问当前网站。</Text>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" loading={saving} onClick={save}>
               保存
@@ -764,7 +783,10 @@ function TransportProtocolSection({ protocol }: { protocol: 'tcp' | 'tls' | 'udp
               />
               <div className="flex flex-col justify-end gap-2">
                 <Switch label="启用HTTP/2" checked={Boolean(sslPolicy.http2Enabled)} onCheckedChange={(v) => setSslPolicy({ ...sslPolicy, http2Enabled: v })} />
-                <Switch label="OCSP Stapling" checked={Boolean(sslPolicy.ocspIsOn)} onCheckedChange={(v) => setSslPolicy({ ...sslPolicy, ocspIsOn: v })} />
+                <div className="flex flex-col gap-1">
+                  <Switch label="OCSP Stapling" checked={Boolean(sslPolicy.ocspIsOn)} onCheckedChange={(v) => setSslPolicy({ ...sslPolicy, ocspIsOn: v })} />
+                  <Text variant="secondary" size="xs">选中表示启用OCSP Stapling。</Text>
+                </div>
               </div>
             </div>
             <div className="flex flex-col gap-2">
@@ -961,11 +983,14 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
             defaultPort="80"
             onChange={(next) => changeHttp({ ...http, listen: next })}
           />
-          <Switch
-            label="强制跳转到 HTTPS"
-            checked={Boolean(redirect.isOn)}
-            onCheckedChange={(v) => changeRedirect({ ...redirect, isOn: v })}
-          />
+          <div className="flex flex-col gap-1">
+            <Switch
+              label="强制跳转到 HTTPS"
+              checked={Boolean(redirect.isOn)}
+              onCheckedChange={(v) => changeRedirect({ ...redirect, isOn: v })}
+            />
+            <Text variant="secondary" size="xs">开启后，所有HTTP的请求都会自动跳转到对应的HTTPS URL上。</Text>
+          </div>
           {Boolean(redirect.isOn) && (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -975,46 +1000,58 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
                   value={String(redirect.status ?? 0)}
                   onChange={(e) => changeRedirect({ ...redirect, status: Number(e.target.value) || 0 })}
                 />
-                <Input
-                  label="目标 Host（可选）"
-                  value={String(redirect.host ?? '')}
-                  onChange={(e) => changeRedirect({ ...redirect, host: e.target.value })}
-                />
-                <Input
-                  label="目标端口（可选）"
-                  type="number"
-                  value={String(redirect.port ?? '')}
-                  onChange={(e) => changeRedirect({ ...redirect, port: Number(e.target.value) || 0 })}
-                />
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="目标 Host（可选）"
+                    value={String(redirect.host ?? '')}
+                    onChange={(e) => changeRedirect({ ...redirect, host: e.target.value })}
+                  />
+                  <Text variant="secondary" size="xs">默认和用户正在访问的域名或IP地址一致，不填写就表示使用当前的域名。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="目标端口（可选）"
+                    type="number"
+                    value={String(redirect.port ?? '')}
+                    onChange={(e) => changeRedirect({ ...redirect, port: Number(e.target.value) || 0 })}
+                  />
+                  <Text variant="secondary" size="xs">默认端口为443。</Text>
+                </div>
               </div>
-              <Textarea
-                label="仅跳转域名（每行一个，可选）"
-                rows={2}
-                value={Array.isArray(redirect.onlyDomains) ? (redirect.onlyDomains as string[]).join('\n') : ''}
-                onChange={(e) =>
-                  changeRedirect({
-                    ...redirect,
-                    onlyDomains: e.target.value
-                      .split(/[\n,]+/)
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
-              <Textarea
-                label="排除域名（每行一个，可选）"
-                rows={2}
-                value={Array.isArray(redirect.exceptDomains) ? (redirect.exceptDomains as string[]).join('\n') : ''}
-                onChange={(e) =>
-                  changeRedirect({
-                    ...redirect,
-                    exceptDomains: e.target.value
-                      .split(/[\n,]+/)
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  })
-                }
-              />
+              <div className="flex flex-col gap-1">
+                <Textarea
+                  label="仅跳转域名（每行一个，可选）"
+                  rows={2}
+                  value={Array.isArray(redirect.onlyDomains) ? (redirect.onlyDomains as string[]).join('\n') : ''}
+                  onChange={(e) =>
+                    changeRedirect({
+                      ...redirect,
+                      onlyDomains: e.target.value
+                        .split(/[\n,]+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+                <Text variant="secondary" size="xs">如果填写了允许的域名，那么只有这些域名可以自动跳转。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Textarea
+                  label="排除域名（每行一个，可选）"
+                  rows={2}
+                  value={Array.isArray(redirect.exceptDomains) ? (redirect.exceptDomains as string[]).join('\n') : ''}
+                  onChange={(e) =>
+                    changeRedirect({
+                      ...redirect,
+                      exceptDomains: e.target.value
+                        .split(/[\n,]+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                />
+                <Text variant="secondary" size="xs">如果填写了排除的域名，那么这些域名将不跳转。</Text>
+              </div>
             </>
           )}
           <ConfigForm value={config} onChange={setConfig} fields={[]} />
@@ -1072,6 +1109,7 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
       </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
+      <Text variant="secondary" size="sm">提醒：HTTP/2、证书等信息修改后，可能需要清空浏览器缓存后才能浏览效果。</Text>
       <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
         <Switch label="启用HTTPS" checked={Boolean(https.isOn)} onCheckedChange={(v) => changeHttps({ ...https, isOn: v, listen })} />
         <ListenAddressEditor
@@ -1098,7 +1136,10 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
             <Switch label="开启HTTP/3" checked={Boolean(policy.http3Enabled)} onCheckedChange={(v) => changePolicy({ ...policy, http3Enabled: v })} />
           </div>
         </div>
-        <Switch label="OCSP Stapling" checked={Boolean(policy.ocspIsOn)} onCheckedChange={(v) => changePolicy({ ...policy, ocspIsOn: v })} />
+        <div className="flex flex-col gap-1">
+          <Switch label="OCSP Stapling" checked={Boolean(policy.ocspIsOn)} onCheckedChange={(v) => changePolicy({ ...policy, ocspIsOn: v })} />
+          <Text variant="secondary" size="xs">选中表示启用OCSP Stapling。</Text>
+        </div>
         <ConfigForm
           value={policy}
           onChange={changePolicy}
@@ -1115,7 +1156,7 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
             },
             { path: 'cipherSuitesIsOn', label: '自定义加密套件', type: 'switch', description: '点击可选套件添加。' },
             { path: 'cipherSuites', label: '加密算法套件（CipherSuites）', type: 'stringList' },
-            { path: 'hsts', label: 'HSTS配置', type: 'json', rows: 5 },
+            { path: 'hsts', label: 'HSTS配置', type: 'json', rows: 5, description: '开启后，会自动在响应Header中加入 Strict-Transport-Security: max-age=...; includeSubDomains; preload。HSTS有效时间可选[1年/365天]、[6个月/182.5天]、[1个月/30天]。如果没有设置域名的话，则默认支持所有的域名。' },
             { path: 'clientCARefs', label: '客户端认证CA证书', type: 'json', rows: 4, description: '用来校验客户端证书以增强安全性，通常不需要设置。' },
           ]}
           jsonRows={6}
@@ -1186,38 +1227,50 @@ function ProtocolSection({ isHTTPS }: { isHTTPS: boolean }) {
                 </div>
               )}
             </div>
-            <Select
-              label="证书用户"
-              value={acmeUserId}
-              onValueChange={(v) => setAcmeUserId(String(v ?? ''))}
-              items={[
-                { value: '', label: '新用户（填写邮箱）' },
-                ...acmeUsers.map((user) => ({
-                  value: String(user.id),
-                  label: `${user.email}${user.description ? ` (${user.description})` : ''}`,
-                })),
-              ]}
-            />
-            {!acmeUserId && (
-              <Input
-                label="用户邮箱 *"
-                type="email"
-                value={userEmail}
-                onChange={(e) => setUserEmail(e.target.value)}
-              />
-            )}
-            <Switch label="异步申请证书" checked={asyncCreateCert} onCheckedChange={setAsyncCreateCert} />
-            {asyncCreateCert && (
+            <div className="flex flex-col gap-1">
               <Select
-                label="证书类型"
-                value={providerCode}
-                onValueChange={(v) => setProviderCode(String(v ?? 'letsencrypt'))}
-                items={
-                  providers.length > 0
-                    ? providers.map((provider) => ({ value: provider.code, label: provider.name }))
-                    : [{ value: 'letsencrypt', label: "Let's Encrypt" }]
-                }
+                label="证书用户"
+                value={acmeUserId}
+                onValueChange={(v) => setAcmeUserId(String(v ?? ''))}
+                items={[
+                  { value: '', label: '新用户（填写邮箱）' },
+                  ...acmeUsers.map((user) => ({
+                    value: String(user.id),
+                    label: `${user.email}${user.description ? ` (${user.description})` : ''}`,
+                  })),
+                ]}
               />
+              <Text variant="secondary" size="xs">用来申请证书的用户。</Text>
+            </div>
+            {!acmeUserId && (
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="用户邮箱 *"
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">用来申请证书的用户邮箱，可以任意填写，只要格式正确即可。</Text>
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              <Switch label="异步申请证书" checked={asyncCreateCert} onCheckedChange={setAsyncCreateCert} />
+              <Text variant="secondary" size="xs">建议域名多的时候勾选，异步并发执行证书申请，申请成功后会自动绑定到服务。</Text>
+            </div>
+            {asyncCreateCert && (
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="证书类型"
+                  value={providerCode}
+                  onValueChange={(v) => setProviderCode(String(v ?? 'letsencrypt'))}
+                  items={
+                    providers.length > 0
+                      ? providers.map((provider) => ({ value: provider.code, label: provider.name }))
+                      : [{ value: 'letsencrypt', label: "Let's Encrypt" }]
+                  }
+                />
+                <Text variant="secondary" size="xs">选择证书类型。</Text>
+              </div>
             )}
           </>
         )}
@@ -1293,17 +1346,20 @@ function ServerDNSSection() {
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {domainName && (
-        <Text variant="secondary" size="sm">
-          DNS域名: {domainName}
-        </Text>
+        <div className="flex flex-col gap-1">
+          <Text variant="secondary" size="sm">
+            DNS域名: {domainName}
+          </Text>
+          <Text variant="secondary" size="xs">你需要为你的每个网站域名设置一个CNAME解析，值为上面内容。</Text>
+        </div>
       )}
       <div className="max-w-xl border-t border-kumo-line pt-5">
         <ConfigForm
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'dnsName', label: 'DNS子域名' },
-            { path: 'supportCNAME', label: '支持 CNAME 访问', type: 'switch' },
+            { path: 'dnsName', label: 'DNS子域名', description: '英文字母、数字的组合，最长30个字符。' },
+            { path: 'supportCNAME', label: '支持 CNAME 访问', type: 'switch', description: '选中后表示允许任意域名使用此服务的CNAME直接访问此服务。需要节点服务器可以正确解析DNS记录。在严格匹配域名时才会生效。此选项可能导致安全问题，请谨慎开启。' },
           ]}
         />
       </div>
@@ -1378,7 +1434,10 @@ function ReverseProxySection() {
         <Text variant="heading" as="h3">
           反向代理设置
         </Text>
-        <Switch label="启用反向代理" checked={Boolean(ref.isOn)} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
+        <div className="flex flex-col gap-1">
+          <Switch label="启用反向代理" checked={Boolean(ref.isOn)} onCheckedChange={(v) => setRef({ ...ref, isOn: v })} />
+          <Text variant="secondary" size="xs">选中后，所有源站设置才会生效。</Text>
+        </div>
         <ConfigForm
           value={config}
           onChange={setConfig}
@@ -1392,11 +1451,17 @@ function ReverseProxySection() {
                 { value: '1', label: '使用源站 Host' },
                 { value: '2', label: '自定义 Host' },
               ],
+              description: (value) =>
+                value === '1'
+                  ? '请求源站时的主机名（Host），用于修改源站接收到的域名，"跟随源站"是指源站接收到的域名仍然是填写的源站地址中的信息，不随代理服务域名改变而改变。'
+                  : value === '2'
+                    ? '请求源站时的主机名（Host），用于修改源站接收到的域名，自定义Host内容中支持请求变量。'
+                    : '请求源站时的主机名（Host），用于修改源站接收到的域名，"跟随CDN域名"是指源站接收到的域名和当前CDN访问域名保持一致。',
             },
-            { path: 'requestHost', label: '自定义回源 Host' },
-            { path: 'requestHostExcludingPort', label: '回源 Host 不含端口', type: 'switch' },
-            { path: 'requestURI', label: '回源 URI' },
-            { path: 'stripPrefix', label: '去除路径前缀' },
+            { path: 'requestHost', label: '自定义回源 Host', description: '自定义Host内容中支持请求变量。' },
+            { path: 'requestHostExcludingPort', label: '回源 Host 不含端口', type: 'switch', description: '选中后表示移除回源主机名中的端口部分。' },
+            { path: 'requestURI', label: '回源 URI', description: '${requestURI}为完整的请求URI，可以使用类似于"${requestURI}?arg1=value1&arg2=value2"的形式添加你的参数。' },
+            { path: 'stripPrefix', label: '去除路径前缀', description: '可以把请求的路径部分前缀去除后再查找文件，比如把 /web/app/index.html 去除前缀 /web 后就变成 /app/index.html。' },
             {
               path: 'scheduling.code',
               label: '调度算法',
@@ -1407,8 +1472,16 @@ function ReverseProxySection() {
                 { value: 'hash', label: 'Hash' },
                 { value: 'sticky', label: 'Sticky' },
               ],
+              description: (value) =>
+                value === 'roundRobin'
+                  ? '根据权重，依次分配源站。'
+                  : value === 'hash'
+                    ? '根据自定义的键值的Hash值分配源站。'
+                    : value === 'sticky'
+                      ? '利用Cookie、URL参数或者HTTP Header来指定源站。'
+                      : '根据权重设置随机分配源站。',
             },
-            { path: 'scheduling.options.key', label: 'Hash 计算变量', placeholder: '${remoteAddr}' },
+            { path: 'scheduling.options.key', label: 'Hash 计算变量', placeholder: '${remoteAddr}', description: '用来计算Hash的字符串，其中可以使用变量。' },
             {
               path: 'scheduling.options.type',
               label: 'Sticky 类型',
@@ -1419,21 +1492,21 @@ function ReverseProxySection() {
                 { value: 'header', label: 'Header' },
               ],
             },
-            { path: 'scheduling.options.param', label: 'Sticky 参数名' },
+            { path: 'scheduling.options.param', label: 'Sticky 参数名', description: '记录或指定源站的参数名，只能是英文字母和数字的组合，不允许有下划线（因为在HTTP Header中下划线是不标准的）。' },
             ...(String(scheduling.code || '') === 'sticky' || !scheduling.code
               ? []
               : []),
-            { path: 'autoFlush', label: '自动刷新缓冲区', type: 'switch' },
-            { path: 'followRedirects', label: '回源跟随重定向', type: 'switch' },
-            { path: 'retry50X', label: '50x 重试', type: 'switch' },
-            { path: 'retry40X', label: '40x 重试', type: 'switch' },
+            { path: 'autoFlush', label: '自动刷新缓冲区', type: 'switch', description: '开启后将自动刷新缓冲区数据到客户端，在类似于SSE（server-sent events）等场景下很有用。' },
+            { path: 'followRedirects', label: '回源跟随重定向', type: 'switch', description: '选中后，自动读取源站跳转后的网页内容。' },
+            { path: 'retry50X', label: '50x 重试', type: 'switch', description: '选中后，表示当源站返回状态码为50X（比如502、504等）时，自动重试其他源站。' },
+            { path: 'retry40X', label: '40x 重试', type: 'switch', description: '选中后，表示当源站返回状态码为40X（403或404）时，自动重试其他源站。' },
             { path: 'maxFails', label: '最多失败次数', type: 'number' },
-            { path: 'maxConns', label: '最大并发连接数', type: 'number' },
-            { path: 'maxIdleConns', label: '最大空闲连接数', type: 'number' },
-            { path: 'connTimeout.count', label: '连接超时时间', type: 'number' },
-            { path: 'readTimeout.count', label: '读取超时时间', type: 'number' },
-            { path: 'idleTimeout.count', label: '空闲连接超时时间', type: 'number' },
-            { path: 'addHeaders', label: '附加请求头', type: 'stringList' },
+            { path: 'maxConns', label: '最大并发连接数', type: 'number', description: '源站可以接受到的最大并发连接数，0表示使用系统默认。' },
+            { path: 'maxIdleConns', label: '最大空闲连接数', type: 'number', description: '当没有请求时，源站保持等待的最大空闲连接数量，0表示使用系统默认。' },
+            { path: 'connTimeout.count', label: '连接超时时间', type: 'number', description: '连接源站失败的最大超时时间，0表示不限制。' },
+            { path: 'readTimeout.count', label: '读取超时时间', type: 'number', description: '读取内容时的最大超时时间，0表示不限制。' },
+            { path: 'idleTimeout.count', label: '空闲连接超时时间', type: 'number', description: '源站保持等待的空闲超时时间，0表示使用默认时间。' },
+            { path: 'addHeaders', label: '附加请求头', type: 'stringList', description: '选中后，会自动向源站请求添加这些报头，以便于源站获取客户端信息。' },
           ]}
         />
         <div>
@@ -1615,29 +1688,58 @@ function LocationsSection() {
       )}
 
       <FormDialog open={open} onOpenChange={setOpen} title="添加路由规则" loading={saving} onSubmit={create}>
-        <Input label="名称" value={name} onChange={(e) => setName(e.target.value)} />
-        <Select
-          label="匹配类型"
-          value={patternType}
-          onValueChange={(v) => setPatternType(String(v ?? '1'))}
-          items={[
-            { value: '1', label: '匹配前缀' },
-            { value: '2', label: '精准匹配' },
-            { value: '3', label: '正则表达式匹配' },
-            { value: '4', label: '匹配后缀' },
-          ]}
-        />
-        <Input label="匹配路径 *" value={pattern} onChange={(e) => setPattern(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="名称" value={name} onChange={(e) => setName(e.target.value)} />
+          <Text variant="secondary" size="xs">可以用来说明此规则用途。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="匹配类型"
+            value={patternType}
+            onValueChange={(v) => setPatternType(String(v ?? '1'))}
+            items={[
+              { value: '1', label: '匹配前缀' },
+              { value: '2', label: '精准匹配' },
+              { value: '3', label: '正则表达式匹配' },
+              { value: '4', label: '匹配后缀' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {patternType === '1'
+              ? '带有此前缀的路径才会被匹配。'
+              : patternType === '2'
+                ? '带此路径完全一样的路径才会被匹配。'
+                : patternType === '3'
+                  ? '通过正则表达式来匹配路径。'
+                  : '带有此后缀的路径才会被匹配。'}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="匹配路径 *" value={pattern} onChange={(e) => setPattern(e.target.value)} />
+          <Text variant="secondary" size="xs">路径通常以斜杠(/)开头，比如/hello。如果匹配类型是正则表达式匹配，则可以是一个正则表达式。</Text>
+        </div>
         <Input label="描述" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Textarea
-          label="限定域名（每行一个，可选）"
-          rows={3}
-          value={domains}
-          onChange={(e) => setDomains(e.target.value)}
-        />
-        <Switch label="忽略大小写" checked={caseInsensitive} onCheckedChange={setCaseInsensitive} />
-        <Switch label="反向匹配" checked={reverse} onCheckedChange={setReverse} />
-        <Switch label="匹配后终止向下匹配" checked={isBreak} onCheckedChange={setIsBreak} />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="限定域名（每行一个，可选）"
+            rows={3}
+            value={domains}
+            onChange={(e) => setDomains(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">默认不需要填写，表示支持所有域名。如果填写了专属域名，表示当前路由规则只会在所列的专属域名被访问时才生效。支持普通域名（example.com）、泛域名（*.example.com）、域名后缀（以点号开头，如.example.com）和正则表达式（以波浪号开头，如~.*.example.com）；如果域名后有端口，请加上端口号。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="忽略大小写" checked={caseInsensitive} onCheckedChange={setCaseInsensitive} />
+          <Text variant="secondary" size="xs">选中表示匹配规则中的路径中的英文字母不区分大小写。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="反向匹配" checked={reverse} onCheckedChange={setReverse} />
+          <Text variant="secondary" size="xs">选中表示匹配所有不符合规则的路径。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="匹配后终止向下匹配" checked={isBreak} onCheckedChange={setIsBreak} />
+          <Text variant="secondary" size="xs">如果选中了此选项，一旦匹配成功，不会继续匹配其他的路由规则。</Text>
+        </div>
         <div className="flex flex-col gap-3 border-t border-kumo-line pt-3">
           <Text variant="heading" as="h3">
             匹配条件

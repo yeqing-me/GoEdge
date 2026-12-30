@@ -64,11 +64,11 @@ export function LogSettingsPage() {
             value={config}
             onChange={setConfig}
             fields={[
-              { path: 'canChange', label: '允许再次修改配置', type: 'switch' },
+              { path: 'canChange', label: '允许再次修改配置', type: 'switch', description: '选中后，允许再次修改删除、清理等相关设置；取消选中后，不能再次修改删除、清理等相关设置，防止攻击者用来擦除日志。' },
               { path: 'canClean', label: '允许清理日志', type: 'switch' },
               { path: 'canDelete', label: '允许删除日志', type: 'switch' },
-              { path: 'days', label: '自动保存天数', type: 'number' },
-              { path: 'capacity.count', label: '容量上限数值', type: 'number' },
+              { path: 'days', label: '自动保存天数', type: 'number', description: '超过此天数的日志将会被自动清理，0表示不自动清理。' },
+              { path: 'capacity.count', label: '容量上限数值', type: 'number', description: '超出此容量限制后将会发送提醒。' },
               {
                 path: 'capacity.unit',
                 label: '容量单位',
@@ -171,11 +171,14 @@ export function LogCleanPage() {
             </Text>
             <Text size="sm">{size?.sizeText || '0 B'}</Text>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <Input label="清理多少天前的日志" type="number" value={days} onChange={(e) => setDays(e.target.value)} className="w-48" />
-            <Button variant="secondary" loading={saving} onClick={cleanDays}>
-              清理历史日志
-            </Button>
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <Input label="清理多少天前的日志" type="number" value={days} onChange={(e) => setDays(e.target.value)} className="w-48" />
+              <Button variant="secondary" loading={saving} onClick={cleanDays}>
+                清理历史日志
+              </Button>
+            </div>
+            <Text variant="secondary" size="xs">表示清除此天数以外的日志数据。</Text>
           </div>
           <div className="border-t border-kumo-line pt-5">
             <Button variant="destructive" loading={saving} onClick={() => setAllOpen(true)}>

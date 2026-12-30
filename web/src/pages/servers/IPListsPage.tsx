@@ -311,22 +311,37 @@ export function IPListsPage() {
 
       <FormDialog open={createOpen} onOpenChange={setCreateOpen} title="创建 IP名单" loading={saving} onSubmit={handleCreateList}>
         <Input label="名单名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-        <Select
-          label="类型"
-          value={type}
-          onValueChange={(v) => setType(String(v ?? 'black'))}
-          items={[
-            { value: 'black', label: '黑名单' },
-            { value: 'white', label: '白名单' },
-            { value: 'grey', label: '灰名单' },
-          ]}
-        />
-        <Switch label="全局生效" checked={isGlobal} onCheckedChange={setIsGlobal} />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="类型"
+            value={type}
+            onValueChange={(v) => setType(String(v ?? 'black'))}
+            items={[
+              { value: 'black', label: '黑名单' },
+              { value: 'white', label: '白名单' },
+              { value: 'grey', label: '灰名单' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {type === 'white'
+              ? '白名单中的IP将会自动放行，优先级高于黑名单。'
+              : type === 'grey'
+                ? '灰名单中的IP仅作为记录和观察使用，不影响黑名单和白名单的作用。'
+                : '黑名单中的IP将会被禁止访问。'}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="全局生效" checked={isGlobal} onCheckedChange={setIsGlobal} />
+          <Text variant="secondary" size="xs">选中后，所有网站都自动使用此名单，不需要再次绑定；否则只有在WAF策略中绑定此名单后才会生效。</Text>
+        </div>
         <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormDialog>
 
       <FormDialog open={addIPOpen} onOpenChange={setAddIPOpen} title="添加 IP条目" loading={saving} onSubmit={handleAddIP}>
-        <Input label="IP地址 / 起始 IP *" placeholder="例如：1.2.3.4" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="IP地址 / 起始 IP *" placeholder="例如：1.2.3.4" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+          <Text variant="secondary" size="xs">支持IPv4和IPv6；支持三种格式：单个IP（比如192.168.1.100）、IP范围（比如192.168.1.1-192.168.1.255）、CIDR（比如192.168.1.1/24）。</Text>
+        </div>
         <Input label="结束 IP（可选，填写表示 IP 段）" value={ipTo} onChange={(e) => setIpTo(e.target.value)} />
         <Input label="原因备注" value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>

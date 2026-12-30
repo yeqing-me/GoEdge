@@ -377,6 +377,7 @@ export function ServerDomainsPage() {
               <Text variant="secondary" size="sm">
                 该站点已绑定的加速域名，可勾选多个域名批量申请证书、批量删除，或行内绑定已有证书
               </Text>
+              <Text variant="secondary" size="xs">用户可以通过这些域名访问当前网站。</Text>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -581,12 +582,15 @@ export function ServerDomainsPage() {
         loading={saving}
         onSubmit={submitAddDomain}
       >
-        <Input
-          label="域名 *"
-          placeholder="example.com"
-          value={addDomainText}
-          onChange={(e) => setAddDomainText(e.target.value)}
-        />
+        <div className="flex flex-col gap-1">
+          <Input
+            label="域名 *"
+            placeholder="example.com"
+            value={addDomainText}
+            onChange={(e) => setAddDomainText(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">请输入单个域名，比如example.com、www.example.com，不要包含http://或https://或端口号；也可以使用泛域名，比如*.example.com。</Text>
+        </div>
       </FormDialog>
 
       <FormDialog
@@ -597,13 +601,16 @@ export function ServerDomainsPage() {
         loading={saving}
         onSubmit={submitBatchAdd}
       >
-        <Textarea
-          label="域名列表 *"
-          rows={6}
-          placeholder={'example.com\nexample.org'}
-          value={batchDomainsText}
-          onChange={(e) => setBatchDomainsText(e.target.value)}
-        />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="域名列表 *"
+            rows={6}
+            placeholder={'example.com\nexample.org'}
+            value={batchDomainsText}
+            onChange={(e) => setBatchDomainsText(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">每行一个域名，比如example.com、www.example.com，不要包含http://或https://或端口号；也可以使用泛域名，比如*.example.com。</Text>
+        </div>
       </FormDialog>
 
       <ConfirmDialog
@@ -678,38 +685,50 @@ export function ServerDomainsPage() {
                 ))}
               </div>
             </div>
-            <Select
-              label="证书用户"
-              value={acmeUserId}
-              onValueChange={(value) => setAcmeUserId(String(value ?? ''))}
-              items={[
-                { value: '', label: '新用户（填写邮箱）' },
-                ...acmeUsers.map((user) => ({
-                  value: String(user.id),
-                  label: `${user.email}${user.description ? ` (${user.description})` : ''}`,
-                })),
-              ]}
-            />
-            {!acmeUserId && (
-              <Input
-                label="用户邮箱 *"
-                type="email"
-                value={userEmail}
-                onChange={(e) => setUserEmail(e.target.value)}
-              />
-            )}
-            <Switch label="异步申请证书" checked={asyncCreateCert} onCheckedChange={setAsyncCreateCert} />
-            {asyncCreateCert && (
+            <div className="flex flex-col gap-1">
               <Select
-                label="证书类型"
-                value={providerCode}
-                onValueChange={(value) => setProviderCode(String(value ?? 'letsencrypt'))}
-                items={
-                  providers.length > 0
-                    ? providers.map((provider) => ({ value: provider.code, label: provider.name }))
-                    : [{ value: 'letsencrypt', label: "Let's Encrypt" }]
-                }
+                label="证书用户"
+                value={acmeUserId}
+                onValueChange={(value) => setAcmeUserId(String(value ?? ''))}
+                items={[
+                  { value: '', label: '新用户（填写邮箱）' },
+                  ...acmeUsers.map((user) => ({
+                    value: String(user.id),
+                    label: `${user.email}${user.description ? ` (${user.description})` : ''}`,
+                  })),
+                ]}
               />
+              <Text variant="secondary" size="xs">用来申请证书的用户。</Text>
+            </div>
+            {!acmeUserId && (
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="用户邮箱 *"
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">用来申请证书的用户邮箱，可以任意填写，只要格式正确即可。</Text>
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              <Switch label="异步申请证书" checked={asyncCreateCert} onCheckedChange={setAsyncCreateCert} />
+              <Text variant="secondary" size="xs">建议域名多的时候勾选，异步并发执行证书申请，申请成功后会自动绑定到服务。</Text>
+            </div>
+            {asyncCreateCert && (
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="证书类型"
+                  value={providerCode}
+                  onValueChange={(value) => setProviderCode(String(value ?? 'letsencrypt'))}
+                  items={
+                    providers.length > 0
+                      ? providers.map((provider) => ({ value: provider.code, label: provider.name }))
+                      : [{ value: 'letsencrypt', label: "Let's Encrypt" }]
+                  }
+                />
+                <Text variant="secondary" size="xs">选择证书类型。</Text>
+              </div>
             )}
           </>
         )}

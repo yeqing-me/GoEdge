@@ -453,46 +453,80 @@ export function AcmeTasksPage() {
         loading={saving}
         onSubmit={save}
       >
-        <Select
-          label="所属用户"
-          value={platformUserId}
-          onValueChange={(v) => setPlatformUserId(String(v ?? '0'))}
-          items={[{ value: '0', label: '管理员' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
-        />
-        <Select
-          label="ACME 用户 *"
-          value={acmeUserId}
-          onValueChange={(v) => setAcmeUserId(String(v ?? '0'))}
-          items={users.map((u) => ({ value: String(u.id), label: `${u.email} (${u.providerName || u.providerCode})` }))}
-        />
-        <Select
-          label="认证方式"
-          value={authType}
-          onValueChange={(v) => setAuthType(String(v ?? 'http'))}
-          items={[
-            { value: 'http', label: 'HTTP 认证' },
-            { value: 'dns', label: 'DNS 认证' },
-          ]}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="所属用户"
+            value={platformUserId}
+            onValueChange={(v) => setPlatformUserId(String(v ?? '0'))}
+            items={[{ value: '0', label: '管理员' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
+          />
+          <Text variant="secondary" size="xs">可选项，选择证书所属用户，如果没有选择，则视为管理员所有。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="ACME 用户 *"
+            value={acmeUserId}
+            onValueChange={(v) => setAcmeUserId(String(v ?? '0'))}
+            items={users.map((u) => ({ value: String(u.id), label: `${u.email} (${u.providerName || u.providerCode})` }))}
+          />
+          <Text variant="secondary" size="xs">选择一个作为申请证书的用户。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="认证方式"
+            value={authType}
+            onValueChange={(v) => setAuthType(String(v ?? 'http'))}
+            items={[
+              { value: 'http', label: 'HTTP 认证' },
+              { value: 'dns', label: 'DNS 认证' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {authType === 'dns'
+              ? '我们在申请免费证书的过程中需要自动增加或修改相关域名的TXT记录，请先确保你已经在"域名解析" -- "DNS服务商" 中已经添加了对应的DNS服务商账号。'
+              : '使用HTTP认证的方式请求网址/.well-known/acme-challenge/令牌校验，该方式要求需要实现将域名解析到集群上，之后系统会自动生成网址信息；这种方式不支持泛域名证书的申请。'}
+          </Text>
+        </div>
         {authType === 'dns' && (
           <>
-            <Select
-              label="DNS服务商 *"
-              value={dnsProviderId}
-              onValueChange={(v) => setDnsProviderId(String(v ?? '0'))}
-              items={[{ value: '0', label: '请选择' }, ...dnsProviders.map((p) => ({ value: String(p.id), label: p.name || String(p.id) }))]}
-            />
-            <Input label="顶级域名 *" value={dnsDomain} onChange={(e) => setDnsDomain(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="DNS服务商 *"
+                value={dnsProviderId}
+                onValueChange={(v) => setDnsProviderId(String(v ?? '0'))}
+                items={[{ value: '0', label: '请选择' }, ...dnsProviders.map((p) => ({ value: String(p.id), label: p.name || String(p.id) }))]}
+              />
+              <Text variant="secondary" size="xs">用于自动创建域名解析记录。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="顶级域名 *" value={dnsDomain} onChange={(e) => setDnsDomain(e.target.value)} />
+              <Text variant="secondary" size="xs">用于在DNS服务商账号中操作解析记录的域名，比如 example.com，不要输入二级或别的多级域名。</Text>
+            </div>
           </>
         )}
-        <Textarea
-          label="证书域名（每行一个）*"
-          rows={5}
-          value={domains}
-          onChange={(e) => setDomains(e.target.value)}
-        />
-        <Switch label="自动续期" checked={autoRenew} onCheckedChange={setAutoRenew} />
-        {authType === 'http' && <Input label="HTTP 认证 URL（可选）" value={authURL} onChange={(e) => setAuthURL(e.target.value)} />}
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="证书域名（每行一个）*"
+            rows={5}
+            value={domains}
+            onChange={(e) => setDomains(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">
+            {authType === 'dns'
+              ? '需要申请的证书中包含的域名列表，所有域名必须是同一个顶级域名。'
+              : '需要申请的证书中包含的域名列表使用HTTP认证方式时，域名中不能含有通配符。'}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="自动续期" checked={autoRenew} onCheckedChange={setAutoRenew} />
+          <Text variant="secondary" size="xs">选中后，表示在免费证书临近到期之前尝试自动续期。</Text>
+        </div>
+        {authType === 'http' && (
+          <div className="flex flex-col gap-1">
+            <Input label="HTTP 认证 URL（可选）" value={authURL} onChange={(e) => setAuthURL(e.target.value)} />
+            <Text variant="secondary" size="xs">将认证数据以JSON的方式POST到此URL上，可以依此生成认证文件或者设置DNS域名解析；仅适用于未绑定当前CDN系统的域名。</Text>
+          </div>
+        )}
       </FormDialog>
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -661,7 +695,10 @@ export function AcmeUsersPage() {
       >
         {editing ? (
           <>
-            <Text size="sm">邮箱：{editing.email}</Text>
+            <div className="flex flex-col gap-1">
+              <Text size="sm">邮箱：{editing.email}</Text>
+              <Text variant="secondary" size="xs">用于自动注册用户的邮箱，不允许修改。</Text>
+            </div>
             <Input label="描述" value={description} onChange={(e) => setDescription(e.target.value)} />
           </>
         ) : (
@@ -672,7 +709,10 @@ export function AcmeUsersPage() {
               onValueChange={(v) => setPlatformUserId(String(v ?? '0'))}
               items={[{ value: '0', label: '管理员' }, ...platformUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
             />
-            <Input label="邮箱 *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Input label="邮箱 *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Text variant="secondary" size="xs">用于自动注册用户的邮箱。</Text>
+            </div>
             <Select
               label="ACME 服务商 *"
               value={providerCode}
@@ -854,19 +894,30 @@ export function AcmeAccountsPage() {
         loading={saving}
         onSubmit={save}
       >
-        <Input label="账号名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="账号名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+          <Text variant="secondary" size="xs">为当前账号起一个容易识别的名称。</Text>
+        </div>
         {!editing && (
-          <Select
-            label="服务商 *"
-            value={providerCode}
-            onValueChange={(v) => setProviderCode(String(v ?? ''))}
-            items={providers.map((p) => ({ value: p.code, label: p.name }))}
-          />
+          <div className="flex flex-col gap-1">
+            <Select
+              label="服务商 *"
+              value={providerCode}
+              onValueChange={(v) => setProviderCode(String(v ?? ''))}
+              items={providers.map((p) => ({ value: p.code, label: p.name }))}
+            />
+            {selectedProvider?.description && (
+              <Text variant="secondary" size="xs">{selectedProvider.description}</Text>
+            )}
+          </div>
         )}
         {(selectedProvider?.requireEAB || editing?.eabKid) && (
           <>
             <Input label="EAB Kid" value={eabKid} onChange={(e) => setEabKid(e.target.value)} />
             <Input label="EAB HMAC Key" type="password" value={eabKey} onChange={(e) => setEabKey(e.target.value)} />
+            {selectedProvider?.eabDescription && (
+              <Text variant="secondary" size="xs">{selectedProvider.eabDescription}</Text>
+            )}
           </>
         )}
       </FormDialog>

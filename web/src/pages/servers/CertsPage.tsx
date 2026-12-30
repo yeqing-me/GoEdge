@@ -379,31 +379,43 @@ export function CertsPage() {
         loading={saving}
         onSubmit={handleUpload}
       >
-        <Input label="证书名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-        <Select
-          label="所属用户"
-          value={uploadUserId}
-          onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
-          items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
-        />
-        <Switch label="CA 证书（无需私钥）" checked={uploadIsCA} onCheckedChange={setUploadIsCA} />
-        <FileDropTextarea
-          label="证书内容 (PEM) *"
-          rows={5}
-          placeholder="-----BEGIN CERTIFICATE-----"
-          accept=".pem,.crt,.cer,.cert"
-          value={certData}
-          onChange={setCertData}
-        />
-        {!uploadIsCA && (
-          <FileDropTextarea
-            label="私钥内容 (PEM) *"
-            rows={5}
-            placeholder="-----BEGIN PRIVATE KEY-----"
-            accept=".pem,.key"
-            value={keyData}
-            onChange={setKeyData}
+        <div className="flex flex-col gap-1">
+          <Input label="证书名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+          <Text variant="secondary" size="xs">可以简单说明证书的用途。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="所属用户"
+            value={uploadUserId}
+            onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
+            items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
           />
+          <Text variant="secondary" size="xs">可选项，当前证书所属用户。</Text>
+        </div>
+        <Switch label="CA 证书（无需私钥）" checked={uploadIsCA} onCheckedChange={setUploadIsCA} />
+        <div className="flex flex-col gap-1">
+          <FileDropTextarea
+            label="证书内容 (PEM) *"
+            rows={5}
+            placeholder="-----BEGIN CERTIFICATE-----"
+            accept=".pem,.crt,.cer,.cert"
+            value={certData}
+            onChange={setCertData}
+          />
+          <Text variant="secondary" size="xs">文件内容中通常含有"-----BEGIN CERTIFICATE-----"类似的信息，可以直接拖动证书文件到输入框。</Text>
+        </div>
+        {!uploadIsCA && (
+          <div className="flex flex-col gap-1">
+            <FileDropTextarea
+              label="私钥内容 (PEM) *"
+              rows={5}
+              placeholder="-----BEGIN PRIVATE KEY-----"
+              accept=".pem,.key"
+              value={keyData}
+              onChange={setKeyData}
+            />
+            <Text variant="secondary" size="xs">文件内容中通常含有"-----BEGIN RSA PRIVATE KEY-----"类似的信息，可以直接拖动私钥文件到输入框。</Text>
+          </div>
         )}
         <Input label="备注描述" value={description} onChange={(e) => setDescription(e.target.value)} />
         <Switch label="启用当前证书" checked={uploadIsOn} onCheckedChange={setUploadIsOn} />
@@ -418,14 +430,18 @@ export function CertsPage() {
         loading={saving}
         onSubmit={handleBatchUpload}
       >
-        <Select
-          label="所属用户"
-          value={uploadUserId}
-          onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
-          items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="所属用户"
+            value={uploadUserId}
+            onValueChange={(v) => setUploadUserId(String(v ?? '0'))}
+            items={[{ value: '0', label: '管理员' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+          />
+          <Text variant="secondary" size="xs">可选项，指定证书所属的用户；指定用户后，上传的证书管理员无法在管理系统查看，只能在用户系统查看。</Text>
+        </div>
         <div className="flex flex-col gap-2">
           <Text size="sm">选择证书和私钥文件（支持 .pem / .crt / .key）</Text>
+          <Text variant="secondary" size="xs">点击后在弹出的文件选择框中支持多选；不用担心文件名和顺序问题，系统会自动匹配；免费版本限制每次最多上传20个文件。</Text>
           <input
             ref={batchInputRef}
             type="file"

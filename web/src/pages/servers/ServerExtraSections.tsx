@@ -233,13 +233,22 @@ export function CacheTaskSection({
             ]}
           />
         )}
-        <Textarea
-          label={kind === 'fetch' ? '预热 URL 列表（每行一个）' : keyType === 'key' ? '刷新 URL 列表（每行一个）' : '刷新目录列表（每行一个）'}
-          rows={10}
-          placeholder="https://example.com/static/app.js"
-          value={keys}
-          onChange={(e) => setKeys(e.target.value)}
-        />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label={kind === 'fetch' ? '预热 URL 列表（每行一个）' : keyType === 'key' ? '刷新 URL 列表（每行一个）' : '刷新目录列表（每行一个）'}
+            rows={10}
+            placeholder="https://example.com/static/app.js"
+            value={keys}
+            onChange={(e) => setKeys(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">
+            {kind === 'fetch'
+              ? '每行一个URL。'
+              : keyType === 'key'
+                ? '每行一个URL，比如https://example.com/hello/world.html。'
+                : '每行一个URL目录，比如https://example.com/hello/；如果只填写域名部分，表示清理全站，比如https://example.com/。'}
+          </Text>
+        </div>
         <div>
           <Button variant="primary" loading={saving} onClick={() => void submit()}>
             {kind === 'fetch' ? '提交预热任务' : '提交刷新任务'}

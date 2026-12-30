@@ -299,7 +299,7 @@ export function AccessLogsPage() {
         )}
         <Input placeholder="域名" aria-label="域名" value={domain} onChange={(e) => setDomain(e.target.value)} className="w-40" />
         <Input placeholder="客户端 IP" aria-label="客户端 IP" value={ip} onChange={(e) => setIp(e.target.value)} className="w-36" />
-        <Input placeholder="关键词" aria-label="关键词" value={keyword} onChange={(e) => setKeyword(e.target.value)} className="w-40" />
+        <Input placeholder="路径、UserAgent、请求ID等..." aria-label="关键词" value={keyword} onChange={(e) => setKeyword(e.target.value)} className="w-56" />
         <Select
           aria-label="每页条数"
           value={size}
@@ -318,6 +318,22 @@ export function AccessLogsPage() {
           查询
         </Button>
       </form>
+
+      <details className="text-xs text-kumo-subtle">
+        <summary className="cursor-pointer">关键词说明</summary>
+        <div className="mt-2 flex flex-col gap-1">
+          <span>一些特殊的关键词：</span>
+          <span>单个状态码：status:200</span>
+          <span>状态码范围：status:500-504</span>
+          <span>查询IP：ip:192.168.1.100</span>
+          <span>查询URL：https://goedge.cloud/docs</span>
+          <span>查询路径部分：requestPath:/hello/world</span>
+          <span>查询协议版本：proto:HTTP/1.1</span>
+          <span>协议：scheme:http</span>
+          <span>请求方法：method:POST</span>
+          <span>请求来源：referer:example.com</span>
+        </div>
+      </details>
 
       {hasLogs === false && !loading && items.length === 0 && (
         <Text variant="secondary" size="sm">

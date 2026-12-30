@@ -139,21 +139,36 @@ export function RecoverPage() {
             {step === 'api' && (
               <div className="flex flex-col gap-4">
                 <Text variant="secondary" size="sm">
-                  输入一个可用的主控信息:
+                  输入一个可用的API节点信息：
                 </Text>
-                <Select
-                  label="节点协议 *"
-                  value={protocol}
-                  onValueChange={(v) => setProtocol(String(v ?? 'http'))}
-                  items={[
-                    { value: 'http', label: 'HTTP' },
-                    { value: 'https', label: 'HTTPS' },
-                  ]}
-                />
-                <Input label="主机地址 *" value={host} onChange={(e) => setHost(e.target.value)} />
-                <Input label="服务端口 *" value={port} onChange={(e) => setPort(e.target.value)} />
-                <Input label="节点 nodeId *" value={nodeId} onChange={(e) => setNodeId(e.target.value)} />
-                <Input label="节点 secret *" value={nodeSecret} onChange={(e) => setNodeSecret(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <Select
+                    label="节点协议 *"
+                    value={protocol}
+                    onValueChange={(v) => setProtocol(String(v ?? 'http'))}
+                    items={[
+                      { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
+                    ]}
+                  />
+                  <Text variant="secondary" size="xs">API节点使用的协议。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input label="主机地址 *" value={host} onChange={(e) => setHost(e.target.value)} />
+                  <Text variant="secondary" size="xs">API节点所在主机地址。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input label="服务端口 *" value={port} onChange={(e) => setPort(e.target.value)} />
+                  <Text variant="secondary" size="xs">API节点启动的端口。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input label="节点 nodeId *" value={nodeId} onChange={(e) => setNodeId(e.target.value)} />
+                  <Text variant="secondary" size="xs">在节点的配置文件中configs/api.yaml中获取，不需要带双引号。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input label="节点 secret *" value={nodeSecret} onChange={(e) => setNodeSecret(e.target.value)} />
+                  <Text variant="secondary" size="xs">在节点的配置文件中configs/api.yaml中获取，不需要带双引号。</Text>
+                </div>
                 <div className="flex gap-2">
                   <Button variant="secondary" onClick={() => setStep('intro')}>
                     上一步

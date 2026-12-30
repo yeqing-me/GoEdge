@@ -589,25 +589,39 @@ export function WAFPolicyDetailPage({
           ) : (
             <>
               <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
-                <Input label="策略名称 *" value={String(policy.name ?? '')} onChange={(e) => setPolicy({ ...policy, name: e.target.value })} />
-                <Select
-                  label="当前模式"
-                  value={String(policy.mode ?? 'defend')}
-                  onValueChange={(v) => setPolicy({ ...policy, mode: String(v ?? 'defend') })}
-                  items={
-                    modes.length > 0
-                      ? modes.map((m) => ({ value: m.code, label: m.name }))
-                      : [
-                          { value: 'defend', label: '防御模式' },
-                          { value: 'intercept', label: '拦截模式' },
-                          { value: 'observe', label: '观察模式' },
-                        ]
-                  }
-                />
+                <div className="flex flex-col gap-1">
+                  <Input label="策略名称 *" value={String(policy.name ?? '')} onChange={(e) => setPolicy({ ...policy, name: e.target.value })} />
+                  <Text variant="secondary" size="xs">给策略起一个容易识别的名字。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Select
+                    label="当前模式"
+                    value={String(policy.mode ?? 'defend')}
+                    onValueChange={(v) => setPolicy({ ...policy, mode: String(v ?? 'defend') })}
+                    items={
+                      modes.length > 0
+                        ? modes.map((m) => ({ value: m.code, label: m.name }))
+                        : [
+                            { value: 'defend', label: '防御模式' },
+                            { value: 'bypass', label: '通过模式' },
+                            { value: 'observe', label: '观察模式' },
+                          ]
+                    }
+                  />
+                  <Text variant="secondary" size="xs">
+                    {modes.find((m) => m.code === String(policy.mode ?? 'defend'))?.description ||
+                      (String(policy.mode ?? 'defend') === 'observe'
+                        ? '执行正常的防御规则，但只记录日志，不执行动作。'
+                        : String(policy.mode ?? 'defend') === 'bypass'
+                          ? '不执行任何规则，所有的请求都将会直接通过。'
+                          : '执行正常的防御规则和相应动作。')}
+                  </Text>
+                </div>
                 <Switch label="启用策略" checked={Boolean(policy.isOn)} onCheckedChange={(v) => setPolicy({ ...policy, isOn: v })} />
                 {templateGroups.length > 0 && (
                   <div className="flex flex-col gap-2">
                     <Text size="sm">启用预置的规则</Text>
+                    <Text variant="secondary" size="xs">可以启用一些我们预置的规则组。</Text>
                     <div className="grid grid-cols-2 gap-2">
                       {templateGroups.map((group) => (
                         <div key={group.code} className="flex items-center gap-2">
@@ -647,12 +661,15 @@ export function WAFPolicyDetailPage({
                           value={String(blockOptions.statusCode ?? 403)}
                           onChange={(e) => updateConfigSection('blockOptions', { statusCode: Number(e.target.value) || 403 })}
                         />
-                        <Input
-                          label="阻止封禁时长（秒）"
-                          type="number"
-                          value={String(blockOptions.timeout ?? 300)}
-                          onChange={(e) => updateConfigSection('blockOptions', { timeout: Number(e.target.value) || 0 })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="阻止封禁时长（秒）"
+                            type="number"
+                            value={String(blockOptions.timeout ?? 300)}
+                            onChange={(e) => updateConfigSection('blockOptions', { timeout: Number(e.target.value) || 0 })}
+                          />
+                          <Text variant="secondary" size="xs">触发阻止动作时，封禁客户端IP的时间。</Text>
+                        </div>
                       </div>
                       <Textarea
                         label="阻止提示内容"
@@ -667,21 +684,35 @@ export function WAFPolicyDetailPage({
                           value={String(pageOptions.status ?? 403)}
                           onChange={(e) => updateConfigSection('pageOptions', { status: Number(e.target.value) || 403 })}
                         />
-                        <Select
-                          label="人机识别类型"
-                          value={String(captchaOptions.captchaType ?? 'default')}
-                          onValueChange={(v) => updateConfigSection('captchaOptions', { captchaType: String(v ?? 'default') })}
-                          items={
-                            captchaTypes.length > 0
-                              ? captchaTypes.map((t) => ({ value: t.code, label: t.name }))
-                              : [
-                                  { value: 'default', label: '验证码' },
-                                  { value: 'oneClick', label: '点击验证' },
-                                  { value: 'slide', label: '滑动解锁' },
-                                  { value: 'geetest', label: '极验-行为验' },
-                                ]
-                          }
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Select
+                            label="人机识别类型"
+                            value={String(captchaOptions.captchaType ?? 'default')}
+                            onValueChange={(v) => updateConfigSection('captchaOptions', { captchaType: String(v ?? 'default') })}
+                            items={
+                              captchaTypes.length > 0
+                                ? captchaTypes.map((t) => ({ value: t.code, label: t.name }))
+                                : [
+                                    { value: 'default', label: '验证码' },
+                                    { value: 'oneClick', label: '点击验证' },
+                                    { value: 'slide', label: '滑动解锁' },
+                                    { value: 'geetest', label: '极验-行为验' },
+                                  ]
+                            }
+                          />
+                          <Text variant="secondary" size="xs">
+                            {(() => {
+                              const t = String(captchaOptions.captchaType ?? 'default')
+                              return t === 'oneClick'
+                                ? '通过点击界面元素来验证人机。'
+                                : t === 'slide'
+                                  ? '通过滑动方块解锁来验证人机。'
+                                  : t === 'geetest'
+                                    ? '使用极验-行为验提供的人机验证方式。'
+                                    : '通过输入验证码来验证人机。'
+                            })()}
+                          </Text>
+                        </div>
                       </div>
                       <Textarea
                         label="显示页面 HTML"
@@ -690,61 +721,88 @@ export function WAFPolicyDetailPage({
                         onChange={(e) => updateConfigSection('pageOptions', { body: e.target.value })}
                       />
                       <div className="grid grid-cols-2 gap-4">
-                        <Input
-                          label="JS Cookie 有效期（秒）"
-                          type="number"
-                          value={String(jsCookieOptions.life ?? 600)}
-                          onChange={(e) => updateConfigSection('jsCookieOptions', { life: Number(e.target.value) || 0 })}
-                        />
-                        <Input
-                          label="JS Cookie 最大失败次数"
-                          type="number"
-                          value={String(jsCookieOptions.maxFails ?? 100)}
-                          onChange={(e) => updateConfigSection('jsCookieOptions', { maxFails: Number(e.target.value) || 0 })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="JS Cookie 有效期（秒）"
+                            type="number"
+                            value={String(jsCookieOptions.life ?? 600)}
+                            onChange={(e) => updateConfigSection('jsCookieOptions', { life: Number(e.target.value) || 0 })}
+                          />
+                          <Text variant="secondary" size="xs">验证通过后在这个时间内不再验证，默认3600秒。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="JS Cookie 最大失败次数"
+                            type="number"
+                            value={String(jsCookieOptions.maxFails ?? 100)}
+                            onChange={(e) => updateConfigSection('jsCookieOptions', { maxFails: Number(e.target.value) || 0 })}
+                          />
+                          <Text variant="secondary" size="xs">允许用户失败尝试的最多次数，超过这个次数将被自动加入黑名单。如果为空或者为0，表示不限制。</Text>
+                        </div>
                       </div>
                       <div className="grid grid-cols-3 gap-3">
-                        <Switch
-                          label="记录访问日志"
-                          checked={Boolean(logConfig.isOn)}
-                          onCheckedChange={(v) => updateConfigSection('log', { isOn: v })}
-                        />
-                        <Switch
-                          label="记录请求 Body"
-                          checked={Boolean(logConfig.requestBody)}
-                          onCheckedChange={(v) => updateConfigSection('log', { requestBody: v })}
-                        />
-                        <Switch
-                          label="记录区域封禁日志"
-                          checked={Boolean(logConfig.regionDenying)}
-                          onCheckedChange={(v) => updateConfigSection('log', { regionDenying: v })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="记录访问日志"
+                            checked={Boolean(logConfig.isOn)}
+                            onCheckedChange={(v) => updateConfigSection('log', { isOn: v })}
+                          />
+                          <Text variant="secondary" size="xs">选中后，总是记录WAF相关访问日志，即使服务中没有开启访问日志。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="记录请求 Body"
+                            checked={Boolean(logConfig.requestBody)}
+                            onCheckedChange={(v) => updateConfigSection('log', { requestBody: v })}
+                          />
+                          <Text variant="secondary" size="xs">选中后，表示在访问日志中记录匹配的请求内容。注意：此选项会明显增加访问日志占用空间，请谨慎开启。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Switch
+                            label="记录区域封禁日志"
+                            checked={Boolean(logConfig.regionDenying)}
+                            onCheckedChange={(v) => updateConfigSection('log', { regionDenying: v })}
+                          />
+                          <Text variant="secondary" size="xs">选中后，表示在访问日志中记录区域封禁（地区和省份）事件。</Text>
+                        </div>
                       </div>
-                      <Textarea
-                        label="区域封禁默认提示 HTML"
-                        rows={3}
-                        value={String(config.denyCountryHTML ?? '')}
-                        onChange={(e) => setConfig({ ...config, denyCountryHTML: e.target.value })}
-                      />
-                      <Textarea
-                        label="省份封禁默认提示 HTML"
-                        rows={3}
-                        value={String(config.denyProvinceHTML ?? '')}
-                        onChange={(e) => setConfig({ ...config, denyProvinceHTML: e.target.value })}
-                      />
+                      <div className="flex flex-col gap-1">
+                        <Textarea
+                          label="区域封禁默认提示 HTML"
+                          rows={3}
+                          value={String(config.denyCountryHTML ?? '')}
+                          onChange={(e) => setConfig({ ...config, denyCountryHTML: e.target.value })}
+                        />
+                        <Text variant="secondary" size="xs">当客户端所在区域被封禁时提示页面的HTML内容；不填则表示使用默认的提示内容；支持请求变量。</Text>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Textarea
+                          label="省份封禁默认提示 HTML"
+                          rows={3}
+                          value={String(config.denyProvinceHTML ?? '')}
+                          onChange={(e) => setConfig({ ...config, denyProvinceHTML: e.target.value })}
+                        />
+                        <Text variant="secondary" size="xs">当客户端所在省份被封禁时提示页面的HTML内容；不填则表示使用默认的提示内容；支持请求变量。</Text>
+                      </div>
                       <div className="grid grid-cols-2 gap-4">
-                        <Input
-                          label="最多检查内容尺寸（字节，0 表示默认 512K）"
-                          type="number"
-                          value={String(policy.maxRequestBodySize ?? config.maxRequestBodySize ?? 0)}
-                          onChange={(e) => setPolicy({ ...policy, maxRequestBodySize: Number(e.target.value) || 0 })}
-                        />
-                        <Input
-                          label="SYN Flood 最小尝试次数/分钟"
-                          type="number"
-                          value={String(synFlood.minAttempts ?? 10)}
-                          onChange={(e) => updateConfigSection('synFlood', { minAttempts: Number(e.target.value) || 0 })}
-                        />
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="最多检查内容尺寸（字节，0 表示默认 512K）"
+                            type="number"
+                            value={String(policy.maxRequestBodySize ?? config.maxRequestBodySize ?? 0)}
+                            onChange={(e) => setPolicy({ ...policy, maxRequestBodySize: Number(e.target.value) || 0 })}
+                          />
+                          <Text variant="secondary" size="xs">WAF能够分析的最大文件内容尺寸，0表示默认，默认为512K；此值越大，对应使用的系统内存越多，除非特殊情况，否则请谨慎修改。</Text>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            label="SYN Flood 最小尝试次数/分钟"
+                            type="number"
+                            value={String(synFlood.minAttempts ?? 10)}
+                            onChange={(e) => updateConfigSection('synFlood', { minAttempts: Number(e.target.value) || 0 })}
+                          />
+                          <Text variant="secondary" size="xs">超过此数字的"空连接"将被视为SYN Flood攻击，为了防止误判，此数值默认不小于5。</Text>
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <Input
@@ -753,24 +811,30 @@ export function WAFPolicyDetailPage({
                           value={String(synFlood.timeoutSeconds ?? 1800)}
                           onChange={(e) => updateConfigSection('synFlood', { timeoutSeconds: Number(e.target.value) || 0 })}
                         />
-                        <div className="flex flex-wrap items-center gap-4 pt-5">
-                          <Switch
-                            label="启用 SYN Flood 防御"
-                            checked={Boolean(synFlood.isOn)}
-                            onCheckedChange={(v) => updateConfigSection('synFlood', { isOn: v })}
-                          />
-                          <Switch
-                            label="忽略本地 IP"
-                            checked={synFlood.ignoreLocal !== false}
-                            onCheckedChange={(v) => updateConfigSection('synFlood', { ignoreLocal: v })}
-                          />
+                        <div className="flex flex-col gap-1 pt-5">
+                          <div className="flex flex-wrap items-center gap-4">
+                            <Switch
+                              label="启用 SYN Flood 防御"
+                              checked={Boolean(synFlood.isOn)}
+                              onCheckedChange={(v) => updateConfigSection('synFlood', { isOn: v })}
+                            />
+                            <Switch
+                              label="忽略本地 IP"
+                              checked={synFlood.ignoreLocal !== false}
+                              onCheckedChange={(v) => updateConfigSection('synFlood', { ignoreLocal: v })}
+                            />
+                          </div>
+                          <Text variant="secondary" size="xs">启用后，WAF将会尝试自动检测并阻止SYN Flood攻击。此功能需要节点已安装并启用nftables或Firewalld。</Text>
                         </div>
                       </div>
-                      <Switch
-                        label="使用本机防火墙"
-                        checked={Boolean(policy.useLocalFirewall)}
-                        onCheckedChange={(v) => setPolicy({ ...policy, useLocalFirewall: v })}
-                      />
+                      <div className="flex flex-col gap-1">
+                        <Switch
+                          label="使用本机防火墙"
+                          checked={Boolean(policy.useLocalFirewall)}
+                          onCheckedChange={(v) => setPolicy({ ...policy, useLocalFirewall: v })}
+                        />
+                        <Text variant="secondary" size="xs">开启后，可以在合适的时候自动使用系统自带防火墙进行防御；建议在每个边缘节点都安装nftables以提升封禁性能。</Text>
+                      </div>
                     </>
                   )
                 })()}
@@ -970,13 +1034,16 @@ export function WAFPolicyDetailPage({
                   IP 状态测试
                 </Text>
                 <div className="flex flex-wrap items-end gap-2">
-                  <Input
-                    label="IP地址"
-                    placeholder="1.2.3.4"
-                    value={testIP}
-                    onChange={(e) => setTestIP(e.target.value)}
-                    className="w-52"
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="IP地址"
+                      placeholder="1.2.3.4"
+                      value={testIP}
+                      onChange={(e) => setTestIP(e.target.value)}
+                      className="w-52"
+                    />
+                    <Text variant="secondary" size="xs">要检查的IP。</Text>
+                  </div>
                   <Button variant="secondary" loading={saving} onClick={testIPStatus}>
                     测试
                   </Button>
@@ -1138,29 +1205,40 @@ export function WAFPolicyDetailPage({
                     checked={regionCfg.isOn !== false}
                     onCheckedChange={(v) => updateRegion({ isOn: v })}
                   />
-                  <Switch
-                    label="允许搜索引擎"
-                    checked={Boolean(regionCfg.allowSearchEngine)}
-                    onCheckedChange={(v) => updateRegion({ allowSearchEngine: v })}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Switch
+                      label="允许搜索引擎"
+                      checked={Boolean(regionCfg.allowSearchEngine)}
+                      onCheckedChange={(v) => updateRegion({ allowSearchEngine: v })}
+                    />
+                    <Text variant="secondary" size="xs">选中后，表示如果请求来自常见搜索引擎的IP，则不受区域限制。</Text>
+                  </div>
                   <OptionSelector
                     kind="countries"
                     label="仅允许的国家/地区"
                     value={Array.isArray(regionCfg.allowCountryIds) ? regionCfg.allowCountryIds.map(Number) : []}
                     onChange={(next) => updateRegion({ allowCountryIds: next })}
                   />
-                  <OptionSelector
-                    kind="countries"
-                    label="仅封禁的国家/地区"
-                    value={Array.isArray(regionCfg.denyCountryIds) ? regionCfg.denyCountryIds.map(Number) : []}
-                    onChange={(next) => updateRegion({ denyCountryIds: next })}
-                  />
-                  <Textarea
-                    label="国家/地区封禁提示 HTML"
-                    rows={4}
-                    value={String(regionCfg.countryHTML ?? '')}
-                    onChange={(e) => updateRegion({ countryHTML: e.target.value })}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <OptionSelector
+                      kind="countries"
+                      label="仅封禁的国家/地区"
+                      value={Array.isArray(regionCfg.denyCountryIds) ? regionCfg.denyCountryIds.map(Number) : []}
+                      onChange={(next) => updateRegion({ denyCountryIds: next })}
+                    />
+                    {Array.isArray(regionCfg.allowCountryIds) && regionCfg.allowCountryIds.length > 0 && (
+                      <Text variant="secondary" size="xs">由于你已设置"仅允许的区域"，所以不需要再设置封禁区域。</Text>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Textarea
+                      label="国家/地区封禁提示 HTML"
+                      rows={4}
+                      value={String(regionCfg.countryHTML ?? '')}
+                      onChange={(e) => updateRegion({ countryHTML: e.target.value })}
+                    />
+                    <Text variant="secondary" size="xs">当客户端所在区域被封禁时提示页面的HTML内容；不填则表示使用默认的提示内容；支持请求变量。</Text>
+                  </div>
                   <div>
                     <Button variant="primary" loading={saving} onClick={saveIPAdmin}>
                       保存
@@ -1176,37 +1254,48 @@ export function WAFPolicyDetailPage({
                     value={Array.isArray(regionCfg.allowProvinceIds) ? regionCfg.allowProvinceIds.map(Number) : []}
                     onChange={(next) => updateRegion({ allowProvinceIds: next })}
                   />
-                  <OptionSelector
-                    kind="provinces"
-                    label="仅封禁的省份"
-                    value={Array.isArray(regionCfg.denyProvinceIds) ? regionCfg.denyProvinceIds.map(Number) : []}
-                    onChange={(next) => updateRegion({ denyProvinceIds: next })}
-                  />
-                  <Textarea
-                    label="省份限定的 URL 规则（每行 type|pattern）"
-                    rows={2}
-                    value={(Array.isArray(regionCfg.provinceOnlyURLPatterns) ? (regionCfg.provinceOnlyURLPatterns as JsonObject[]) : [])
-                      .map((p) => `${String(p.type || 'wildcard')}|${String(p.pattern || '')}`)
-                      .join('\n')}
-                    onChange={(e) =>
-                      updateRegion({
-                        provinceOnlyURLPatterns: e.target.value
-                          .split('\n')
-                          .map((line) => line.trim())
-                          .filter(Boolean)
-                          .map((line) => {
-                            const [type, ...rest] = line.split('|')
-                            return { type: type || 'wildcard', pattern: rest.join('|') }
-                          }),
-                      })
-                    }
-                  />
-                  <Textarea
-                    label="省份封禁提示 HTML"
-                    rows={4}
-                    value={String(regionCfg.provinceHTML ?? '')}
-                    onChange={(e) => updateRegion({ provinceHTML: e.target.value })}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <OptionSelector
+                      kind="provinces"
+                      label="仅封禁的省份"
+                      value={Array.isArray(regionCfg.denyProvinceIds) ? regionCfg.denyProvinceIds.map(Number) : []}
+                      onChange={(next) => updateRegion({ denyProvinceIds: next })}
+                    />
+                    {Array.isArray(regionCfg.allowProvinceIds) && regionCfg.allowProvinceIds.length > 0 && (
+                      <Text variant="secondary" size="xs">由于你已设置"仅允许的省份"，所以不需要再设置封禁省份。</Text>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Textarea
+                      label="省份限定的 URL 规则（每行 type|pattern）"
+                      rows={2}
+                      value={(Array.isArray(regionCfg.provinceOnlyURLPatterns) ? (regionCfg.provinceOnlyURLPatterns as JsonObject[]) : [])
+                        .map((p) => `${String(p.type || 'wildcard')}|${String(p.pattern || '')}`)
+                        .join('\n')}
+                      onChange={(e) =>
+                        updateRegion({
+                          provinceOnlyURLPatterns: e.target.value
+                            .split('\n')
+                            .map((line) => line.trim())
+                            .filter(Boolean)
+                            .map((line) => {
+                              const [type, ...rest] = line.split('|')
+                              return { type: type || 'wildcard', pattern: rest.join('|') }
+                            }),
+                        })
+                      }
+                    />
+                    <Text variant="secondary" size="xs">只对这些URL做限制。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Textarea
+                      label="省份封禁提示 HTML"
+                      rows={4}
+                      value={String(regionCfg.provinceHTML ?? '')}
+                      onChange={(e) => updateRegion({ provinceHTML: e.target.value })}
+                    />
+                    <Text variant="secondary" size="xs">当客户端所在省份被封禁时提示页面的HTML内容；不填则表示使用默认的提示内容；支持请求变量。</Text>
+                  </div>
                   <div>
                     <Button variant="primary" loading={saving} onClick={saveIPAdmin}>
                       保存
@@ -1222,18 +1311,26 @@ export function WAFPolicyDetailPage({
                     value={Array.isArray(regionCfg.allowProviderIds) ? regionCfg.allowProviderIds.map(Number) : []}
                     onChange={(next) => updateRegion({ allowProviderIds: next })}
                   />
-                  <OptionSelector
-                    kind="providers"
-                    label="仅封禁的运营商"
-                    value={Array.isArray(regionCfg.denyProviderIds) ? regionCfg.denyProviderIds.map(Number) : []}
-                    onChange={(next) => updateRegion({ denyProviderIds: next })}
-                  />
-                  <Textarea
-                    label="运营商封禁提示 HTML"
-                    rows={4}
-                    value={String(regionCfg.providerHTML ?? '')}
-                    onChange={(e) => updateRegion({ providerHTML: e.target.value })}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <OptionSelector
+                      kind="providers"
+                      label="仅封禁的运营商"
+                      value={Array.isArray(regionCfg.denyProviderIds) ? regionCfg.denyProviderIds.map(Number) : []}
+                      onChange={(next) => updateRegion({ denyProviderIds: next })}
+                    />
+                    {Array.isArray(regionCfg.allowProviderIds) && regionCfg.allowProviderIds.length > 0 && (
+                      <Text variant="secondary" size="xs">由于你已设置"仅允许的运营商"，所以不需要再设置封禁运营商。</Text>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Textarea
+                      label="运营商封禁提示 HTML"
+                      rows={4}
+                      value={String(regionCfg.providerHTML ?? '')}
+                      onChange={(e) => updateRegion({ providerHTML: e.target.value })}
+                    />
+                    <Text variant="secondary" size="xs">当客户端所在运营商被封禁时提示页面的HTML内容；不填则表示使用默认的提示内容；支持请求变量。</Text>
+                  </div>
                   <div>
                     <Button variant="primary" loading={saving} onClick={saveIPAdmin}>
                       保存
@@ -1510,8 +1607,14 @@ export function WAFPolicyDetailPage({
         loading={saving}
         onSubmit={createGroup}
       >
-        <Input label="分组名称 *" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
-        <Input label="代号" value={groupCode} onChange={(e) => setGroupCode(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="分组名称 *" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
+          <Text variant="secondary" size="xs">给分组起一个容易识别的名称。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="代号" value={groupCode} onChange={(e) => setGroupCode(e.target.value)} />
+          <Text variant="secondary" size="xs">可选项，在导入时可以合并相同代号的分组。</Text>
+        </div>
         <Input label="描述" value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} />
         <Switch label="启用分组" checked={groupOn} onCheckedChange={setGroupOn} />
       </FormDialog>
@@ -1531,23 +1634,46 @@ export function WAFPolicyDetailPage({
         loading={saving}
         onSubmit={savePrivateItem}
       >
-        <Input label="IP地址 / CIDR *" placeholder="1.2.3.4" value={privateValue} onChange={(e) => setPrivateValue(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="IP地址 / CIDR *" placeholder="1.2.3.4" value={privateValue} onChange={(e) => setPrivateValue(e.target.value)} />
+          <Text variant="secondary" size="xs">支持IPv4和IPv6；支持三种格式：单个IP（比如192.168.1.100）、IP范围（比如192.168.1.1-192.168.1.255）、CIDR（比如192.168.1.1/24）。</Text>
+        </div>
         <Input label="备注" value={privateReason} onChange={(e) => setPrivateReason(e.target.value)} />
-        <Select
-          label="事件级别"
-          value={privateEventLevel}
-          onValueChange={(v) => setPrivateEventLevel(String(v ?? ''))}
-          items={[
-            { value: '', label: '默认级别' },
-            { value: 'debug', label: '调试' },
-            { value: 'notice', label: '通知' },
-            { value: 'warning', label: '警告' },
-            { value: 'error', label: '错误' },
-            { value: 'critical', label: '严重' },
-            { value: 'fatal', label: '致命' },
-          ]}
-        />
-        <DateTimeInput label="过期时间" value={privateExpiredAt} onChange={setPrivateExpiredAt} />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="事件级别"
+            value={privateEventLevel}
+            onValueChange={(v) => setPrivateEventLevel(String(v ?? ''))}
+            items={[
+              { value: '', label: '默认级别' },
+              { value: 'debug', label: '调试' },
+              { value: 'notice', label: '通知' },
+              { value: 'warning', label: '警告' },
+              { value: 'error', label: '错误' },
+              { value: 'critical', label: '严重' },
+              { value: 'fatal', label: '致命' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {privateEventLevel === 'debug'
+              ? '仅作为调试用途'
+              : privateEventLevel === 'notice'
+                ? '需要通知的事件'
+                : privateEventLevel === 'warning'
+                  ? '需要警告的事件'
+                  : privateEventLevel === 'error'
+                    ? '发生系统错误的事件'
+                    : privateEventLevel === 'critical'
+                      ? '性质较为严重的事件'
+                      : privateEventLevel === 'fatal'
+                        ? '对系统有重大影响的事件'
+                        : ''}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <DateTimeInput label="过期时间" value={privateExpiredAt} onChange={setPrivateExpiredAt} />
+          <Text variant="secondary" size="xs">在加入名单某一段时间后会失效，留空表示永久有效。</Text>
+        </div>
       </FormDialog>
       <ConfirmDialog
         open={privateDeleteTarget !== null}

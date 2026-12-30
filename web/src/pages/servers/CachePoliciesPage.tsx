@@ -268,7 +268,10 @@ export function CachePoliciesPage() {
           ]}
         />
         {type === 'file' && (
-          <Input label="缓存目录" value={dir} onChange={(e) => setDir(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <Input label="缓存目录" value={dir} onChange={(e) => setDir(e.target.value)} />
+            <Text variant="secondary" size="xs">存放文件缓存的目录，通常填写绝对路径。</Text>
+          </div>
         )}
         <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormDialog>

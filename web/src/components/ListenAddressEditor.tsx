@@ -1,5 +1,6 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
+import { Text } from '@cloudflare/kumo/components/text'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { IconActionButton } from '@/components/common'
 
@@ -71,6 +72,9 @@ export function ListenAddressEditor({
           ))}
         </div>
       )}
+      <Text variant="secondary" size="xs">
+        可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。HTTP常用端口为80。HTTPS常用端口为443。
+      </Text>
     </div>
   )
 }

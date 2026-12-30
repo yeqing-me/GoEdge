@@ -20,6 +20,7 @@ import {
   PaginationBar,
   SuccessBanner,
 } from '@/components/common'
+import { MetricKeyDescriptions } from '@/components/MetricKeyDescriptions'
 import { formatNumber, formatPercent } from '@/lib/format'
 
 interface MetricDetail {
@@ -276,34 +277,48 @@ export function MetricDetailPage() {
                         ]
                   }
                 />
-                <div className="grid grid-cols-2 gap-4">
-                  <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
-                  <Select
-                    label="周期单位"
-                    value={periodUnit}
-                    onValueChange={(v) => setPeriodUnit(String(v ?? 'day'))}
-                    items={[
-                      { value: 'minute', label: '分钟' },
-                      { value: 'hour', label: '小时' },
-                      { value: 'day', label: '天' },
-                      { value: 'week', label: '周' },
-                      { value: 'month', label: '月' },
-                    ]}
-                  />
+                <Text variant="secondary" size="xs">修改统计对象、统计周期、统计数值等任一参数时，将重新记录数据。</Text>
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
+                    <Select
+                      label="周期单位"
+                      value={periodUnit}
+                      onValueChange={(v) => setPeriodUnit(String(v ?? 'day'))}
+                      items={[
+                        { value: 'minute', label: '分钟' },
+                        { value: 'hour', label: '小时' },
+                        { value: 'day', label: '天' },
+                        { value: 'week', label: '周' },
+                        { value: 'month', label: '月' },
+                      ]}
+                    />
+                  </div>
+                  <Text variant="secondary" size="xs">在此周期内同一对象累积为同一数据。</Text>
                 </div>
-                <Input
-                  label="数据保留周期（0 表示自动计算）"
-                  type="number"
-                  value={expiresPeriod}
-                  onChange={(e) => setExpiresPeriod(e.target.value)}
-                />
-                <Input
-                  label="统计对象（逗号或换行分隔）"
-                  value={keys}
-                  onChange={(e) => setKeys(e.target.value)}
-                />
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="数据保留周期（0 表示自动计算）"
+                    type="number"
+                    value={expiresPeriod}
+                    onChange={(e) => setExpiresPeriod(e.target.value)}
+                  />
+                  <Text variant="secondary" size="xs">自动删除此周期以外的数据。单位和统计周期一致。不填或者为0，表示自动计算。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="统计对象（逗号或换行分隔）"
+                    value={keys}
+                    onChange={(e) => setKeys(e.target.value)}
+                  />
+                  <Text variant="secondary" size="xs">{'可使用 ${remoteAddr}、${requestPath}、${host} 等请求变量，多个对象用逗号或换行分隔。'}</Text>
+          <MetricKeyDescriptions />
+                </div>
                 <Switch label="启用指标" checked={isOn} onCheckedChange={setIsOn} />
-                <Switch label="公开指标" checked={isPublic} onCheckedChange={setIsPublic} />
+                <div className="flex flex-col gap-1">
+                  <Switch label="公开指标" checked={isPublic} onCheckedChange={setIsPublic} />
+                  <Text variant="secondary" size="xs">选中表示所有集群自动使用此指标。</Text>
+                </div>
                 <div>
                   <Button variant="primary" loading={saving} onClick={saveMetric}>
                     保存指标
@@ -460,23 +475,48 @@ export function MetricDetailPage() {
         loading={saving}
         onSubmit={saveChart}
       >
-        <Input label="图表名称 *" value={chartName} onChange={(e) => setChartName(e.target.value)} />
-        <Select
-          label="图表类型"
-          value={chartType}
-          onValueChange={(v) => setChartType(String(v ?? 'bar'))}
-          items={[
-            { value: 'bar', label: '柱图' },
-            { value: 'pie', label: '饼图' },
-            { value: 'timeBar', label: '时间柱图' },
-            { value: 'timeLine', label: '时间线图' },
-            { value: 'table', label: '表格' },
-          ]}
-        />
+        <div className="flex flex-col gap-1">
+          <Input label="图表名称 *" value={chartName} onChange={(e) => setChartName(e.target.value)} />
+          <Text variant="secondary" size="xs">也会作为有些图表的标题。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="图表类型"
+            value={chartType}
+            onValueChange={(v) => setChartType(String(v ?? 'bar'))}
+            items={[
+              { value: 'bar', label: '柱图' },
+              { value: 'pie', label: '饼图' },
+              { value: 'timeBar', label: '时间柱图' },
+              { value: 'timeLine', label: '时间线图' },
+              { value: 'table', label: '表格' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {chartType === 'pie'
+              ? '通过饼图展示各个对象的占比。'
+              : chartType === 'timeBar'
+                ? '通过柱图展示各个对象在不同时间段的变化。'
+                : chartType === 'timeLine'
+                  ? '通过线图展示各个对象在不同时间段的变化。'
+                  : chartType === 'table'
+                    ? '以表格的形式展示数据。'
+                    : '通过柱图展示各个对象的排行。'}
+          </Text>
+        </div>
         <Input label="宽度占比分母" type="number" value={widthDiv} onChange={(e) => setWidthDiv(e.target.value)} />
-        <Input label="最多显示条目" type="number" value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
-        <Switch label="忽略空键" checked={ignoreEmptyKeys} onCheckedChange={setIgnoreEmptyKeys} />
-        <Input label="忽略的键（逗号或换行分隔）" value={ignoredKeys} onChange={(e) => setIgnoredKeys(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="最多显示条目" type="number" value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
+          <Text variant="secondary" size="xs">在图表中能显示的最多对象数，0表示不限制。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="忽略空键" checked={ignoreEmptyKeys} onCheckedChange={setIgnoreEmptyKeys} />
+          <Text variant="secondary" size="xs">选中后，空的对象值不会在图表中出现。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="忽略的键（逗号或换行分隔）" value={ignoredKeys} onChange={(e) => setIgnoredKeys(e.target.value)} />
+          <Text variant="secondary" size="xs">这些对象不会在图表中出现。</Text>
+        </div>
       </FormDialog>
       <ConfirmDialog
         open={deleteChart !== null}

@@ -286,6 +286,7 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
           checked={Boolean(ref.isOn)}
           onCheckedChange={(v) => void saveRefs(kind, { ...ref, isOn: v })}
         />
+        {kind === 'response' && <Text variant="secondary" size="xs">将会覆盖已有的同名报头。</Text>}
         {headers.length === 0 ? (
           <Text variant="secondary" size="sm">
             暂无设置 Header
@@ -337,6 +338,11 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
 
         <div className="flex flex-col gap-2">
           <Text size="sm">删除 Header 规则</Text>
+          <Text variant="secondary" size="xs">
+            {kind === 'request'
+              ? '可以通过此功能删除转发到源站的请求报文中不需要的报头。'
+              : '可以通过此功能删除响应报文中不需要的报头。'}
+          </Text>
           {deleteHeaders.length === 0 ? (
             <Text variant="secondary" size="xs">
               暂无删除规则
@@ -353,16 +359,19 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
             </div>
           )}
           <div className="flex flex-wrap items-end gap-2">
-            <Input
-              aria-label="要删除的 Header 名称"
-              placeholder="Header 名称"
-              value={deleteRuleKind === kind ? deleteRuleName : ''}
-              onChange={(e) => {
-                setDeleteRuleKind(kind)
-                setDeleteRuleName(e.target.value)
-              }}
-              className="w-52"
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                aria-label="要删除的 Header 名称"
+                placeholder="Header 名称"
+                value={deleteRuleKind === kind ? deleteRuleName : ''}
+                onChange={(e) => {
+                  setDeleteRuleKind(kind)
+                  setDeleteRuleName(e.target.value)
+                }}
+                className="w-52"
+              />
+              <Text variant="secondary" size="xs">请注意报头名称的大小写，如无特殊需求，报头名称的格式通常为Xxx或者Xxx-Yyy。</Text>
+            </div>
             <Button
               variant="secondary"
               size="sm"
@@ -379,6 +388,11 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
 
         <div className="flex flex-col gap-2">
           <Text size="sm">非标 Header</Text>
+          <Text variant="secondary" size="xs">
+            {kind === 'request'
+              ? '可以通过此功能设置转发到源站的请求报文中非标准的报头，比如hello_world。'
+              : '可以通过此功能设置响应报文中非标准的报头，比如hello_world。'}
+          </Text>
           {nonStandard.length === 0 ? (
             <Text variant="secondary" size="xs">
               暂无非标 Header
@@ -395,13 +409,16 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
             </div>
           )}
           <div className="flex flex-wrap items-end gap-2">
-            <Input
-              aria-label="非标 Header 名称"
-              placeholder="例如 hello_world"
-              value={nonStandardInput[kind]}
-              onChange={(e) => setNonStandardInput((prev) => ({ ...prev, [kind]: e.target.value }))}
-              className="w-52"
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                aria-label="非标 Header 名称"
+                placeholder="例如 hello_world"
+                value={nonStandardInput[kind]}
+                onChange={(e) => setNonStandardInput((prev) => ({ ...prev, [kind]: e.target.value }))}
+                className="w-52"
+              />
+              <Text variant="secondary" size="xs">比如hello_world。</Text>
+            </div>
             <Button variant="secondary" size="sm" loading={saving} onClick={() => void addNonStandard(kind)}>
               添加非标 Header
             </Button>
@@ -415,15 +432,15 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
               value={parseObject(policy.cors)}
               onChange={(next) => void saveCors(kind, next)}
               fields={[
-                { path: 'isOn', label: '启用 CORS', type: 'switch' },
+                { path: 'isOn', label: '启用 CORS', type: 'switch', description: '启用后，自动在响应报头中增加对应的Access-Control-*相关内容。' },
                 { path: 'allowOrigin', label: '允许的 Origin' },
-                { path: 'allowMethods', label: '允许的方法', type: 'stringList' },
+                { path: 'allowMethods', label: '允许的方法', type: 'stringList', description: 'Access-Control-Allow-Methods值设置。所访问资源允许使用的方法列表，不设置则表示默认为PUT、GET、POST、DELETE、HEAD、OPTIONS、PATCH。' },
                 { path: 'requestHeaders', label: '允许的请求头', type: 'stringList' },
-                { path: 'exposeHeaders', label: '暴露的响应头', type: 'stringList' },
+                { path: 'exposeHeaders', label: '暴露的响应头', type: 'stringList', description: 'Access-Control-Expose-Headers值设置。允许服务器暴露的报头，请注意报头的大小写。' },
                 { path: 'allowCredentials', label: '允许凭据', type: 'switch' },
-                { path: 'maxAge', label: '预检缓存秒数', type: 'number' },
-                { path: 'requestMethod', label: '请求方法（可指定）', placeholder: 'GET' },
-                { path: 'optionsMethodOnly', label: '仅支持 OPTIONS 方法', type: 'switch' },
+                { path: 'maxAge', label: '预检缓存秒数', type: 'number', description: 'Access-Control-Max-Age值设置。预检结果缓存时间，0或者不填表示使用浏览器默认设置。注意每个浏览器有不同的缓存时间上限。' },
+                { path: 'requestMethod', label: '请求方法（可指定）', placeholder: 'GET', description: 'Access-Control-Request-Method值设置。实际请求服务器时使用的方法，比如POST。' },
+                { path: 'optionsMethodOnly', label: '仅支持 OPTIONS 方法', type: 'switch', description: '选中后，表示当前CORS设置仅在OPTIONS方法请求时有效。' },
               ]}
               jsonRows={5}
             />
@@ -451,19 +468,43 @@ export function HeadersPolicyEditor({ baseUrl }: { baseUrl: string }) {
         loading={saving}
         onSubmit={saveHeader}
       >
-        <Input label="名称 *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Textarea label="值" rows={2} value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
-        <Input
-          label="状态码（逗号分隔，* 表示全部）"
-          placeholder="200, 301, 404"
-          value={form.statusText}
-          onChange={(e) => setForm({ ...form, statusText: e.target.value })}
-        />
-        <Input label="请求方法（逗号分隔，留空全部）" placeholder="GET, POST" value={form.methodsText} onChange={(e) => setForm({ ...form, methodsText: e.target.value })} />
-        <Textarea label="限定域名（每行一个）" rows={2} value={form.domainsText} onChange={(e) => setForm({ ...form, domainsText: e.target.value })} />
-        <Switch label="仅附加（不覆盖已有 Header）" checked={form.shouldAppend} onCheckedChange={(v) => setForm({ ...form, shouldAppend: v })} />
-        <Switch label="替换已有值" checked={form.shouldReplace} onCheckedChange={(v) => setForm({ ...form, shouldReplace: v })} />
-        <Switch label="跳转时禁用" checked={form.disableRedirect} onCheckedChange={(v) => setForm({ ...form, disableRedirect: v })} />
+        <div className="flex flex-col gap-1">
+          <Input label="名称 *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Text variant="secondary" size="xs">请注意报头名称的大小写，如无特殊需求，报头名称的格式通常为Xxx或者Xxx-Yyy。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea label="值" rows={2} value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+          <Text variant="secondary" size="xs">可以包含请求变量。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input
+            label="状态码（逗号分隔，* 表示全部）"
+            placeholder="200, 301, 404"
+            value={form.statusText}
+            onChange={(e) => setForm({ ...form, statusText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">不填表示支持所有的状态码。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="请求方法（逗号分隔，留空全部）" placeholder="GET, POST" value={form.methodsText} onChange={(e) => setForm({ ...form, methodsText: e.target.value })} />
+          <Text variant="secondary" size="xs">格式为大写，比如GET、POST等。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea label="限定域名（每行一个）" rows={2} value={form.domainsText} onChange={(e) => setForm({ ...form, domainsText: e.target.value })} />
+          <Text variant="secondary" size="xs">支持普通域名（example.com）、泛域名（*.example.com）、域名后缀（以点号开头，如.example.com）和正则表达式（以波浪号开头，如~.*.example.com）；如果域名后有端口，请加上端口号。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="仅附加（不覆盖已有 Header）" checked={form.shouldAppend} onCheckedChange={(v) => setForm({ ...form, shouldAppend: v })} />
+          <Text variant="secondary" size="xs">选中后表示如果已经存在同名的报头，则只会附加在原有的报头之后，不会覆盖。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="替换已有值" checked={form.shouldReplace} onCheckedChange={(v) => setForm({ ...form, shouldReplace: v })} />
+          <Text variant="secondary" size="xs">可以替换原有报头中的内容。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="跳转时禁用" checked={form.disableRedirect} onCheckedChange={(v) => setForm({ ...form, disableRedirect: v })} />
+          <Text variant="secondary" size="xs">选中后表示在30X跳转时不启用当前报头。</Text>
+        </div>
         <Textarea
           label="替换值配置（JSON 数组）"
           rows={4}

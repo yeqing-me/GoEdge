@@ -293,11 +293,14 @@ export function WebAccessSection({
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
         {isLocation && (
-          <Switch
-            label="优先使用当前路由规则配置"
-            checked={Boolean(auth.isPrior)}
-            onCheckedChange={(v) => setAuth({ ...auth, isPrior: v })}
-          />
+          <div className="flex flex-col gap-1">
+            <Switch
+              label="优先使用当前路由规则配置"
+              checked={Boolean(auth.isPrior)}
+              onCheckedChange={(v) => setAuth({ ...auth, isPrior: v })}
+            />
+            <Text variant="secondary" size="xs">打开后可以覆盖父级或子级配置。</Text>
+          </div>
         )}
         <Switch
           label="启用访问认证"
@@ -404,12 +407,20 @@ export function WebAccessSection({
         onSubmit={savePolicy}
       >
         <Input label="名称 *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Select
-          label="鉴权类型 *"
-          value={form.type}
-          onValueChange={(v) => setForm({ ...form, type: String(v ?? 'basicAuth') })}
-          items={typeOptions.map((item) => ({ value: item.code, label: item.name }))}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="鉴权类型 *"
+            value={form.type}
+            onValueChange={(v) => setForm({ ...form, type: String(v ?? 'basicAuth') })}
+            items={typeOptions.map((item) => ({ value: item.code, label: item.name }))}
+          />
+          <Text variant="secondary" size="xs">
+            {typeOptions.find((item) => item.code === form.type)?.description ||
+              (form.type === 'basicAuth'
+                ? 'BasicAuth，最简单的HTTP请求认证方式，通过传递 Authorization: Basic xxx Header认证。'
+                : '通过自定义的URL子请求来认证请求。')}
+          </Text>
+        </div>
         {form.type === 'basicAuth' ? (
           <>
             <div className="flex flex-col gap-2">
@@ -457,11 +468,17 @@ export function WebAccessSection({
               </div>
             </div>
             <Input label="认证领域名 (Realm)" value={form.realm} onChange={(e) => setForm({ ...form, realm: e.target.value })} />
-            <Input label="字符集" value={form.charset} onChange={(e) => setForm({ ...form, charset: e.target.value })} />
+            <div className="flex flex-col gap-1">
+              <Input label="字符集" value={form.charset} onChange={(e) => setForm({ ...form, charset: e.target.value })} />
+              <Text variant="secondary" size="xs">类似于UTF-8。</Text>
+            </div>
           </>
         ) : (
           <>
-            <Input label="子请求 URL *" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+            <div className="flex flex-col gap-1">
+              <Input label="子请求 URL *" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+              <Text variant="secondary" size="xs">可以是一个完整的URL，也可以是一个路径。</Text>
+            </div>
             <Select
               label="请求方法"
               value={form.method}
@@ -476,18 +493,24 @@ export function WebAccessSection({
             />
           </>
         )}
-        <Textarea
-          label="限定文件扩展名（每行一个，例如 .png）"
-          rows={3}
-          value={form.extsText}
-          onChange={(e) => setForm({ ...form, extsText: e.target.value })}
-        />
-        <Textarea
-          label="限定域名（每行一个）"
-          rows={3}
-          value={form.domainsText}
-          onChange={(e) => setForm({ ...form, domainsText: e.target.value })}
-        />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="限定文件扩展名（每行一个，例如 .png）"
+            rows={3}
+            value={form.extsText}
+            onChange={(e) => setForm({ ...form, extsText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">如果不为空，则表示只有这些扩展名的文件才需要鉴权；扩展名需要包含点符号（.），比如.png。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="限定域名（每行一个）"
+            rows={3}
+            value={form.domainsText}
+            onChange={(e) => setForm({ ...form, domainsText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">如果不为空，则表示只有这些域名的文件才需要鉴权。</Text>
+        </div>
         {form.id > 0 && (
           <Switch label="启用当前鉴权" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />
         )}
@@ -659,6 +682,7 @@ export function WebPagesSection({
             添加自定义页面
           </Button>
         </div>
+        <Text variant="secondary" size="xs">根据响应状态码返回一些自定义页面，比如404，500等错误页面。</Text>
         {pages.length === 0 ? (
           <Text variant="secondary" size="sm">
             尚未配置自定义页面
@@ -720,23 +744,33 @@ export function WebPagesSection({
         <Text variant="heading" as="h3">
           临时关闭网站与全局页面
         </Text>
-        <Switch
-          label="启用系统全局页面"
-          checked={enableGlobalPages}
-          onCheckedChange={setEnableGlobalPages}
-        />
-        {isLocation && (
+        <Text variant="secondary" size="xs">开启临时关闭页面时，所有请求都会直接显示此页面。可用于临时升级网站或者禁止用户访问某个网页。</Text>
+        <div className="flex flex-col gap-1">
           <Switch
-            label="优先使用当前路由规则配置"
-            checked={Boolean(shutdown.isPrior)}
-            onCheckedChange={(v) => setShutdown({ ...shutdown, isPrior: v })}
+            label="启用系统全局页面"
+            checked={enableGlobalPages}
+            onCheckedChange={setEnableGlobalPages}
           />
+          <Text variant="secondary" size="xs">选中后，表示如果当前网站没有自定义页面，则尝试使用系统对应的自定义页面。</Text>
+        </div>
+        {isLocation && (
+          <div className="flex flex-col gap-1">
+            <Switch
+              label="优先使用当前路由规则配置"
+              checked={Boolean(shutdown.isPrior)}
+              onCheckedChange={(v) => setShutdown({ ...shutdown, isPrior: v })}
+            />
+            <Text variant="secondary" size="xs">打开后可以覆盖父级或子级配置。</Text>
+          </div>
         )}
-        <Switch
-          label="临时关闭网站"
-          checked={Boolean(shutdown.isOn)}
-          onCheckedChange={(v) => setShutdown({ ...shutdown, isOn: v })}
-        />
+        <div className="flex flex-col gap-1">
+          <Switch
+            label="临时关闭网站"
+            checked={Boolean(shutdown.isOn)}
+            onCheckedChange={(v) => setShutdown({ ...shutdown, isOn: v })}
+          />
+          <Text variant="secondary" size="xs">选中后，表示临时关闭当前网站，并显示自定义内容。</Text>
+        </div>
         <Select
           label="页面类型"
           value={String(shutdown.bodyType || 'html')}
@@ -744,18 +778,26 @@ export function WebPagesSection({
           items={PAGE_BODY_TYPE_OPTIONS}
         />
         {String(shutdown.bodyType) === 'html' ? (
-          <Textarea
-            label="页面 HTML"
-            rows={5}
-            value={String(shutdown.body || '')}
-            onChange={(e) => setShutdown({ ...shutdown, body: e.target.value })}
-          />
+          <div className="flex flex-col gap-1">
+            <Textarea
+              label="页面 HTML"
+              rows={5}
+              value={String(shutdown.body || '')}
+              onChange={(e) => setShutdown({ ...shutdown, body: e.target.value })}
+            />
+            <Text variant="secondary" size="xs">填写页面的HTML内容，支持请求变量。</Text>
+          </div>
         ) : (
-          <Input
-            label={String(shutdown.bodyType) === 'url' ? '读取 URL' : '跳转 URL'}
-            value={String(shutdown.url || '')}
-            onChange={(e) => setShutdown({ ...shutdown, url: e.target.value })}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label={String(shutdown.bodyType) === 'url' ? '读取 URL' : '跳转 URL'}
+              value={String(shutdown.url || '')}
+              onChange={(e) => setShutdown({ ...shutdown, url: e.target.value })}
+            />
+            <Text variant="secondary" size="xs">
+              {String(shutdown.bodyType) === 'url' ? '将从此URL中读取内容。' : '将会跳转到此URL。'}
+            </Text>
+          </div>
         )}
         <Input
           label="关闭状态码"
@@ -777,7 +819,10 @@ export function WebPagesSection({
         loading={saving}
         onSubmit={savePage}
       >
-        <Input label="响应状态码 *" placeholder="例如 404 或 50x" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} />
+        <div className="flex flex-col gap-1">
+          <Input label="响应状态码 *" placeholder="例如 404 或 50x" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} />
+          <Text variant="secondary" size="xs">匹配的响应状态码，比如404，或者50x。</Text>
+        </div>
         <Select
           label="内容类型 *"
           value={form.bodyType}
@@ -785,27 +830,44 @@ export function WebPagesSection({
           items={PAGE_BODY_TYPE_OPTIONS}
         />
         {form.bodyType === 'html' ? (
-          <Textarea label="显示页面 HTML *" rows={8} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+          <div className="flex flex-col gap-1">
+            <Textarea label="显示页面 HTML *" rows={8} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+            <Text variant="secondary" size="xs">填写页面的HTML内容，支持请求变量。</Text>
+          </div>
         ) : (
-          <Input
-            label={form.bodyType === 'url' ? '显示页面 URL *' : '跳转到 URL *'}
-            value={form.url}
-            onChange={(e) => setForm({ ...form, url: e.target.value })}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label={form.bodyType === 'url' ? '显示页面 URL *' : '跳转到 URL *'}
+              value={form.url}
+              onChange={(e) => setForm({ ...form, url: e.target.value })}
+            />
+            <Text variant="secondary" size="xs">
+              {form.bodyType === 'url' ? '将从此URL中读取内容。' : '将会跳转到此URL，支持使用变量。'}
+            </Text>
+          </div>
         )}
-        <Input label="新状态码（可选）" type="number" value={form.newStatus} onChange={(e) => setForm({ ...form, newStatus: e.target.value })} />
-        <Textarea
-          label="例外 URL（每行一个，可写 wildcard: /path/* 或 regexp: ^/api）"
-          rows={3}
-          value={form.exceptText}
-          onChange={(e) => setForm({ ...form, exceptText: e.target.value })}
-        />
-        <Textarea
-          label="限制 URL（每行一个，可写 wildcard: /path/* 或 regexp: ^/api）"
-          rows={3}
-          value={form.onlyText}
-          onChange={(e) => setForm({ ...form, onlyText: e.target.value })}
-        />
+        <div className="flex flex-col gap-1">
+          <Input label="新状态码（可选）" type="number" value={form.newStatus} onChange={(e) => setForm({ ...form, newStatus: e.target.value })} />
+          <Text variant="secondary" size="xs">可以用来修改响应的状态码，不填表示不改变原有状态码。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="例外 URL（每行一个，可写 wildcard: /path/* 或 regexp: ^/api）"
+            rows={3}
+            value={form.exceptText}
+            onChange={(e) => setForm({ ...form, exceptText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">对这些URL将不做任何限制。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="限制 URL（每行一个，可写 wildcard: /path/* 或 regexp: ^/api）"
+            rows={3}
+            value={form.onlyText}
+            onChange={(e) => setForm({ ...form, onlyText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">只对这些URL做限制。</Text>
+        </div>
       </FormDialog>
 
       <ConfirmDialog

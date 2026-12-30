@@ -281,7 +281,10 @@ export function SettingsTransferPage() {
                   请先安装新的主控, 拷贝当前的 configs/api.yaml 和 configs/db.yaml 到新主控对应位置, 并修改 db.yaml 中的数据库配置。
                 </Text>
               )}
-              <Input label="新的主控 IP 或域名 *" value={apiNodeHost} onChange={(e) => setApiNodeHost(e.target.value)} />
+              <div className="flex flex-col gap-1">
+                <Input label="新的主控 IP 或域名 *" value={apiNodeHost} onChange={(e) => setApiNodeHost(e.target.value)} />
+                <Text variant="secondary" size="xs">如果有多个IP或者域名，填写任意其中一个即可。</Text>
+              </div>
               <Input label="新的主控端口 *" value={apiNodePort} onChange={(e) => setApiNodePort(e.target.value)} />
               <Select
                 label="新的主控协议"

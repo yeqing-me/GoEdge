@@ -169,9 +169,11 @@ function MetricChartCard({
     <LayerCard className="flex h-full flex-col p-4">
       <div className="flex items-center justify-between gap-2 border-b border-kumo-line pb-2.5">
         <span className="truncate text-sm font-medium text-kumo-default">{title}</span>
-        <Text variant="secondary" size="xs" className="shrink-0">
-          {data.item.valueTypeName}
-        </Text>
+        <span className="shrink-0">
+          <Text variant="secondary" size="xs">
+            {data.item.valueTypeName}
+          </Text>
+        </span>
       </div>
       {stats.length === 0 ? (
         <div className="flex min-h-20 flex-1 items-center justify-center">
@@ -512,7 +514,7 @@ export function DashboardPage() {
                 value={formatNumber(data.countAPINodes)}
                 offlineCount={data.countOfflineAPINodes}
                 icon={GaugeIcon}
-                onClick={data.canGoSettings ? () => navigate('/settings/api') : undefined}
+                onClick={data.canGoSettings ? () => navigate('/settings/master') : undefined}
               />
             </GridItem>
             <GridItem>

@@ -892,14 +892,6 @@ func handleAPINodeUpdate(c *gin.Context) {
 		return
 	}
 	n := resp.ApiNode
-	name := stringValue(body["name"])
-	if name == "" {
-		name = n.Name
-	}
-	if strings.TrimSpace(name) == "" {
-		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请输入 API 节点名称")
-		return
-	}
 	var val = func(key string, fallback any) any {
 		if v, ok := body[key]; ok {
 			return v
@@ -945,16 +937,17 @@ func handleAPINodeUpdate(c *gin.Context) {
 		}
 	}
 	_, err = rpcClient.APINodeRPC().UpdateAPINode(ctx, &pb.UpdateAPINodeRequest{
-		ApiNodeId: nodeId, Name: strings.TrimSpace(name),
-		Description:     stringValue(val("description", n.Description)),
+		ApiNodeId:       nodeId,
+		Name:            "主控",
+		Description:     "",
 		HttpJSON:        jsonBytes(val("http", parseJSONMap(n.HttpJSON)), nil),
 		HttpsJSON:       jsonBytes(httpsMap, nil),
 		AccessAddrsJSON: jsonBytes(val("accessAddrsConfig", parseJSONList(n.AccessAddrsJSON)), []any{}),
-		IsOn:            boolValue(val("isOn", n.IsOn)),
+		IsOn:            true,
 		RestIsOn:        boolValue(val("restIsOn", n.RestIsOn)),
 		RestHTTPJSON:    jsonBytes(val("restHttp", parseJSONMap(n.RestHTTPJSON)), nil),
 		RestHTTPSJSON:   jsonBytes(val("restHttps", parseJSONMap(n.RestHTTPSJSON)), nil),
-		IsPrimary:       boolValue(val("isPrimary", n.IsPrimary)),
+		IsPrimary:       true,
 	})
 	if err != nil {
 		respondRPCError(c, err)

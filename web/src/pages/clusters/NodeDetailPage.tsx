@@ -1,6 +1,5 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
-import { ClipboardText } from '@cloudflare/kumo/components/clipboard-text'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
@@ -645,18 +644,24 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
       {tab === 'ssh' && (
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
-            <Input label="SSH主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
-            <div className="flex items-end gap-2">
-              <Input
-                label="SSH端口 *"
-                type="number"
-                className="flex-1"
-                value={sshPort}
-                onChange={(e) => setSshPort(e.target.value)}
-              />
-              <Button variant="secondary" size="sm" loading={saving} onClick={() => void suggestLoginPorts()}>
-                检测可用端口
-              </Button>
+            <div className="flex flex-col gap-1">
+              <Input label="SSH主机地址 *" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+              <Text variant="secondary" size="xs">比如192.168.1.100。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-end gap-2">
+                <Input
+                  label="SSH端口 *"
+                  type="number"
+                  className="flex-1"
+                  value={sshPort}
+                  onChange={(e) => setSshPort(e.target.value)}
+                />
+                <Button variant="secondary" size="sm" loading={saving} onClick={() => void suggestLoginPorts()}>
+                  检测可用端口
+                </Button>
+              </div>
+              <Text variant="secondary" size="xs">比如22。</Text>
             </div>
             {suggestedPorts.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -753,8 +758,20 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
               <Text variant="secondary" size="sm">
                 将边缘节点安装包解压到目标服务器后，将以下内容写入 configs/api_node.yaml 并执行 bin/edge-node start。
               </Text>
-              <ClipboardText text={manualConfigYaml} />
-              <div>
+              <pre className="overflow-x-auto whitespace-pre rounded-lg border border-kumo-line bg-kumo-recessed p-3 font-mono text-xs leading-relaxed text-kumo-default">
+                {manualConfigYaml}
+              </pre>
+              <Text variant="secondary" size="xs">每个节点的配置文件内容均不相同，不能混用。</Text>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(manualConfigYaml).then(() => setNotice('已复制到剪贴板'))
+                  }}
+                >
+                  复制配置
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -816,24 +833,30 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
             <Input label="节点名称" value={name} onChange={(e) => setName(e.target.value)} />
-            <Select
-              label="节点分组"
-              value={groupId}
-              onValueChange={(val) => setGroupId(String(val ?? '0'))}
-              items={[
-                { value: '0', label: '无分组' },
-                ...groups.map((g) => ({ value: String(g.id), label: g.name })),
-              ]}
-            />
-            <Select
-              label="所在区域"
-              value={regionId}
-              onValueChange={(val) => setRegionId(String(val ?? '0'))}
-              items={[
-                { value: '0', label: '无区域' },
-                ...regions.map((r) => ({ value: String(r.id), label: r.name })),
-              ]}
-            />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="节点分组"
+                value={groupId}
+                onValueChange={(val) => setGroupId(String(val ?? '0'))}
+                items={[
+                  { value: '0', label: '无分组' },
+                  ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+                ]}
+              />
+              <Text variant="secondary" size="xs">用来筛选节点，同时可以在分组中设置二级缓存节点。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="所在区域"
+                value={regionId}
+                onValueChange={(val) => setRegionId(String(val ?? '0'))}
+                items={[
+                  { value: '0', label: '无区域' },
+                  ...regions.map((r) => ({ value: String(r.id), label: r.name })),
+                ]}
+              />
+              <Text variant="secondary" size="xs">设置区域后可以根据区域进行流量统计和计费。</Text>
+            </div>
             <Select
               label="节点级别"
               value={level}
@@ -863,14 +886,23 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
                   ))}
               </div>
             </div>
-            <Textarea
-              label="Ln 节点访问地址（每行一个）"
-              rows={3}
-              value={lnAddrsText}
-              onChange={(e) => setLnAddrsText(e.target.value)}
-            />
-            <Switch label="同步 IP名单" checked={enableIPLists} onCheckedChange={setEnableIPLists} />
-            <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label="Ln 节点访问地址（每行一个）"
+                rows={3}
+                value={lnAddrsText}
+                onChange={(e) => setLnAddrsText(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">如果不为空，边缘节点访问当前L2节点时将会使用这些IP地址；如果没有设置，将会使用当前节点已经填写的IP地址。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="同步 IP名单" checked={enableIPLists} onCheckedChange={setEnableIPLists} />
+              <Text variant="secondary" size="xs">选中后，表示启用IP名单同步，包括来自管理员、用户添加的IP名单，以及其他节点系统自动拦截的IP名单。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
+              <Text variant="secondary" size="xs">如果不启用此节点，此节点上的所有网站将不能访问。</Text>
+            </div>
             <div>
               <Button variant="primary" loading={saving} onClick={saveBasic}>
                 保存
@@ -888,14 +920,25 @@ export function NodeDetailPage({ initialTab }: { initialTab?: string } = {}) {
         loading={saving}
         onSubmit={addIPAddress}
       >
-        <Input label="IP地址 / CIDR / IP 范围" placeholder="例如：1.2.3.4 或 1.2.3.0/24" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="IP地址 / CIDR / IP 范围" placeholder="例如：1.2.3.4 或 1.2.3.0/24" value={newIP} onChange={(e) => setNewIP(e.target.value)} />
+          <Text variant="secondary" size="xs">
+            {editingIP
+              ? '只支持单个IP。'
+              : '支持单个IP、CIDR格式的一组IP（位数不能小于24）、IP范围（类似于x.x.x.x-x.x.x.x，最多只取256个）等。'}
+          </Text>
+        </div>
         <Input label="备注" value={newIPName} onChange={(e) => setNewIPName(e.target.value)} />
         <Input label="描述" value={newIPDescription} onChange={(e) => setNewIPDescription(e.target.value)} />
         <Input label="备用 IP" value={newIPBackup} onChange={(e) => setNewIPBackup(e.target.value)} />
-        <div className="flex flex-wrap gap-4">
-          <Switch label="公开访问" checked={newIPCanAccess} onCheckedChange={setNewIPCanAccess} />
-          <Switch label="已上线" checked={newIPIsUp} onCheckedChange={setNewIPIsUp} />
-          {editingIP && <Switch label="启用" checked={newIPIsOn} onCheckedChange={setNewIPIsOn} />}
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap gap-4">
+            <Switch label="公开访问" checked={newIPCanAccess} onCheckedChange={setNewIPCanAccess} />
+            <Switch label="已上线" checked={newIPIsUp} onCheckedChange={setNewIPIsUp} />
+            {editingIP && <Switch label="启用" checked={newIPIsOn} onCheckedChange={setNewIPIsOn} />}
+          </div>
+          <Text variant="secondary" size="xs">是否为可以公开访问的IP，如果选中表示当前IP可以被公开访问，并可被加入到DNS解析记录中。</Text>
+          {editingIP && <Text variant="secondary" size="xs">选中表示当前IP有效。</Text>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Text size="sm">专属集群：</Text>

@@ -294,35 +294,56 @@ export function RewriteSection({ baseUrl }: { baseUrl: string }) {
         size="lg"
         onSubmit={saveForm}
       >
-        <Input label="匹配规则（正则） *" value={form.pattern} onChange={(e) => setForm({ ...form, pattern: e.target.value })} />
-        <Input label="目标 URL *" value={form.replace} onChange={(e) => setForm({ ...form, replace: e.target.value })} />
-        <Select
-          label="模式"
-          value={form.mode}
-          onValueChange={(v) => setForm({ ...form, mode: String(v ?? 'proxy') })}
-          items={[
-            { value: 'proxy', label: '代理' },
-            { value: 'redirect', label: '跳转' },
-          ]}
-        />
-        {form.mode === 'redirect' ? (
+        <div className="flex flex-col gap-1">
+          <Input label="匹配规则（正则） *" value={form.pattern} onChange={(e) => setForm({ ...form, pattern: e.target.value })} />
+          <Text variant="secondary" size="xs">需要符合正则表达式规范。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="目标 URL *" value={form.replace} onChange={(e) => setForm({ ...form, replace: e.target.value })} />
+          <Text variant="secondary" size="xs">{'URL中可以包含一些内置的变量，并且可以用${1}、${2}等变量形式表示在匹配规则中匹配的第N个括号里的内容，也可以是一个完整的URL，比如：http://example.com/hello。'}</Text>
+        </div>
+        <div className="flex flex-col gap-1">
           <Select
-            label="跳转状态码"
-            value={form.redirectStatus}
-            onValueChange={(v) => setForm({ ...form, redirectStatus: String(v ?? '307') })}
+            label="模式"
+            value={form.mode}
+            onValueChange={(v) => setForm({ ...form, mode: String(v ?? 'proxy') })}
             items={[
-              { value: '301', label: '301' },
-              { value: '302', label: '302' },
-              { value: '303', label: '303' },
-              { value: '307', label: '307' },
-              { value: '308', label: '308' },
+              { value: 'proxy', label: '代理' },
+              { value: 'redirect', label: '跳转' },
             ]}
           />
+          <Text variant="secondary" size="xs">隐式表示不在客户端显示重写后的URL；显式表示在客户端跳转URL，将会显示重写后的URL。</Text>
+        </div>
+        {form.mode === 'redirect' ? (
+          <div className="flex flex-col gap-1">
+            <Select
+              label="跳转状态码"
+              value={form.redirectStatus}
+              onValueChange={(v) => setForm({ ...form, redirectStatus: String(v ?? '307') })}
+              items={[
+                { value: '301', label: '301' },
+                { value: '302', label: '302' },
+                { value: '303', label: '303' },
+                { value: '307', label: '307' },
+                { value: '308', label: '308' },
+              ]}
+            />
+            <Text variant="secondary" size="xs">通常使用默认的307即可。</Text>
+          </div>
         ) : (
-          <Input label="代理 Host" value={form.proxyHost} onChange={(e) => setForm({ ...form, proxyHost: e.target.value })} />
+          <div className="flex flex-col gap-1">
+            <Input label="代理 Host" value={form.proxyHost} onChange={(e) => setForm({ ...form, proxyHost: e.target.value })} />
+            <Text variant="secondary" size="xs">如果转发的方式为隐式而且目标URL为不同的域名时需要用到此选项，用于修改被代理服务接收到的域名，默认和客户端请求的主机名一致，通常不必填写，支持请求变量。</Text>
+          </div>
         )}
-        <Switch label="保留 QueryString" checked={form.withQuery} onCheckedChange={(v) => setForm({ ...form, withQuery: v })} />
-        <Switch label="终止向下解析" checked={form.isBreak} onCheckedChange={(v) => setForm({ ...form, isBreak: v })} />
+        <div className="flex flex-col gap-1">
+          <Switch label="保留 QueryString" checked={form.withQuery} onCheckedChange={(v) => setForm({ ...form, withQuery: v })} />
+          <Text variant="secondary" size="xs">选中此选项，将会把用户输入的URL中的参数部分转发到目标URL上。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch label="终止向下解析" checked={form.isBreak} onCheckedChange={(v) => setForm({ ...form, isBreak: v })} />
+          <Text variant="secondary" size="xs">如果选中了此选项，一旦匹配成功，不会继续匹配其他的重写规则或路由规则。</Text>
+        </div>
         <Switch label="启用规则" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />
         <div className="flex flex-col gap-2">
           <Text size="sm">匹配条件</Text>
@@ -564,58 +585,97 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
         />
         {form.type === 'url' && (
           <>
-            <Input label="跳转前 URL *" value={form.beforeURL} onChange={(e) => setForm({ ...form, beforeURL: e.target.value })} />
-            <Select
-              label="匹配模式 *"
-              value={form.mode}
-              onValueChange={(v) => setForm({ ...form, mode: String(v ?? 'equal') })}
-              items={[
-                { value: 'equal', label: '精准匹配' },
-                { value: 'matchPrefix', label: '匹配前缀' },
-                { value: 'matchRegexp', label: '正则匹配' },
-              ]}
-            />
-            <Input label="跳转后 URL *" value={form.afterURL} onChange={(e) => setForm({ ...form, afterURL: e.target.value })} />
-            <Switch
-              label="保留 URL 路径参数"
-              checked={form.keepRequestURI}
-              onCheckedChange={(v) => setForm({ ...form, keepRequestURI: v })}
-            />
-            <Switch label="保留请求参数" checked={form.keepArgs} onCheckedChange={(v) => setForm({ ...form, keepArgs: v })} />
+            <div className="flex flex-col gap-1">
+              <Input label="跳转前 URL *" value={form.beforeURL} onChange={(e) => setForm({ ...form, beforeURL: e.target.value })} />
+              <Text variant="secondary" size="xs">需要填写完整的URL，包括http://或者https://，如果有非默认端口，也需要带上端口号。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="匹配模式 *"
+                value={form.mode}
+                onValueChange={(v) => setForm({ ...form, mode: String(v ?? 'equal') })}
+                items={[
+                  { value: 'equal', label: '精准匹配' },
+                  { value: 'matchPrefix', label: '匹配前缀' },
+                  { value: 'matchRegexp', label: '正则匹配' },
+                ]}
+              />
+              <Text variant="secondary" size="xs">
+                {form.mode === 'matchPrefix'
+                  ? '只要访问的URL头部部分包含跳转前URL，即可跳转。'
+                  : form.mode === 'matchRegexp'
+                    ? '可以在跳转前URL中使用正则表达式，然后可以在跳转后URL中使用正则表达式中括号的变量，比如${1}、${2}分别表示第一个和第二个括号内的变量值。'
+                    : '精准匹配跳转前的URL，即只有访问完全一样的URL才会跳转。'}
+              </Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="跳转后 URL *" value={form.afterURL} onChange={(e) => setForm({ ...form, afterURL: e.target.value })} />
+              <Text variant="secondary" size="xs">需要填写完整的URL，包括http://或者https://，如果有非默认端口，也需要带上端口号。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="保留 URL 路径参数"
+                checked={form.keepRequestURI}
+                onCheckedChange={(v) => setForm({ ...form, keepRequestURI: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，则跳转之后，保留跳转之前的URL路径和参数。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="保留请求参数" checked={form.keepArgs} onCheckedChange={(v) => setForm({ ...form, keepArgs: v })} />
+              <Text variant="secondary" size="xs">选中后，则跳转之后，保留跳转之前的URL上的参数（即问号之后的部分）。</Text>
+            </div>
           </>
         )}
         {form.type === 'domain' && (
           <>
-            <Switch label="所有域名都跳转" checked={form.domainsAll} onCheckedChange={(v) => setForm({ ...form, domainsAll: v })} />
+            <div className="flex flex-col gap-1">
+              <Switch label="所有域名都跳转" checked={form.domainsAll} onCheckedChange={(v) => setForm({ ...form, domainsAll: v })} />
+              <Text variant="secondary" size="xs">选中后，表示所有域名都会跳转（只要跳转前后域名不同）；不选中后可以指定域名跳转。</Text>
+            </div>
             {!form.domainsAll && (
-              <Textarea
-                label="跳转前域名（每行一个）"
-                rows={3}
-                value={form.domainsBeforeText}
-                onChange={(e) => setForm({ ...form, domainsBeforeText: e.target.value })}
-              />
+              <div className="flex flex-col gap-1">
+                <Textarea
+                  label="跳转前域名（每行一个）"
+                  rows={3}
+                  value={form.domainsBeforeText}
+                  onChange={(e) => setForm({ ...form, domainsBeforeText: e.target.value })}
+                />
+                <Text variant="secondary" size="xs">支持普通域名（example.com）、泛域名（*.example.com）、域名后缀（以点号开头，如.example.com）和正则表达式（以波浪号开头，如~.*.example.com）；如果域名后有端口，请加上端口号。</Text>
+              </div>
             )}
-            <Switch
-              label="忽略跳转前端口"
-              checked={form.domainBeforeIgnorePorts}
-              onCheckedChange={(v) => setForm({ ...form, domainBeforeIgnorePorts: v })}
-            />
-            <Input label="跳转后域名 *" value={form.domainAfter} onChange={(e) => setForm({ ...form, domainAfter: e.target.value })} />
-            <Select
-              label="跳转后协议"
-              value={form.domainAfterScheme}
-              onValueChange={(v) => setForm({ ...form, domainAfterScheme: String(v ?? '') })}
-              items={[
-                { value: '', label: '保持' },
-                { value: 'https', label: 'HTTPS' },
-                { value: 'http', label: 'HTTP' },
-              ]}
-            />
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="忽略跳转前端口"
+                checked={form.domainBeforeIgnorePorts}
+                onCheckedChange={(v) => setForm({ ...form, domainBeforeIgnorePorts: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，表示忽略跳转前域名端口，只要域名匹配时就跳转；如不选中，则表示只有域名和端口同时匹配时才会跳转。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="跳转后域名 *" value={form.domainAfter} onChange={(e) => setForm({ ...form, domainAfter: e.target.value })} />
+              <Text variant="secondary" size="xs">这里填写的是网址中的域名部分，不需要添加https://部分。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="跳转后协议"
+                value={form.domainAfterScheme}
+                onValueChange={(v) => setForm({ ...form, domainAfterScheme: String(v ?? '') })}
+                items={[
+                  { value: '', label: '保持' },
+                  { value: 'https', label: 'HTTPS' },
+                  { value: 'http', label: 'HTTP' },
+                ]}
+              />
+              <Text variant="secondary" size="xs">跳转后的URL的协议。</Text>
+            </div>
           </>
         )}
         {form.type === 'port' && (
           <>
-            <Switch label="所有端口都跳转" checked={form.portsAll} onCheckedChange={(v) => setForm({ ...form, portsAll: v })} />
+            <div className="flex flex-col gap-1">
+              <Switch label="所有端口都跳转" checked={form.portsAll} onCheckedChange={(v) => setForm({ ...form, portsAll: v })} />
+              <Text variant="secondary" size="xs">选中后，表示所有端口都会跳转（只要跳转前后端口不同）；不选中后可以指定端口跳转。</Text>
+            </div>
             {!form.portsAll && (
               <Textarea
                 label="跳转前端口（每行一个或范围，例如 8080-8090）"
@@ -625,30 +685,39 @@ export function RedirectsSection({ baseUrl }: { baseUrl: string }) {
               />
             )}
             <Input label="跳转后端口 *" type="number" value={form.portAfter} onChange={(e) => setForm({ ...form, portAfter: e.target.value })} />
-            <Select
-              label="跳转后协议"
-              value={form.portAfterScheme}
-              onValueChange={(v) => setForm({ ...form, portAfterScheme: String(v ?? '') })}
-              items={[
-                { value: '', label: '保持' },
-                { value: 'https', label: 'HTTPS' },
-                { value: 'http', label: 'HTTP' },
-              ]}
-            />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="跳转后协议"
+                value={form.portAfterScheme}
+                onValueChange={(v) => setForm({ ...form, portAfterScheme: String(v ?? '') })}
+                items={[
+                  { value: '', label: '保持' },
+                  { value: 'https', label: 'HTTPS' },
+                  { value: 'http', label: 'HTTP' },
+                ]}
+              />
+              <Text variant="secondary" size="xs">跳转后的URL的协议。</Text>
+            </div>
           </>
         )}
-        <Textarea
-          label="限制域名（每行一个，可选）"
-          rows={2}
-          value={form.onlyDomainsText}
-          onChange={(e) => setForm({ ...form, onlyDomainsText: e.target.value })}
-        />
-        <Textarea
-          label="排除域名（每行一个，可选）"
-          rows={2}
-          value={form.exceptDomainsText}
-          onChange={(e) => setForm({ ...form, exceptDomainsText: e.target.value })}
-        />
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="限制域名（每行一个，可选）"
+            rows={2}
+            value={form.onlyDomainsText}
+            onChange={(e) => setForm({ ...form, onlyDomainsText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">只有这些域名执行跳转。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Textarea
+            label="排除域名（每行一个，可选）"
+            rows={2}
+            value={form.exceptDomainsText}
+            onChange={(e) => setForm({ ...form, exceptDomainsText: e.target.value })}
+          />
+          <Text variant="secondary" size="xs">这些域名不执行跳转。</Text>
+        </div>
         <Switch label="启用URL跳转" checked={form.isOn} onCheckedChange={(v) => setForm({ ...form, isOn: v })} />
         <div className="flex flex-col gap-2">
           <Text size="sm">匹配条件</Text>

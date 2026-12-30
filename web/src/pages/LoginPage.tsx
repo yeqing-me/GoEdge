@@ -122,6 +122,7 @@ export function LoginPage() {
           <CardContent>
             {otpSid ? (
               <form onSubmit={handleOTP} className="flex flex-col gap-4">
+                <p className="text-sm text-kumo-subtle">为了保护你的账户安全，需要进行OTP二次身份验证。</p>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="otpCode">动态密码</Label>
                   <Input
@@ -131,7 +132,7 @@ export function LoginPage() {
                     autoFocus
                     value={otpCode}
                     onChange={(event) => setOtpCode(event.target.value)}
-                    placeholder="请输入 6 位动态密码"
+                    placeholder="请输入OTP动态密码"
                   />
                 </div>
 
@@ -194,7 +195,7 @@ export function LoginPage() {
                       onCheckedChange={(checked) => setRemember(checked === true)}
                     />
                     <Label htmlFor="remember" className="font-normal">
-                      在这个电脑上记住登录
+                      在这个电脑上记住登录（14天）
                     </Label>
                   </div>
                 )}

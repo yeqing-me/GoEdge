@@ -180,8 +180,8 @@ func (this *Setup) Run() error {
 			}
 		}
 
-		// 创建API节点
-		nodeId, err := dao.CreateAPINode(nil, "默认API节点", "这是默认创建的第一个API节点", httpJSON, httpsJSON, false, nil, nil, addrsJSON, true)
+		// 创建主控节点
+		nodeId, err := dao.CreateAPINode(nil, "主控", "", httpJSON, httpsJSON, false, nil, nil, addrsJSON, true)
 		if err != nil {
 			return fmt.Errorf("create api node in database failed: %w", err)
 		}

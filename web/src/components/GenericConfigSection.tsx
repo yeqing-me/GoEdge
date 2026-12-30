@@ -17,6 +17,7 @@ export function GenericConfigSection({
   buildBody,
   onSaved,
   jsonRows,
+  hideTitle = false,
   children,
 }: {
   title: string
@@ -28,6 +29,7 @@ export function GenericConfigSection({
   buildBody: (config: JsonObject, payload: JsonObject) => unknown
   onSaved?: () => void
   jsonRows?: number
+  hideTitle?: boolean
   children?: React.ReactNode
 }) {
   const [payload, setPayload] = useState<JsonObject>({})
@@ -80,16 +82,20 @@ export function GenericConfigSection({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Text variant="heading" size="lg" as="h2">
-          {title}
-        </Text>
-        {description && (
-          <Text variant="secondary" size="sm">
-            {description}
-          </Text>
-        )}
-      </div>
+      {(!hideTitle || description) && (
+        <div className="flex flex-col gap-1">
+          {!hideTitle && (
+            <Text variant="heading" size="lg" as="h2">
+              {title}
+            </Text>
+          )}
+          {description && (
+            <Text variant="secondary" size="sm">
+              {description}
+            </Text>
+          )}
+        </div>
+      )}
 
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}

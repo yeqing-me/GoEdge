@@ -76,7 +76,7 @@ export function SetupConfirmPage() {
         <LayerCard className="p-6">
           <div className="flex flex-col gap-4">
             <Text variant="secondary" size="sm">
-              系统发现你可能将管理系统迁移到了新的服务器，请确认新的主控地址和管理系统节点配置信息。
+              系统发现你可能将管理系统迁移到了新的服务器，为了让系统能正常运行，请做以下确认：
             </Text>
             <Textarea
               label="主控地址（每行一个） *"
@@ -84,8 +84,14 @@ export function SetupConfirmPage() {
               value={endpointsText}
               onChange={(e) => setEndpointsText(e.target.value)}
             />
-            <Input label="管理系统 NodeId *" value={nodeId} onChange={(e) => setNodeId(e.target.value)} />
-            <Input label="管理系统 Secret *" value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Input label="管理系统 NodeId *" value={nodeId} onChange={(e) => setNodeId(e.target.value)} />
+              <Text variant="secondary" size="xs">可以在安装时的管理系统目录下edge-admin/configs/api.yaml文件中找到，通常不需要修改。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input label="管理系统 Secret *" value={secret} onChange={(e) => setSecret(e.target.value)} />
+              <Text variant="secondary" size="xs">可以在安装时的管理系统目录下edge-admin/configs/api.yaml文件中找到，通常不需要修改。</Text>
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" loading={submitting} onClick={() => void submit()}>
                 确认并保存

@@ -239,7 +239,10 @@ export function CertDetailPage() {
           修改证书
         </Text>
         <div className="flex max-w-2xl flex-col gap-4">
-          <Input label="证书名称" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <Input label="证书名称" value={name} onChange={(e) => setName(e.target.value)} />
+            <Text variant="secondary" size="xs">可以简单说明证书的用途。</Text>
+          </div>
           <Input label="备注描述" value={description} onChange={(e) => setDescription(e.target.value)} />
           <Switch label="启用证书" checked={isOn} onCheckedChange={setIsOn} />
           <Switch label="CA 证书（无需私钥）" checked={isCA} onCheckedChange={setIsCA} />
@@ -280,9 +283,13 @@ export function CertDetailPage() {
               </Button>
             </div>
             <Textarea label="证书内容 (PEM)" rows={7} value={certData} onChange={(e) => setCertData(e.target.value)} />
+            <Text variant="secondary" size="xs">文件内容中通常含有"-----BEGIN CERTIFICATE-----"类似的信息，可以直接拖动证书文件到输入框，留空表示不修改。</Text>
           </div>
           {!isCA && (
-            <Textarea label="私钥内容 (PEM)" rows={7} value={keyData} onChange={(e) => setKeyData(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Textarea label="私钥内容 (PEM)" rows={7} value={keyData} onChange={(e) => setKeyData(e.target.value)} />
+              <Text variant="secondary" size="xs">文件内容中通常含有"-----BEGIN RSA PRIVATE KEY-----"类似的信息，可以直接拖动私钥文件到输入框，留空表示不修改。</Text>
+            </div>
           )}
           <div>
             <Button variant="primary" loading={saving} onClick={save}>

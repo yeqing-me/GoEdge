@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { api } from '@/api/client'
 import { useAuth } from '@/auth/AuthContext'
+import { WindowMinimalScrollbar } from '@/components/MinimalScrollbar'
 import { ConsoleLayout } from '@/layouts/ConsoleLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegionValidatePage } from '@/pages/RegionValidatePage'
@@ -10,7 +11,6 @@ import { SettingsTabsLayout } from '@/pages/settings/SettingsTopTabs'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
 const MessagesPage = lazy(() => import('@/pages/MessagesPage').then((m) => ({ default: m.MessagesPage })))
-const AboutPage = lazy(() => import('@/pages/AboutPage').then((m) => ({ default: m.AboutPage })))
 const SetupPage = lazy(() => import('@/pages/SetupPage').then((m) => ({ default: m.SetupPage })))
 const SetupConfirmPage = lazy(() => import('@/pages/SetupConfirmPage').then((m) => ({ default: m.SetupConfirmPage })))
 const RecoverPage = lazy(() => import('@/pages/RecoverPage').then((m) => ({ default: m.RecoverPage })))
@@ -206,7 +206,6 @@ const DBNodeDetailPage = lazy(() =>
 )
 const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
-const APINodesPage = lazy(() => import('@/pages/settings/APINodesPage').then((m) => ({ default: m.APINodesPage })))
 const APINodeDetailPage = lazy(() =>
   import('@/pages/settings/APINodeDetailPage').then((m) => ({ default: m.APINodeDetailPage })),
 )
@@ -307,7 +306,9 @@ function RequireAuth() {
 
 export function App() {
   return (
-    <Routes>
+    <>
+      <WindowMinimalScrollbar />
+      <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route
@@ -355,7 +356,6 @@ export function App() {
         <Route element={<ConsoleLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/messages" element={<MessagesPage />} />
-            <Route path="/about" element={<AboutPage />} />
 
             {/* Servers */}
             <Route path="/servers" element={<ServersPage />} />
@@ -490,12 +490,13 @@ export function App() {
               <Route path="/settings/database/clean-setting" element={<SettingsDatabaseCleanSettingPage />} />
               <Route path="/settings/database/cleanSetting" element={<SettingsDatabaseCleanSettingPage />} />
               <Route path="/settings/transfer" element={<SettingsTransferPage />} />
-              <Route path="/settings/api" element={<APINodesPage />} />
-              <Route path="/settings/api/method-stats" element={<APIMethodStatsPage />} />
-              <Route path="/settings/api/nodes/:nodeId" element={<APINodeDetailPage />} />
-              <Route path="/settings/api/nodes/:nodeId/:section" element={<APINodeDetailPage />} />
+              <Route path="/settings/master" element={<APINodeDetailPage />} />
+              <Route path="/settings/master/method-stats" element={<APIMethodStatsPage />} />
+              <Route path="/settings/master/:section" element={<APINodeDetailPage />} />
+              <Route path="/settings/api" element={<Navigate to="/settings/master" replace />} />
+              <Route path="/settings/api/*" element={<Navigate to="/settings/master" replace />} />
             </Route>
-            <Route path="/settings/advanced" element={<Navigate to="/settings/api" replace />} />
+            <Route path="/settings/advanced" element={<Navigate to="/settings/master" replace />} />
             <Route path="/settings/upgrade" element={<SettingsUpgradePage />} />
             <Route path="/settings/backup" element={<SettingsBackupPage />} />
         </Route>
@@ -503,5 +504,6 @@ export function App() {
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+    </>
   )
 }

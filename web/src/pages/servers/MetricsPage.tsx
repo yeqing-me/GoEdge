@@ -3,6 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Text } from '@cloudflare/kumo/components/text'
 import { Table } from '@/components/common/Table'
 import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -19,6 +20,7 @@ import {
   PaginationBar,
   StatusBadge,
 } from '@/components/common'
+import { MetricKeyDescriptions } from '@/components/MetricKeyDescriptions'
 
 interface MetricItem {
   id: number
@@ -204,33 +206,43 @@ export function MetricsPage() {
             { value: 'udp', label: 'UDP' },
           ]}
         />
-        <Input
-          label="统计对象（逗号或换行分隔）*"
-          placeholder="serverId, domain"
-          value={keys}
-          onChange={(e) => setKeys(e.target.value)}
-        />
-        <div className="grid grid-cols-2 gap-4">
-          <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
-          <Select
-            label="周期单位"
-            value={periodUnit}
-            onValueChange={(v) => setPeriodUnit(String(v ?? 'day'))}
-            items={[
-              { value: 'minute', label: '分钟' },
-              { value: 'hour', label: '小时' },
-              { value: 'day', label: '天' },
-              { value: 'week', label: '周' },
-              { value: 'month', label: '月' },
-            ]}
+        <div className="flex flex-col gap-1">
+          <Input
+            label="统计对象（逗号或换行分隔）*"
+            placeholder="serverId, domain"
+            value={keys}
+            onChange={(e) => setKeys(e.target.value)}
           />
+          <Text variant="secondary" size="xs">{'可使用 ${remoteAddr}、${requestPath}、${host} 等请求变量，多个对象用逗号或换行分隔。'}</Text>
+          <MetricKeyDescriptions />
         </div>
-        <Input
-          label="数据保留周期（0 表示自动计算）"
-          type="number"
-          value={expiresPeriod}
-          onChange={(e) => setExpiresPeriod(e.target.value)}
-        />
+        <div className="flex flex-col gap-1">
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="统计周期" type="number" value={period} onChange={(e) => setPeriod(e.target.value)} />
+            <Select
+              label="周期单位"
+              value={periodUnit}
+              onValueChange={(v) => setPeriodUnit(String(v ?? 'day'))}
+              items={[
+                { value: 'minute', label: '分钟' },
+                { value: 'hour', label: '小时' },
+                { value: 'day', label: '天' },
+                { value: 'week', label: '周' },
+                { value: 'month', label: '月' },
+              ]}
+            />
+          </div>
+          <Text variant="secondary" size="xs">在此周期内同一对象累积为同一数据。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input
+            label="数据保留周期（0 表示自动计算）"
+            type="number"
+            value={expiresPeriod}
+            onChange={(e) => setExpiresPeriod(e.target.value)}
+          />
+          <Text variant="secondary" size="xs">自动删除此周期以外的数据。单位和统计周期一致。不填或者为0，表示自动计算。</Text>
+        </div>
         <Select
           label="统计数值"
           value={value}
@@ -250,7 +262,10 @@ export function MetricsPage() {
                 ]
           }
         />
-        <Switch label="公用（所有集群自动使用此指标）" checked={isPublic} onCheckedChange={setIsPublic} />
+        <div className="flex flex-col gap-1">
+          <Switch label="公用（所有集群自动使用此指标）" checked={isPublic} onCheckedChange={setIsPublic} />
+          <Text variant="secondary" size="xs">选中表示所有集群自动使用此指标。</Text>
+        </div>
       </FormDialog>
 
       <ConfirmDialog

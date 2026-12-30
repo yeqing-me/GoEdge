@@ -186,30 +186,39 @@ export function DNSIssuesPage() {
       >
         {nodeConfig && (
           <>
-            <Input
-              label="DNS解析 IP"
-              value={nodeConfig.ipAddr}
-              onChange={(e) => setNodeConfig({ ...nodeConfig, ipAddr: e.target.value })}
-            />
-            <Input
-              label="DNS域名 ID"
-              type="number"
-              value={String(nodeConfig.dnsDomainId)}
-              onChange={(e) => setNodeConfig({ ...nodeConfig, dnsDomainId: Number(e.target.value) || 0 })}
-            />
-            <Input
-              label="解析线路（逗号分隔）"
-              value={(nodeConfig.routes ?? []).join(', ')}
-              onChange={(e) =>
-                setNodeConfig({
-                  ...nodeConfig,
-                  routes: e.target.value
-                    .split(/[\s,]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
+            <div className="flex flex-col gap-1">
+              <Input
+                label="DNS解析 IP"
+                value={nodeConfig.ipAddr}
+                onChange={(e) => setNodeConfig({ ...nodeConfig, ipAddr: e.target.value })}
+              />
+              <Text variant="secondary" size="xs">用于域名解析的节点IP地址。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="DNS域名 ID"
+                type="number"
+                value={String(nodeConfig.dnsDomainId)}
+                onChange={(e) => setNodeConfig({ ...nodeConfig, dnsDomainId: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">由当前节点所属集群设置。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="解析线路（逗号分隔）"
+                value={(nodeConfig.routes ?? []).join(', ')}
+                onChange={(e) =>
+                  setNodeConfig({
+                    ...nodeConfig,
+                    routes: e.target.value
+                      .split(/[\s,]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <Text variant="secondary" size="xs">当前节点IP对应的线路。</Text>
+            </div>
             {nodeConfig.routesAll && nodeConfig.routesAll.length > 0 && (
               <Text variant="secondary" size="xs">
                 可用线路：{nodeConfig.routesAll.map((r) => `${r.name}(${r.code})`).join('、')}

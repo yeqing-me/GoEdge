@@ -215,27 +215,36 @@ export function NodeCreateWizardPage() {
               onChange={(e) => setName(e.target.value)}
               required
             />
-            <Input
-              label="节点 IP地址（多个用逗号分隔，留空默认使用 SSH主机地址）"
-              placeholder="例如：1.2.3.4"
-              value={ipText}
-              onChange={(e) => setIpText(e.target.value)}
-            />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
               <Input
-                label="SSH主机地址 *"
+                label="节点 IP地址（多个用逗号分隔，留空默认使用 SSH主机地址）"
                 placeholder="例如：1.2.3.4"
-                value={sshHost}
-                onChange={(e) => setSshHost(e.target.value)}
-                required
+                value={ipText}
+                onChange={(e) => setIpText(e.target.value)}
               />
-              <Input
-                label="SSH端口 *"
-                type="number"
-                value={sshPort}
-                onChange={(e) => setSshPort(e.target.value)}
-                required
-              />
+              <Text variant="secondary" size="xs">用于访问节点和域名解析等，如果没有填写默认为SSH主机地址。</Text>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="SSH主机地址 *"
+                  placeholder="例如：1.2.3.4"
+                  value={sshHost}
+                  onChange={(e) => setSshHost(e.target.value)}
+                  required
+                />
+                <Text variant="secondary" size="xs">比如192.168.1.100，用于远程安装节点应用程序。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="SSH端口 *"
+                  type="number"
+                  value={sshPort}
+                  onChange={(e) => setSshPort(e.target.value)}
+                  required
+                />
+                <Text variant="secondary" size="xs">常见的比如22。</Text>
+              </div>
             </div>
 
             <Select
@@ -247,24 +256,30 @@ export function NodeCreateWizardPage() {
             />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
-                label="所属分组"
-                value={groupId}
-                onValueChange={(val) => setGroupId(String(val ?? '0'))}
-                items={[
-                  { value: '0', label: '无分组' },
-                  ...groups.map((g) => ({ value: String(g.id), label: g.name })),
-                ]}
-              />
-              <Select
-                label="所属区域"
-                value={regionId}
-                onValueChange={(val) => setRegionId(String(val ?? '0'))}
-                items={[
-                  { value: '0', label: '无区域' },
-                  ...regions.map((r) => ({ value: String(r.id), label: r.name })),
-                ]}
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="所属分组"
+                  value={groupId}
+                  onValueChange={(val) => setGroupId(String(val ?? '0'))}
+                  items={[
+                    { value: '0', label: '无分组' },
+                    ...groups.map((g) => ({ value: String(g.id), label: g.name })),
+                  ]}
+                />
+                <Text variant="secondary" size="xs">用来筛选节点，同时可以在分组中设置二级缓存节点。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="所属区域"
+                  value={regionId}
+                  onValueChange={(val) => setRegionId(String(val ?? '0'))}
+                  items={[
+                    { value: '0', label: '无区域' },
+                    ...regions.map((r) => ({ value: String(r.id), label: r.name })),
+                  ]}
+                />
+                <Text variant="secondary" size="xs">设置区域后可以根据区域进行流量统计和计费。</Text>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -278,12 +293,15 @@ export function NodeCreateWizardPage() {
                   { value: '2', label: 'L2 二级节点' },
                 ]}
               />
-              <Input
-                label="DNS线路（逗号分隔）"
-                placeholder="例如：ct, cu"
-                value={dnsRoutesText}
-                onChange={(e) => setDnsRoutesText(e.target.value)}
-              />
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="DNS线路（逗号分隔）"
+                  placeholder="例如：ct, cu"
+                  value={dnsRoutesText}
+                  onChange={(e) => setDnsRoutesText(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">当前节点对应的DNS线路，可用线路是根据集群设置的域名获取的，注意DNS服务商可能对这些线路有其他限制。</Text>
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <Text size="sm">从集群（可选）</Text>
@@ -304,15 +322,21 @@ export function NodeCreateWizardPage() {
                   ))}
               </div>
             </div>
-            <Input
-              label="Ln节点访问地址（逗号分隔）"
-              value={lnAddrsText}
-              onChange={(e) => setLnAddrsText(e.target.value)}
-            />
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={enableIPLists} onChange={(e) => setEnableIPLists(e.target.checked)} />
-              同步 IP名单
-            </label>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="Ln节点访问地址（逗号分隔）"
+                value={lnAddrsText}
+                onChange={(e) => setLnAddrsText(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">如果不为空，边缘节点访问当前L2节点时将会使用这些IP地址；如果没有设置，将会使用当前节点已经填写的IP地址。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={enableIPLists} onChange={(e) => setEnableIPLists(e.target.checked)} />
+                同步 IP名单
+              </label>
+              <Text variant="secondary" size="xs">选中后，表示启用IP名单同步，包括来自管理员、用户添加的IP名单，以及其他节点系统自动拦截的IP名单。</Text>
+            </div>
 
             <div className="pt-2">
               <Button type="submit" variant="primary" loading={submitting}>

@@ -219,44 +219,67 @@ export function ServerCreatePage() {
       <LayerCard className="p-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {users.length > 0 && (
-            <Select
-              label="所属用户"
-              value={userId}
-              onValueChange={(v) => setUserId(String(v ?? '0'))}
-              items={[{ value: '0', label: '不指定用户' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
-            />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="所属用户"
+                value={userId}
+                onValueChange={(v) => setUserId(String(v ?? '0'))}
+                items={[{ value: '0', label: '不指定用户' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]}
+              />
+              <Text variant="secondary" size="xs">当前网站所属平台用户。</Text>
+            </div>
           )}
           {clusters.length !== 1 && (
-            <Select
-              label="部署集群 *"
-              value={clusterId}
-              onValueChange={(v) => setClusterId(String(v ?? ''))}
-              items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
-            />
+            <div className="flex flex-col gap-1">
+              <Select
+                label="部署集群 *"
+                value={clusterId}
+                onValueChange={(v) => setClusterId(String(v ?? ''))}
+                items={clusters.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+              <Text variant="secondary" size="xs">当前网站将会部署到所选集群的节点上。</Text>
+            </div>
           )}
-          <Select
-            label="网站类型"
-            value={type}
-            onValueChange={(v) => setType(String(v ?? 'httpProxy'))}
-            items={[
-              { value: 'httpProxy', label: 'CDN加速' },
-              { value: 'tcpProxy', label: 'TCP负载均衡' },
-              { value: 'udpProxy', label: 'UDP负载均衡' },
-              { value: 'httpWeb', label: 'HTTP Web服务' },
-            ]}
-          />
-          <Input
-            label="网站名称"
-            placeholder="留空默认使用第一个域名"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Textarea
-            label="绑定域名（每行一个或逗号分隔）"
-            placeholder="example.com&#10;www.example.com"
-            value={domainsText}
-            onChange={(e) => setDomainsText(e.target.value)}
-          />
+          <div className="flex flex-col gap-1">
+            <Select
+              label="网站类型"
+              value={type}
+              onValueChange={(v) => setType(String(v ?? 'httpProxy'))}
+              items={[
+                { value: 'httpProxy', label: 'CDN加速' },
+                { value: 'tcpProxy', label: 'TCP负载均衡' },
+                { value: 'udpProxy', label: 'UDP负载均衡' },
+                { value: 'httpWeb', label: 'HTTP Web服务' },
+              ]}
+            />
+            <Text variant="secondary" size="xs">
+              {type === 'tcpProxy'
+                ? '通过反向代理访问源站TCP服务。'
+                : type === 'udpProxy'
+                  ? '通过反向代理访问源站UDP服务。'
+                  : type === 'httpWeb'
+                    ? '普通的HTTP Web服务，可以用来访问边缘节点上的静态文件内容。'
+                    : '可以通过CDN边缘节点分发源站内容。'}
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input
+              label="网站名称"
+              placeholder="留空默认使用第一个域名"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">可以是网站用途或者域名等。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Textarea
+              label="绑定域名（每行一个或逗号分隔）"
+              placeholder="example.com&#10;www.example.com"
+              value={domainsText}
+              onChange={(e) => setDomainsText(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">绑定后，才能通过域名可以访问不同的服务。每行一个域名，比如example.com、www.example.com，不要包含http://或https://或端口号；也可以使用泛域名，比如*.example.com。</Text>
+          </div>
           {groups.length > 0 && (
             <div className="flex flex-col gap-2">
               <Label>选择分组</Label>
@@ -290,6 +313,7 @@ export function ServerCreatePage() {
                   添加源站
                 </Button>
               </div>
+              <Text variant="secondary" size="xs">源站服务器地址，通常是一个IP（或域名）加端口，80和443端口可以省略，不需要加 http:// 或 https://。</Text>
               {origins.map((origin, index) => (
                 <div key={index} className="flex items-end gap-2">
                   <Select
@@ -345,21 +369,30 @@ export function ServerCreatePage() {
                 HTTP / HTTPS 监听
               </Text>
               {type === 'httpWeb' && (
-                <Input label="静态文件根目录" placeholder="/www/wwwroot/example" value={webRoot} onChange={(e) => setWebRoot(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <Input label="静态文件根目录" placeholder="/www/wwwroot/example" value={webRoot} onChange={(e) => setWebRoot(e.target.value)} />
+                  <Text variant="secondary" size="xs">可以访问此根目录下的静态资源。</Text>
+                </div>
               )}
               <Switch label="启用 HTTP 监听" checked={enableHttp} onCheckedChange={setEnableHttp} />
               {enableHttp && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input label="HTTP 监听主机（留空为全部）" placeholder="0.0.0.0" value={httpHost} onChange={(e) => setHttpHost(e.target.value)} />
-                  <Input label="HTTP 端口" type="number" value={httpPort} onChange={(e) => setHttpPort(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input label="HTTP 监听主机（留空为全部）" placeholder="0.0.0.0" value={httpHost} onChange={(e) => setHttpHost(e.target.value)} />
+                    <Input label="HTTP 端口" type="number" value={httpPort} onChange={(e) => setHttpPort(e.target.value)} />
+                  </div>
+                  <Text variant="secondary" size="xs">可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。HTTP常用端口为80。</Text>
                 </div>
               )}
               <Switch label="启用 HTTPS 监听" checked={enableHttps} onCheckedChange={setEnableHttps} />
               {enableHttps && (
                 <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Input label="HTTPS 监听主机（留空为全部）" placeholder="0.0.0.0" value={httpsHost} onChange={(e) => setHttpsHost(e.target.value)} />
-                    <Input label="HTTPS 端口" type="number" value={httpsPort} onChange={(e) => setHttpsPort(e.target.value)} />
+                  <div className="flex flex-col gap-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input label="HTTPS 监听主机（留空为全部）" placeholder="0.0.0.0" value={httpsHost} onChange={(e) => setHttpsHost(e.target.value)} />
+                      <Input label="HTTPS 端口" type="number" value={httpsPort} onChange={(e) => setHttpsPort(e.target.value)} />
+                    </div>
+                    <Text variant="secondary" size="xs">可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。HTTPS常用端口为443。</Text>
                   </div>
                   <div className="flex flex-col gap-2">
                     <Text size="sm">SSL证书</Text>
@@ -395,6 +428,8 @@ export function ServerCreatePage() {
                     <Switch label="从上级代理读取客户端 IP" checked={remoteAddrIsOn} onCheckedChange={setRemoteAddrIsOn} />
                     <Switch label="统计" checked={statIsOn} onCheckedChange={setStatIsOn} />
                   </div>
+                  <Text variant="secondary" size="xs">用来支持读取上级代理传递的X-Real-IP、X-Forwarded-For等信息。如果用户需要通过别的代理服务才能访问到这个网站，才需要选中。</Text>
+                  <Text variant="secondary" size="xs">开启统计后，会统计访客区域、操作系统、浏览器等信息。</Text>
                 </div>
               )}
             </div>
@@ -407,17 +442,23 @@ export function ServerCreatePage() {
               </Text>
               <Switch label="启用 TCP 监听" checked={enableTcp} onCheckedChange={setEnableTcp} />
               {enableTcp && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input label="TCP 监听主机（留空为全部）" placeholder="0.0.0.0" value={tcpHost} onChange={(e) => setTcpHost(e.target.value)} />
-                  <Input label="TCP 端口" type="number" value={tcpPort} onChange={(e) => setTcpPort(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input label="TCP 监听主机（留空为全部）" placeholder="0.0.0.0" value={tcpHost} onChange={(e) => setTcpHost(e.target.value)} />
+                    <Input label="TCP 端口" type="number" value={tcpPort} onChange={(e) => setTcpPort(e.target.value)} />
+                  </div>
+                  <Text variant="secondary" size="xs">可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。</Text>
                 </div>
               )}
               <Switch label="启用 TLS 监听" checked={enableTls} onCheckedChange={setEnableTls} />
               {enableTls && (
                 <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Input label="TLS 监听主机（留空为全部）" placeholder="0.0.0.0" value={tlsHost} onChange={(e) => setTlsHost(e.target.value)} />
-                    <Input label="TLS 端口" type="number" value={tlsPort} onChange={(e) => setTlsPort(e.target.value)} />
+                  <div className="flex flex-col gap-1">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input label="TLS 监听主机（留空为全部）" placeholder="0.0.0.0" value={tlsHost} onChange={(e) => setTlsHost(e.target.value)} />
+                      <Input label="TLS 端口" type="number" value={tlsPort} onChange={(e) => setTlsPort(e.target.value)} />
+                    </div>
+                    <Text variant="secondary" size="xs">可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。</Text>
                   </div>
                   <div className="flex flex-col gap-2">
                     <Text size="sm">TLS SSL证书</Text>
@@ -450,9 +491,12 @@ export function ServerCreatePage() {
               </Text>
               <Switch label="启用 UDP 监听" checked={enableUdp} onCheckedChange={setEnableUdp} />
               {enableUdp && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Input label="UDP 监听主机（留空为全部）" placeholder="0.0.0.0" value={udpHost} onChange={(e) => setUdpHost(e.target.value)} />
-                  <Input label="UDP 端口" type="number" value={udpPort} onChange={(e) => setUdpPort(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input label="UDP 监听主机（留空为全部）" placeholder="0.0.0.0" value={udpHost} onChange={(e) => setUdpHost(e.target.value)} />
+                    <Input label="UDP 端口" type="number" value={udpPort} onChange={(e) => setUdpPort(e.target.value)} />
+                  </div>
+                  <Text variant="secondary" size="xs">可以是一个数字端口（通常不超过65535），也可以是"地址:端口"的方式。支持端口范围，形式为port1-port2。</Text>
                 </div>
               )}
             </div>

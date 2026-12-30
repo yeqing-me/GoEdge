@@ -400,22 +400,47 @@ export function MetricChartDetailPage() {
             修改图表
           </Text>
           <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-            <Input label="图表名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-            <Select
-              label="图表类型 *"
-              value={type}
-              onValueChange={(v) => setType(String(v ?? 'bar'))}
-              items={CHART_TYPES}
-            />
+            <div className="flex flex-col gap-1">
+              <Input label="图表名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+              <Text variant="secondary" size="xs">也会作为有些图表的标题。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Select
+                label="图表类型 *"
+                value={type}
+                onValueChange={(v) => setType(String(v ?? 'bar'))}
+                items={CHART_TYPES}
+              />
+              <Text variant="secondary" size="xs">
+                {type === 'pie'
+                  ? '通过饼图展示各个对象的占比。'
+                  : type === 'timeBar'
+                    ? '通过柱图展示各个对象在不同时间段的变化。'
+                    : type === 'timeLine'
+                      ? '通过线图展示各个对象在不同时间段的变化。'
+                      : type === 'table'
+                        ? '以表格的形式展示数据。'
+                        : '通过柱图展示各个对象的排行。'}
+              </Text>
+            </div>
             <Switch label="启用当前图表" checked={isOn} onCheckedChange={setIsOn} />
             <Input label="宽度占比分母" type="number" value={widthDiv} onChange={(e) => setWidthDiv(e.target.value)} />
-            <Input label="对象数限制（0 表示不限制）" type="number" value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
-            <Switch label="忽略空值对象" checked={ignoreEmptyKeys} onCheckedChange={setIgnoreEmptyKeys} />
-            <Input
-              label="忽略其他对象（逗号或换行分隔）"
-              value={ignoredKeys}
-              onChange={(e) => setIgnoredKeys(e.target.value)}
-            />
+            <div className="flex flex-col gap-1">
+              <Input label="对象数限制（0 表示不限制）" type="number" value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
+              <Text variant="secondary" size="xs">在图表中能显示的最多对象数，0表示不限制。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch label="忽略空值对象" checked={ignoreEmptyKeys} onCheckedChange={setIgnoreEmptyKeys} />
+              <Text variant="secondary" size="xs">选中后，空的对象值不会在图表中出现。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="忽略其他对象（逗号或换行分隔）"
+                value={ignoredKeys}
+                onChange={(e) => setIgnoredKeys(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">这些对象不会在图表中出现。</Text>
+            </div>
             <div>
               <Button variant="primary" loading={saving} onClick={() => void save()}>
                 保存图表
@@ -485,7 +510,7 @@ export function MetricChartDetailPage() {
             </div>
             {showTestData && (
               <Text variant="secondary" size="sm">
-                图中数据均为测试数据.
+                图中数据均为测试数据。
               </Text>
             )}
             <ChartVisualization chart={chart} stats={showTestData ? testStats : stats} />

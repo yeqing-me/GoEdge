@@ -82,8 +82,14 @@ function SshSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-        <Input label="SSH主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
-        <Input label="SSH端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="SSH主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
+          <Text variant="secondary" size="xs">比如192.168.1.100。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="SSH端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+          <Text variant="secondary" size="xs">比如22。</Text>
+        </div>
         <Select
           label="SSH登录认证"
           value={grantId}
@@ -321,8 +327,8 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'ipAddr', label: 'IP地址' },
-            { path: 'dnsDomainId', label: 'DNS域名 ID', type: 'number' },
+            { path: 'ipAddr', label: 'IP地址', description: '用于域名解析的节点IP地址。' },
+            { path: 'dnsDomainId', label: 'DNS域名 ID', type: 'number', description: '由当前节点所属集群设置。' },
             { path: 'routes', label: 'DNS线路', type: 'stringList', description: '当前节点对应的DNS线路，可用线路是根据集群设置的域名获取的，注意DNS服务商可能对这些线路有其他限制。' },
           ]}
           jsonRows={8}
@@ -478,13 +484,13 @@ export function NodeSettingsPage() {
           section="ddosProtection"
           title="DDoS防护"
           fields={[
-            { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
+            { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置。' },
             { path: 'tcp.isOn', label: '启用DDoS防护', type: 'switch', description: '功能说明：此功能为试验性质，目前仅能防御简单的DDoS攻击，试验期间建议仅在被攻击时启用，仅支持已安装 nftables v0.9 以上的Linux系统。' },
-            { path: 'tcp.maxConnectionsPerIP', label: '单IP最大连接数', type: 'number', description: '单个IP可以连接到节点的TCP最大连接数。如果为0，则默认为系统默认值。' },
-            { path: 'tcp.maxConnectionsPerIPPerMinute', label: '单IP每分钟新建连接数', type: 'number', description: '单个IP每分钟可以创建TCP新连接的数量。' },
-            { path: 'tcp.maxConnections', label: '单节点TCP最大连接数', type: 'number', description: '单个节点可以接受的TCP最大连接数。如果为0，则默认为系统默认值。' },
+            { path: 'tcp.maxConnectionsPerIP', label: '单IP最大连接数', type: 'number', description: '单个IP可以连接到节点的TCP最大连接数。如果为0，则默认为1000；最小值为5。' },
+            { path: 'tcp.maxConnectionsPerIPPerMinute', label: '单IP每分钟新建连接数', type: 'number', description: '单个IP每分钟可以创建TCP新连接的数量。如果为0，则默认为500；最小值为3。如果没有填写屏蔽时间，则只丢弃数据包。' },
+            { path: 'tcp.maxConnections', label: '单节点TCP最大连接数', type: 'number', description: '单个节点可以接受的TCP最大连接数。如果为0，则默认为100000。' },
             { path: 'tcp.maxConnectionsPerMinute', label: '单节点每分钟新建连接数', type: 'number' },
-            { path: 'tcp.maxConnectionsPerIPPerSecond', label: '单IP每秒新建连接数', type: 'number', description: '单个IP每秒钟可以创建TCP新连接的数量。' },
+            { path: 'tcp.maxConnectionsPerIPPerSecond', label: '单IP每秒新建连接数', type: 'number', description: '单个IP每秒钟可以创建TCP新连接的数量。如果为0，则默认为300；最小值为3。如果没有填写屏蔽时间，则只丢弃数据包。' },
           ]}
         />
       )}
@@ -497,11 +503,12 @@ export function NodeSettingsPage() {
           configKey="__root"
           fields={[
             { path: 'maxCPU', label: 'CPU线程数', type: 'number', description: '当前节点可以使用的最多的CPU线程数，如果为0则默认为总的CPU线程数。' },
-            { path: 'bypassMobile', label: 'BYPASS 移动', type: 'number', description: '选中后，可优化移动网络访问成功率，对于正常站点，会增加访问延迟，节点需安装nftables。' },
+            { path: 'bypassMobile', label: 'BYPASS 移动', type: 'number', description: '选中后，可优化移动网络访问成功率，对于正常站点，会增加访问延迟，节点需安装nftables。TCP接收窗口大小，默认值17。' },
             {
               path: 'dnsResolver.type',
               label: 'DNS解析器类型',
               type: 'select',
+              description: '边缘节点使用的DNS解析库。修改此项配置后，需要重启节点进程才会生效。',
               options: [
                 { value: 'default', label: '默认' },
                 { value: 'cgo', label: 'CGO' },
@@ -509,7 +516,7 @@ export function NodeSettingsPage() {
               ],
             },
             { path: 'dnsResolver.timeoutSeconds', label: 'DNS解析超时（秒）', type: 'number' },
-            { path: 'apiNodeAddrs', label: '主控地址', type: 'json', rows: 5, description: '当前节点单独使用的主控设置。' },
+            { path: 'apiNodeAddrs', label: '主控地址', type: 'json', rows: 5, description: '当前节点单独使用的API节点设置。' },
           ]}
         />
       )}

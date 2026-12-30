@@ -346,22 +346,28 @@ export function SettingsPage() {
               />
               <Text variant="secondary" size="xs">选中后，表示在菜单中显示财务管理功能。</Text>
             </div>
-            <FileUploadField
-              label="浏览器图标"
-              accept=".png,image/png"
-              fileId={ui.faviconFileId}
-              previewUrl={ui.faviconFileId ? `/api/v1/ui/image/${ui.faviconFileId}` : undefined}
-              onUploaded={(file) => setUi({ ...ui, faviconFileId: file.fileId })}
-              onClear={() => setUi({ ...ui, faviconFileId: 0 })}
-            />
-            <FileUploadField
-              label="Logo"
-              accept=".png,image/png"
-              fileId={ui.logoFileId}
-              previewUrl={ui.logoFileId ? `/api/v1/ui/image/${ui.logoFileId}` : undefined}
-              onUploaded={(file) => setUi({ ...ui, logoFileId: file.fileId })}
-              onClear={() => setUi({ ...ui, logoFileId: 0 })}
-            />
+            <div className="flex flex-col gap-1">
+              <FileUploadField
+                label="浏览器图标"
+                accept=".png,image/png"
+                fileId={ui.faviconFileId}
+                previewUrl={ui.faviconFileId ? `/api/v1/ui/image/${ui.faviconFileId}` : undefined}
+                onUploaded={(file) => setUi({ ...ui, faviconFileId: file.fileId })}
+                onClear={() => setUi({ ...ui, faviconFileId: 0 })}
+              />
+              <Text variant="secondary" size="xs">在浏览器标签栏显示的图标，请使用PNG格式。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <FileUploadField
+                label="Logo"
+                accept=".png,image/png"
+                fileId={ui.logoFileId}
+                previewUrl={ui.logoFileId ? `/api/v1/ui/image/${ui.logoFileId}` : undefined}
+                onUploaded={(file) => setUi({ ...ui, logoFileId: file.fileId })}
+                onClear={() => setUi({ ...ui, logoFileId: 0 })}
+              />
+              <Text variant="secondary" size="xs">显示在系统界面上的图标，请使用PNG格式。</Text>
+            </div>
             <div className="flex flex-col gap-1">
               <Input
                 label="每页显示数"
@@ -413,101 +419,140 @@ export function SettingsPage() {
         <LayerCard className="p-6">
           <div className="flex max-w-xl flex-col gap-4">
             <Text variant="secondary" size="xs">当前安全设置只适用于管理系统，对用户网站没有任何影响。</Text>
-            <Input
-              label="Frame嵌套条件"
-              value={sec.frame}
-              onChange={(e) => setSec({ ...sec, frame: e.target.value })}
-            />
-            <OptionSelector
-              kind="countries"
-              label="允许访问的国家和地区"
-              value={sec.allowCountryIds}
-              onChange={(next) => setSec({ ...sec, allowCountryIds: next })}
-            />
-            <OptionSelector
-              kind="provinces"
-              label="允许访问的省份（中国）"
-              value={sec.allowProvinceIds}
-              onChange={(next) => setSec({ ...sec, allowProvinceIds: next })}
-            />
-            <Textarea
-              label="允许访问的 IP（每行一个，支持 CIDR）"
-              rows={3}
-              value={sec.allowIPs.join('\n')}
-              onChange={(e) =>
-                setSec({
-                  ...sec,
-                  allowIPs: e.target.value
-                    .split('\n')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-            <Switch
-              label="允许局域网访问"
-              checked={sec.allowLocal}
-              onCheckedChange={(v) => setSec({ ...sec, allowLocal: v })}
-            />
-            <Switch
-              label="允许记住登录"
-              checked={sec.allowRememberLogin}
-              onCheckedChange={(v) => setSec({ ...sec, allowRememberLogin: v })}
-            />
-            <div className="flex items-end gap-2">
+            <div className="flex flex-col gap-1">
               <Input
-                label="自定义客户端IP报头"
-                className="flex-1"
-                value={sec.clientIPHeaderNames}
-                onChange={(e) => setSec({ ...sec, clientIPHeaderNames: e.target.value })}
+                label="Frame嵌套条件"
+                value={sec.frame}
+                onChange={(e) => setSec({ ...sec, frame: e.target.value })}
               />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setSec({ ...sec, clientIPHeaderNames: 'X-Forwarded-For X-Real-IP True-Client-IP Client-IP' })}
-              >
-                填入默认
-              </Button>
+              <Text variant="secondary" size="xs">当前服务被别的网页框架嵌套的条件限制。</Text>
             </div>
-            <Switch
-              label="仅从自定义报头中获取IP"
-              checked={sec.clientIPHeaderOnly}
-              onCheckedChange={(v) => setSec({ ...sec, clientIPHeaderOnly: v })}
-            />
-            <Switch
-              label="禁止搜索引擎"
-              checked={sec.denySearchEngines}
-              onCheckedChange={(v) => setSec({ ...sec, denySearchEngines: v })}
-            />
-            <Switch
-              label="禁止爬虫"
-              checked={sec.denySpiders}
-              onCheckedChange={(v) => setSec({ ...sec, denySpiders: v })}
-            />
-            <Textarea
-              label="允许访问的域名"
-              rows={2}
-              value={sec.allowDomains.join('\n')}
-              onChange={(e) =>
-                setSec({
-                  ...sec,
-                  allowDomains: e.target.value
-                    .split(/[\n,]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-            <Switch
-              label="校验客户端浏览器指纹"
-              checked={sec.checkClientFingerprint}
-              onCheckedChange={(v) => setSec({ ...sec, checkClientFingerprint: v })}
-            />
-            <Switch
-              label="校验客户端 IP 区域变更"
-              checked={sec.checkClientRegion}
-              onCheckedChange={(v) => setSec({ ...sec, checkClientRegion: v })}
-            />
+            <div className="flex flex-col gap-1">
+              <OptionSelector
+                kind="countries"
+                label="允许访问的国家和地区"
+                value={sec.allowCountryIds}
+                onChange={(next) => setSec({ ...sec, allowCountryIds: next })}
+              />
+              <Text variant="secondary" size="xs">设置后，只有这些国家和地区才能访问管理界面，如果不设置表示没有限制。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <OptionSelector
+                kind="provinces"
+                label="允许访问的省份（中国）"
+                value={sec.allowProvinceIds}
+                onChange={(next) => setSec({ ...sec, allowProvinceIds: next })}
+              />
+              <Text variant="secondary" size="xs">设置后，只有这些省份才能访问管理界面，如果不设置表示没有限制。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label="允许访问的 IP（每行一个，支持 CIDR）"
+                rows={3}
+                value={sec.allowIPs.join('\n')}
+                onChange={(e) =>
+                  setSec({
+                    ...sec,
+                    allowIPs: e.target.value
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <Text variant="secondary" size="xs">如果不为空，则仅仅允许这些IP访问，其他的IP访问时会被拒绝。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="允许局域网访问"
+                checked={sec.allowLocal}
+                onCheckedChange={(v) => setSec({ ...sec, allowLocal: v })}
+              />
+              <Text variant="secondary" size="xs">选中表示总是允许在本机和局域网访问，不需要其他限制条件。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="允许记住登录"
+                checked={sec.allowRememberLogin}
+                onCheckedChange={(v) => setSec({ ...sec, allowRememberLogin: v })}
+              />
+              <Text variant="secondary" size="xs">选中表示允许在登录界面可以选择记住登录。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-end gap-2">
+                <Input
+                  label="自定义客户端IP报头"
+                  className="flex-1"
+                  value={sec.clientIPHeaderNames}
+                  onChange={(e) => setSec({ ...sec, clientIPHeaderNames: e.target.value })}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSec({ ...sec, clientIPHeaderNames: 'X-Forwarded-For X-Real-IP True-Client-IP Client-IP' })}
+                >
+                  填入默认
+                </Button>
+              </div>
+              <Text variant="secondary" size="xs">可以通过此报头获取客户端IP，类似于 X-Forwarded-For X-Real-IP True-Client-IP Client-IP，用于使用反向代理访问管理系统的情形；如果有多个报头可以使用空格隔开。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="仅从自定义报头中获取IP"
+                checked={sec.clientIPHeaderOnly}
+                onCheckedChange={(v) => setSec({ ...sec, clientIPHeaderOnly: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，表示仅从自定义报头中获取IP，意味着客户端必须使用反向代理访问当前系统，不允许直接访问。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="禁止搜索引擎"
+                checked={sec.denySearchEngines}
+                onCheckedChange={(v) => setSec({ ...sec, denySearchEngines: v })}
+              />
+              <Text variant="secondary" size="xs">禁止常见的搜索引擎访问。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="禁止爬虫"
+                checked={sec.denySpiders}
+                onCheckedChange={(v) => setSec({ ...sec, denySpiders: v })}
+              />
+              <Text variant="secondary" size="xs">禁止常见的爬虫访问。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label="允许访问的域名"
+                rows={2}
+                value={sec.allowDomains.join('\n')}
+                onChange={(e) =>
+                  setSec({
+                    ...sec,
+                    allowDomains: e.target.value
+                      .split(/[\n,]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <Text variant="secondary" size="xs">只允许通过这些域名（或者IP作为主机地址）访问当前管理系统，不填表示没有限制。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="校验客户端浏览器指纹"
+                checked={sec.checkClientFingerprint}
+                onCheckedChange={(v) => setSec({ ...sec, checkClientFingerprint: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，表示每次管理员访问时都检查客户端相关信息是否跟登录时一致；如果客户端IP或User-Agent信息变化比较频繁，请不要启用此选项；如果当前系统下游有反向代理设置，请设置当前表单中的“自定义客户端IP报头”选项。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="校验客户端 IP 区域变更"
+                checked={sec.checkClientRegion}
+                onCheckedChange={(v) => setSec({ ...sec, checkClientRegion: v })}
+              />
+              <Text variant="secondary" size="xs">选中后，表示每次管理员访问时都检查客户端所在地理区域是否和登录时一致；如果客户端所处地理区域变化比较频繁，请不要启用此选项；如果当前系统下游有反向代理设置，请设置当前表单中的“自定义客户端IP报头”选项。</Text>
+            </div>
             <div>
               <Button variant="primary" loading={saving} onClick={saveSecurity}>
                 保存
@@ -549,11 +594,14 @@ export function SettingsPage() {
                 <Badge variant="success">v{updates.newVersion}</Badge>
               </div>
             )}
-            <Switch
-              label="自动检查版本更新"
-              checked={updates.autoCheck}
-              onCheckedChange={(v) => setUpdates({ ...updates, autoCheck: v })}
-            />
+            <div className="flex flex-col gap-1">
+              <Switch
+                label="自动检查版本更新"
+                checked={updates.autoCheck}
+                onCheckedChange={(v) => setUpdates({ ...updates, autoCheck: v })}
+              />
+              <Text variant="secondary" size="xs">选中后系统将定时检查是否有新版本更新。</Text>
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" loading={saving} onClick={() => void saveUpdates()}>
                 保存更新设置

@@ -14,7 +14,7 @@ export interface ConfigField {
   placeholder?: string
   rows?: number
   random?: boolean
-  description?: string
+  description?: string | ((value: unknown, all: JsonObject) => string)
 }
 
 type JsonObject = Record<string, unknown>
@@ -223,6 +223,10 @@ export function ConfigForm({
         <div className="w-full max-w-3xl divide-y divide-kumo-line rounded-xl border border-kumo-line bg-kumo-base">
           {fields.map((field) => {
             const raw = getByPath(value ?? {}, field.path)
+            const description =
+              typeof field.description === 'function'
+                ? field.description(raw, value ?? {})
+                : field.description
             const isWide =
               field.type === 'textarea' ||
               field.type === 'stringList' ||
@@ -238,10 +242,10 @@ export function ConfigForm({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-medium text-kumo-default">{field.label}</span>
-                      {field.description && <TipIcon content={field.description} title="帮助" />}
+                      {description && <TipIcon content={description} title="帮助" />}
                     </div>
-                    {field.description && (
-                      <p className="mt-1 text-xs leading-relaxed text-kumo-subtle">{field.description}</p>
+                    {description && (
+                      <p className="mt-1 text-xs leading-relaxed text-kumo-subtle">{description}</p>
                     )}
                   </div>
                   {!isWide && (

@@ -127,7 +127,7 @@ export function SettingsServerPage() {
                 />
               )}
               {httpOn && (
-                <Text variant="secondary" size="xs">访问当前管理系统的HTTP地址；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
+                <Text variant="secondary" size="xs">访问当前管理系统的HTTP地址；地址格式为："IP:端口"，比如："127.0.0.1:7777"；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
               )}
             </div>
           </section>
@@ -145,7 +145,7 @@ export function SettingsServerPage() {
                     value={httpsListens}
                     onValueChange={setHttpsListens}
                   />
-                  <Text variant="secondary" size="xs">访问当前管理系统的HTTPS地址；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
+                  <Text variant="secondary" size="xs">访问当前管理系统的HTTPS地址；每行一个地址，地址格式为："IP:端口"，比如："127.0.0.1:7778"；如果地址中的IP是0.0.0.0，表示服务器的所有IP都可以访问。</Text>
                   <Select
                     label="HTTPS 证书"
                     value={certId}
@@ -300,18 +300,25 @@ export function SettingsDatabasePage() {
       ) : (
         <>
           <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+            <Text variant="secondary" size="xs">这里只能修改配置模板文件里的配置信息，并不能直接修改数据库自身的用户名、密码等信息。</Text>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input label="主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
               <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
             </div>
             <Input label="数据库名" value={database} onChange={(e) => setDatabase(e.target.value)} />
-            <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-            <Input
-              label={hasPassword ? '密码（留空保持不变）' : '密码'}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="flex flex-col gap-1">
+              <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+              <Text variant="secondary" size="xs">用来连接数据库的用户名。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label={hasPassword ? '密码（留空保持不变）' : '密码'}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">用来连接数据库的密码。</Text>
+            </div>
             <div>
               <Button variant="primary" loading={saving} onClick={save}>
                 保存数据库配置
@@ -551,18 +558,18 @@ export function SettingsDatabaseCleanSettingPage() {
             value={config}
             onChange={setConfig}
             fields={[
-              { path: 'serverAccessLog.clean.days', label: '网站访问日志保存天数', type: 'number' },
-              { path: 'httpCacheTask.clean.days', label: '缓存任务保存天数', type: 'number' },
-              { path: 'nodeTrafficDailyStat.clean.days', label: '节点按天流量统计保存天数', type: 'number' },
-              { path: 'serverBandwidthStat.clean.days', label: '网站带宽统计保存天数', type: 'number' },
-              { path: 'serverDailyStat.clean.days', label: '网站流量统计保存天数', type: 'number' },
-              { path: 'userBandwidthStat.clean.days', label: '用户带宽统计保存天数', type: 'number' },
-              { path: 'userPlanBandwidthStat.clean.days', label: '用户套餐带宽统计保存天数', type: 'number' },
-              { path: 'nodeClusterTrafficDailyStat.clean.days', label: '集群按天流量统计保存天数', type: 'number' },
-              { path: 'nodeTrafficHourlyStat.clean.days', label: '节点按小时流量统计保存天数', type: 'number' },
-              { path: 'serverDomainHourlyStat.clean.days', label: '网站域名小时统计保存天数', type: 'number' },
-              { path: 'trafficDailyStat.clean.days', label: '系统按天流量统计保存天数', type: 'number' },
-              { path: 'trafficHourlyStat.clean.days', label: '系统按小时流量统计保存天数', type: 'number' },
+              { path: 'serverAccessLog.clean.days', label: '网站访问日志保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。此设置也会同时作用于日志数据库。' },
+              { path: 'httpCacheTask.clean.days', label: '缓存任务保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'nodeTrafficDailyStat.clean.days', label: '节点按天流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'serverBandwidthStat.clean.days', label: '网站带宽统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'serverDailyStat.clean.days', label: '网站流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'userBandwidthStat.clean.days', label: '用户带宽统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'userPlanBandwidthStat.clean.days', label: '用户套餐带宽统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'nodeClusterTrafficDailyStat.clean.days', label: '集群按天流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'nodeTrafficHourlyStat.clean.days', label: '节点按小时流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'serverDomainHourlyStat.clean.days', label: '网站域名小时统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'trafficDailyStat.clean.days', label: '系统按天流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
+              { path: 'trafficHourlyStat.clean.days', label: '系统按小时流量统计保存天数', type: 'number', description: '天数包括当天。如果填0表示不自动清理。' },
             ]}
             jsonRows={14}
           />

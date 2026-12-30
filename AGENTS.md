@@ -68,7 +68,7 @@
 - 新前端为开发期 CSR 控制台, 在仓库根目录 `web` 执行 `pnpm dev` 启动, 并将 `/api` 代理到 `http://127.0.0.1:7788`; 可通过 `pnpm dev --backend <url>` (或 `pnpm dev -- --backend <url>`) 和 `VITE_API_PROXY_TARGET` 覆盖后端地址. `Admin/build/build.sh` 只打包旧前端的 `public` 与 `views`, 新前端不参与构建.
 - `web` 提供 `pnpm typecheck`, `pnpm build` 和 `pnpm test`; 测试使用 Vitest, jsdom 与 Testing Library, 配置位于 `vite.config.ts` 和 `src/test/setup.ts`.
 - 全站操作提示使用 shadcn/ui Sonner 通知组件 (`src/components/ui/sonner.tsx`), 从页面顶部弹出, 支持同时显示多个并在悬停时展开; 提示消息组件按消息内容去重, 避免 StrictMode 重复触发通知.
-- 新前端页面组件统一优先使用 `@cloudflare/kumo`, 必要时使用 shadcn/ui, 非必要不新增自定义 CSS 或手写组件样式; 页面布局避免卡片嵌套; 页面文案, 菜单名称和字段说明统一沿用旧版 UI 文案, 通用 `ConfigForm` 使用分组行式布局, 每项展示名称, 描述和右侧控件.
+- 新前端页面组件统一优先使用 `@cloudflare/kumo`, 必要时使用 shadcn/ui, 非必要不新增自定义 CSS 或手写组件样式; 页面布局避免卡片嵌套; 页面文案, 菜单名称和字段说明统一沿用旧版 UI 文案, 通用 `ConfigForm` 使用分组行式布局, 每项展示名称, 描述和右侧控件, 字段 `description` 支持静态字符串或按当前值和配置返回描述的函数, 新控制台表单选项均保留对应旧版说明文字.
 - 新前端表格统一使用 `src/components/common/Table.tsx` 封装的 kumo `Table`, 自带圆角边框容器, 横向滚动, 表头 `bg-kumo-recessed` 和行悬停 `bg-kumo-tint`; 分页表格通过 `Table` 的 `footer` 放置 `PaginationBar`, 展示总数与当前区间, 每页条数选择及分页控件; CNAME 地址使用 kumo `ClipboardText` 展示并支持一键复制; 有详情页的表格整行可点击进入详情, 行内勾选, 复制和操作按钮阻止事件冒泡; 网站列表不显示部署集群列, 域名单独展示首域名, 多余域名用 `+N` 标记并悬浮显示.
 - 顶栏调色盘按钮点击弹出主题色面板, 参考 fuwari 使用 0-360 彩虹色相滑块选择自定义主题色并实时预览, 支持恢复默认主题色并在默认主题下隐藏重置按钮; 主题色仅保存在浏览器 `localStorage` (`goedge_theme`), 刷新后保持, 不经过后端.
 - 新控制台按钮与侧边栏菜单 SVG 图标统一为 16px, 顶栏右侧操作按钮与表格操作图标按钮仅显示 SVG 并采用 32px 正方形高亮区域, 通过 `aria-label` 与 `title` 提供名称和状态提示.

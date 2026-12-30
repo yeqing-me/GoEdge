@@ -40,7 +40,7 @@ describe('SettingsTopTabs', () => {
         <SettingsTopTabs section="advanced" />
         <Routes>
           <Route path="/settings/database" element={<div>数据库页</div>} />
-          <Route path="/settings/api" element={<div>主控页</div>} />
+          <Route path="/settings/master" element={<div>主控页</div>} />
           <Route path="/db" element={<div>数据库节点页</div>} />
         </Routes>
       </MemoryRouter>,

@@ -319,6 +319,7 @@ export function AdminsPage() {
               </Button>
             </div>
           </div>
+          <Text variant="secondary" size="xs">描述AccessKey的用途等。</Text>
           {accessKeys.length === 0 ? (
             <Text variant="secondary" size="sm">
               暂无 AccessKey
@@ -377,12 +378,15 @@ export function AdminsPage() {
           <Input label="登录用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
           <Text variant="secondary" size="xs">用户名只能英文、数字、下划线的组合。</Text>
         </div>
-        <Input
-          label={editing ? '登录密码（留空不修改）' : '登录密码 *'}
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className="flex flex-col gap-1">
+          <Input
+            label={editing ? '登录密码（留空不修改）' : '登录密码 *'}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {editing && <Text variant="secondary" size="xs">留空表示不修改。</Text>}
+        </div>
         <div className="flex flex-col gap-1">
           <Switch label="允许登录" checked={canLogin} onCheckedChange={setCanLogin} />
           <Text variant="secondary" size="xs">选中后，当前管理员才可以登录当前的管理平台。</Text>

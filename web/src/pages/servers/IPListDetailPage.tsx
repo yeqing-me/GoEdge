@@ -543,7 +543,10 @@ export function IPListDetailPage() {
           ) : (
             <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
               <Input label="名单名称" value={name} onChange={(e) => setName(e.target.value)} />
-              <Input label="代号" value={code} onChange={(e) => setCode(e.target.value)} />
+              <div className="flex flex-col gap-1">
+                <Input label="代号" value={code} onChange={(e) => setCode(e.target.value)} />
+                <Text variant="secondary" size="xs">可选参数，只能是英文字母、数字、中划线、下划线的组合。</Text>
+              </div>
               <Input label="描述" value={description} onChange={(e) => setDescription(e.target.value)} />
               <div>
                 <Button variant="primary" loading={saving} onClick={saveList}>
@@ -565,13 +568,16 @@ export function IPListDetailPage() {
           ) : (
             <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
               <div className="flex flex-wrap items-end gap-2">
-                <Input
-                  label="IP地址"
-                  placeholder="1.2.3.4"
-                  value={testIP}
-                  onChange={(e) => setTestIP(e.target.value)}
-                  className="w-52"
-                />
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="IP地址"
+                    placeholder="1.2.3.4"
+                    value={testIP}
+                    onChange={(e) => setTestIP(e.target.value)}
+                    className="w-52"
+                  />
+                  <Text variant="secondary" size="xs">要检查的IP。</Text>
+                </div>
                 <Button variant="secondary" loading={saving} onClick={testStatus}>
                   测试
                 </Button>
@@ -605,6 +611,7 @@ export function IPListDetailPage() {
                 <Text variant="heading" as="h3">
                   导出 IP 列表
                 </Text>
+                <Text variant="secondary" size="xs">导出所有的IP，并以文件格式下载。注意v1.3.5版本及以后导出的数据不能在之前的版本中导入。</Text>
                 <div className="flex flex-wrap gap-2">
                   {['txt', 'csv', 'json', 'xlsx'].map((format) => (
                     <a
@@ -622,16 +629,19 @@ export function IPListDetailPage() {
                 <Text variant="heading" as="h3">
                   从文件导入（支持 xlsx / csv / json / txt）
                 </Text>
-                <FileUploadField
-                  label="选择 IP 列表文件"
-                  accept=".xlsx,.csv,.json,.txt"
-                  fileId={importFile?.fileId}
-                  onUploaded={(file) => {
-                    setImportFile(file)
-                    void importFileItems(file.fileId)
-                  }}
-                  onClear={() => setImportFile(null)}
-                />
+                <div className="flex flex-col gap-1">
+                  <FileUploadField
+                    label="选择 IP 列表文件"
+                    accept=".xlsx,.csv,.json,.txt"
+                    fileId={importFile?.fileId}
+                    onUploaded={(file) => {
+                      setImportFile(file)
+                      void importFileItems(file.fileId)
+                    }}
+                    onClear={() => setImportFile(null)}
+                  />
+                  <Text variant="secondary" size="xs">文件名类似于ip-list-123.xxx，支持Excel、CSV、JSON和纯文本TXT。</Text>
+                </div>
               </section>
               <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
                 <Text variant="heading" as="h3">
@@ -716,32 +726,58 @@ export function IPListDetailPage() {
         loading={saving}
         onSubmit={saveItem}
       >
-        <Input label="IP地址 / 起始 IP *" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="IP地址 / 起始 IP *" value={ipFrom} onChange={(e) => setIpFrom(e.target.value)} />
+          <Text variant="secondary" size="xs">支持IPv4和IPv6；支持三种格式：单个IP（比如192.168.1.100）、IP范围（比如192.168.1.1-192.168.1.255）、CIDR（比如192.168.1.1/24）。</Text>
+        </div>
         <Input label="结束 IP（可选）" value={ipTo} onChange={(e) => setIpTo(e.target.value)} />
-        <Select
-          label="IP 类型"
-          value={itemType}
-          onValueChange={(v) => setItemType(String(v ?? 'ipv4'))}
-          items={[
-            { value: 'ipv4', label: 'IPv4' },
-            { value: 'ipv6', label: 'IPv6' },
-          ]}
-        />
-        <Select
-          label="事件级别"
-          value={itemEventLevel}
-          onValueChange={(v) => setItemEventLevel(String(v ?? ''))}
-          items={[
-            { value: '', label: '默认级别' },
-            { value: 'debug', label: '调试' },
-            { value: 'notice', label: '通知' },
-            { value: 'warning', label: '警告' },
-            { value: 'error', label: '错误' },
-            { value: 'critical', label: '严重' },
-            { value: 'fatal', label: '致命' },
-          ]}
-        />
-        <DateTimeInput label="过期时间（可选）" value={itemExpiredAt} onChange={setItemExpiredAt} />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="IP 类型"
+            value={itemType}
+            onValueChange={(v) => setItemType(String(v ?? 'ipv4'))}
+            items={[
+              { value: 'ipv4', label: 'IPv4' },
+              { value: 'ipv6', label: 'IPv6' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">{itemType === 'ipv6' ? '单个IPv6或一个IPv6范围。' : '单个IPv4或一个IPv4范围。'}</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="事件级别"
+            value={itemEventLevel}
+            onValueChange={(v) => setItemEventLevel(String(v ?? ''))}
+            items={[
+              { value: '', label: '默认级别' },
+              { value: 'debug', label: '调试' },
+              { value: 'notice', label: '通知' },
+              { value: 'warning', label: '警告' },
+              { value: 'error', label: '错误' },
+              { value: 'critical', label: '严重' },
+              { value: 'fatal', label: '致命' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {itemEventLevel === 'debug'
+              ? '仅作为调试用途'
+              : itemEventLevel === 'notice'
+                ? '需要通知的事件'
+                : itemEventLevel === 'warning'
+                  ? '需要警告的事件'
+                  : itemEventLevel === 'error'
+                    ? '发生系统错误的事件'
+                    : itemEventLevel === 'critical'
+                      ? '性质较为严重的事件'
+                      : itemEventLevel === 'fatal'
+                        ? '对系统有重大影响的事件'
+                        : ''}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <DateTimeInput label="过期时间（可选）" value={itemExpiredAt} onChange={setItemExpiredAt} />
+          <Text variant="secondary" size="xs">在加入名单某一段时间后会失效，留空表示永久有效。</Text>
+        </div>
         <Input label="备注原因" value={reason} onChange={(e) => setReason(e.target.value)} />
       </FormDialog>
       <FormDialog
@@ -757,20 +793,37 @@ export function IPListDetailPage() {
           value={batchText}
           onChange={setBatchText}
         />
-        <Select
-          label="事件级别"
-          value={batchEventLevel}
-          onValueChange={(v) => setBatchEventLevel(String(v ?? ''))}
-          items={[
-            { value: '', label: '默认级别' },
-            { value: 'debug', label: '调试' },
-            { value: 'notice', label: '通知' },
-            { value: 'warning', label: '警告' },
-            { value: 'error', label: '错误' },
-            { value: 'critical', label: '严重' },
-            { value: 'fatal', label: '致命' },
-          ]}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="事件级别"
+            value={batchEventLevel}
+            onValueChange={(v) => setBatchEventLevel(String(v ?? ''))}
+            items={[
+              { value: '', label: '默认级别' },
+              { value: 'debug', label: '调试' },
+              { value: 'notice', label: '通知' },
+              { value: 'warning', label: '警告' },
+              { value: 'error', label: '错误' },
+              { value: 'critical', label: '严重' },
+              { value: 'fatal', label: '致命' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {batchEventLevel === 'debug'
+              ? '仅作为调试用途'
+              : batchEventLevel === 'notice'
+                ? '需要通知的事件'
+                : batchEventLevel === 'warning'
+                  ? '需要警告的事件'
+                  : batchEventLevel === 'error'
+                    ? '发生系统错误的事件'
+                    : batchEventLevel === 'critical'
+                      ? '性质较为严重的事件'
+                      : batchEventLevel === 'fatal'
+                        ? '对系统有重大影响的事件'
+                        : ''}
+          </Text>
+        </div>
       </FormDialog>
       <ConfirmDialog
         open={deleteItem !== null}

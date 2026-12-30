@@ -49,11 +49,13 @@ export const BASIC_SETTINGS_TABS: SettingsTabDef[] = [
 
 export const ADVANCED_SETTINGS_TABS: SettingsTabDef[] = [
   {
-    key: 'api',
+    key: 'master',
     label: '主控',
-    to: '/settings/api',
+    to: '/settings/master',
     isActive: (pathname) =>
       pathname === '/settings/advanced' ||
+      pathname === '/settings/master' ||
+      pathname.startsWith('/settings/master/') ||
       pathname === '/settings/api' ||
       pathname.startsWith('/settings/api/'),
   },

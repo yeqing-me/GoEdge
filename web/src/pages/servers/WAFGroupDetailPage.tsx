@@ -80,6 +80,55 @@ const ACTION_OPTIONS = [
   { value: 'go_set', label: '跳到下一个规则集' },
 ]
 
+const ACTION_DESCRIPTIONS: Record<string, string> = {
+  page: '显示请求被拦截的网页。',
+  block: '阻止请求并中断当前连接，并自动将当前客户端IP加入到系统黑名单；使用此动作时，请先自行严格测试设置的规则是否正确，避免因错误封禁而导致用户无法正常访问的严重后果！',
+  captcha: '在浏览器使用人机识别机制（比如验证码）来验证客户端。',
+  js_cookie: '首次访问网站时通过Javascript设置Cookie来验证请求。',
+  record_ip: '将此IP记录到某个IP名单中。',
+  redirect: '跳转到新的URL。',
+  allow: '允许跳过规则集正常通过防火墙。',
+  log: '允许正常通过并记录到日志。',
+  tag: '为匹配的请求打上标签。',
+  notify: '向集群的消息接收人发送消息通知（商业版）。',
+  get_302: '通过302重定向GET请求验证客户端真实性。',
+  post_307: '通过307重定向POST请求验证客户端真实性。',
+}
+
+const EVENT_LEVEL_DESCRIPTIONS: Record<string, string> = {
+  debug: '仅作为调试用途',
+  notice: '需要通知的事件',
+  warning: '需要警告的事件',
+  error: '发生系统错误的事件',
+  critical: '性质较为严重的事件',
+  fatal: '对系统有重大影响的事件',
+}
+
+function getWAFValueHelp(dataType?: string): string {
+  switch (dataType) {
+    case 'binary':
+      return '将二进制进行Base64Encode后放在这里，比如Hello对应SGVsbG8=。'
+    case 'wildcard':
+      return '输入包含通配符的字符串，比如Chrome/*、192.168.*.*。'
+    case 'number':
+      return '输入和参数对比的数字，比如123、123.456。'
+    case 'string|number':
+      return '输入和参数对比的字符串或数字，比如123、abc。'
+    case 'version':
+      return '输入和参数对比的版本号，比如1.2.7。'
+    case 'versionRange':
+      return '输入和参数对比的版本号范围，比如1.2.7,1.3.7。'
+    case 'ip':
+      return '输入和参数对比的IP，比如192.168.2.100。'
+    case 'strings':
+      return '每行一个数据。'
+    case 'regexp':
+      return '正则表达式中对于要匹配的内容中的特殊字符需要转义处理（即在字符前面加入反斜杠\\），比如.?*+()[]{}^$\\等符号要变成\\.\\?\\*\\+\\(\\)\\[\\]\\{\\}\\^\\$\\\\。'
+    default:
+      return ''
+  }
+}
+
 export function WAFGroupDetailPage({
   policyIdOverride,
   groupIdOverride,
@@ -111,7 +160,7 @@ export function WAFGroupDetailPage({
   const [groupDescription, setGroupDescription] = useState('')
   const [groupOn, setGroupOn] = useState(true)
 
-  const [operatorOptions, setOperatorOptions] = useState<{ value: string; label: string }[]>([
+  const [operatorOptions, setOperatorOptions] = useState<{ value: string; label: string; description?: string }[]>([
     { value: 'eq', label: '等于' },
     { value: 'match', label: '正则匹配' },
     { value: 'not match', label: '正则不匹配' },
@@ -153,12 +202,12 @@ export function WAFGroupDetailPage({
 
   useEffect(() => {
     api
-      .get<{ operators?: { code: string; name: string }[]; checkpoints?: CheckpointOption[] }>(
+      .get<{ operators?: { code: string; name: string; description?: string }[]; checkpoints?: CheckpointOption[] }>(
         '/servers/waf-policies/rule-options',
       )
       .then((data) => {
         if (Array.isArray(data.operators) && data.operators.length > 0) {
-          setOperatorOptions(data.operators.map((item) => ({ value: item.code, label: item.name })))
+          setOperatorOptions(data.operators.map((item) => ({ value: item.code, label: item.name, description: item.description })))
         }
         if (Array.isArray(data.checkpoints)) {
           setCheckpoints(data.checkpoints)
@@ -551,8 +600,14 @@ export function WAFGroupDetailPage({
         loading={saving}
         onSubmit={saveGroup}
       >
-        <Input label="分组名称 *" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
-        <Input label="代号" value={groupCode} onChange={(e) => setGroupCode(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="分组名称 *" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
+          <Text variant="secondary" size="xs">给分组起一个容易识别的名称。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="代号" value={groupCode} onChange={(e) => setGroupCode(e.target.value)} />
+          <Text variant="secondary" size="xs">可选项，在导入时可以合并相同代号的分组。</Text>
+        </div>
         <Input label="描述" value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} />
         <Switch label="启用分组" checked={groupOn} onCheckedChange={setGroupOn} />
       </FormDialog>
@@ -565,32 +620,46 @@ export function WAFGroupDetailPage({
         loading={saving}
         onSubmit={saveSet}
       >
-        <Input label="规则集名称 *" value={String(setConfig.name ?? '')} onChange={(e) => setSetConfig({ ...setConfig, name: e.target.value })} />
+        <div className="flex flex-col gap-1">
+          <Input label="规则集名称 *" value={String(setConfig.name ?? '')} onChange={(e) => setSetConfig({ ...setConfig, name: e.target.value })} />
+          <Text variant="secondary" size="xs">可以用来描述当前规则集用途。</Text>
+        </div>
         <Input label="描述" value={String(setConfig.description ?? '')} onChange={(e) => setSetConfig({ ...setConfig, description: e.target.value })} />
         <Switch
           label="启用规则集"
           checked={setConfig.isOn !== false}
           onCheckedChange={(v) => setSetConfig({ ...setConfig, isOn: v })}
         />
-        <Select
-          label="规则之间的关系"
-          value={String(setConfig.connector ?? 'and')}
-          onValueChange={(v) => setSetConfig({ ...setConfig, connector: String(v ?? 'and') })}
-          items={[
-            { value: 'and', label: '和（AND）' },
-            { value: 'or', label: '或（OR）' },
-          ]}
-        />
-        <Switch
-          label="允许局域网 IP"
-          checked={Boolean(setConfig.ignoreLocal)}
-          onCheckedChange={(v) => setSetConfig({ ...setConfig, ignoreLocal: v })}
-        />
-        <Switch
-          label="允许搜索引擎"
-          checked={Boolean(setConfig.ignoreSearchEngine)}
-          onCheckedChange={(v) => setSetConfig({ ...setConfig, ignoreSearchEngine: v })}
-        />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="规则之间的关系"
+            value={String(setConfig.connector ?? 'and')}
+            onValueChange={(v) => setSetConfig({ ...setConfig, connector: String(v ?? 'and') })}
+            items={[
+              { value: 'and', label: '和（AND）' },
+              { value: 'or', label: '或（OR）' },
+            ]}
+          />
+          <Text variant="secondary" size="xs">
+            {String(setConfig.connector ?? 'and') === 'or' ? '规则关系指的是单个规则集中的各个规则之间的关系，如果是“或(OR)”表示任一规则满足条件即可。多个规则集之间没有任何关系，满足任一个规则集即停止向下匹配。' : '规则关系指的是单个规则集中的各个规则之间的关系，如果是“和(AND)”表示所有规则都必须满足条件。多个规则集之间没有任何关系，满足任一个规则集即停止向下匹配。'}
+          </Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch
+            label="允许局域网 IP"
+            checked={Boolean(setConfig.ignoreLocal)}
+            onCheckedChange={(v) => setSetConfig({ ...setConfig, ignoreLocal: v })}
+          />
+          <Text variant="secondary" size="xs">选中后，表示如果请求来自局域网IP，则直接跳过当前规则集。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Switch
+            label="允许搜索引擎"
+            checked={Boolean(setConfig.ignoreSearchEngine)}
+            onCheckedChange={(v) => setSetConfig({ ...setConfig, ignoreSearchEngine: v })}
+          />
+          <Text variant="secondary" size="xs">选中后，表示如果请求来自常见搜索引擎的IP，则直接跳过当前规则集。</Text>
+        </div>
 
         <div className="flex flex-col gap-3 border-t border-kumo-line pt-4">
           <div className="flex items-center justify-between">
@@ -639,29 +708,34 @@ export function WAFGroupDetailPage({
           {ruleFormOpen && (
             <div className="flex flex-col gap-3 rounded border border-kumo-line p-3">
               <Text size="sm">{editingRuleIndex !== null ? '修改规则' : '添加规则'}</Text>
-              <Select
-                label="检查点 *"
-                value={ruleForm.prefix}
-                onValueChange={(v) => {
-                  const prefix = String(v ?? '')
-                  const checkpoint = checkpoints.find((item) => item.prefix === prefix)
-                  let operator = ruleForm.operator
-                  if (checkpoint?.dataType === 'bool' || checkpoint?.dataType === 'number') operator = 'eq'
-                  else if (checkpoint && ruleForm.operator === 'eq') operator = 'match'
-                  setRuleForm({ ...ruleForm, prefix, operator })
-                }}
-                items={[
-                  ...(checkpoints.length > 0
-                    ? checkpoints.map((item) => ({
-                        value: item.prefix,
-                        label: `${item.name}（${item.prefix}）`,
-                      }))
-                    : [{ value: 'remoteAddr', label: '客户端地址（IP）（remoteAddr）' }]),
-                  ...(ruleForm.prefix && !checkpoints.some((item) => item.prefix === ruleForm.prefix)
-                    ? [{ value: ruleForm.prefix, label: ruleForm.prefix }]
-                    : []),
-                ]}
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="检查点 *"
+                  value={ruleForm.prefix}
+                  onValueChange={(v) => {
+                    const prefix = String(v ?? '')
+                    const checkpoint = checkpoints.find((item) => item.prefix === prefix)
+                    let operator = ruleForm.operator
+                    if (checkpoint?.dataType === 'bool' || checkpoint?.dataType === 'number') operator = 'eq'
+                    else if (checkpoint && ruleForm.operator === 'eq') operator = 'match'
+                    setRuleForm({ ...ruleForm, prefix, operator })
+                  }}
+                  items={[
+                    ...(checkpoints.length > 0
+                      ? checkpoints.map((item) => ({
+                          value: item.prefix,
+                          label: `${item.name}（${item.prefix}）`,
+                        }))
+                      : [{ value: 'remoteAddr', label: '客户端地址（IP）（remoteAddr）' }]),
+                    ...(ruleForm.prefix && !checkpoints.some((item) => item.prefix === ruleForm.prefix)
+                      ? [{ value: ruleForm.prefix, label: ruleForm.prefix }]
+                      : []),
+                  ]}
+                />
+                {selectedCheckpoint?.description && (
+                  <Text variant="secondary" size="xs">{selectedCheckpoint.description}</Text>
+                )}
+              </div>
               {selectedCheckpoint?.hasParams && (
                 <>
                   <Input
@@ -689,12 +763,19 @@ export function WAFGroupDetailPage({
                   )}
                 </>
               )}
-              <Select
-                label="运算符"
-                value={ruleForm.operator}
-                onValueChange={(v) => setRuleForm({ ...ruleForm, operator: String(v ?? 'eq') })}
-                items={operatorOptions}
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="运算符"
+                  value={ruleForm.operator}
+                  onValueChange={(v) => setRuleForm({ ...ruleForm, operator: String(v ?? 'eq') })}
+                  items={operatorOptions}
+                />
+                {operatorOptions.find((item) => item.value === ruleForm.operator)?.description && (
+                  <Text variant="secondary" size="xs">
+                    {operatorOptions.find((item) => item.value === ruleForm.operator)?.description}
+                  </Text>
+                )}
+              </div>
               {selectedCheckpoint?.dataType === 'bool' ? (
                 <Select
                   label="对比值"
@@ -730,23 +811,31 @@ export function WAFGroupDetailPage({
                   />
                 </div>
               ) : (
-                <Textarea
-                  label="对比值"
-                  rows={3}
-                  value={ruleForm.value}
-                  onChange={(e) => setRuleForm({ ...ruleForm, value: e.target.value })}
-                />
+                <div className="flex flex-col gap-1">
+                  <Textarea
+                    label="对比值"
+                    rows={3}
+                    value={ruleForm.value}
+                    onChange={(e) => setRuleForm({ ...ruleForm, value: e.target.value })}
+                  />
+                  {getWAFValueHelp(selectedCheckpoint?.dataType) && (
+                    <Text variant="secondary" size="xs">{getWAFValueHelp(selectedCheckpoint?.dataType)}</Text>
+                  )}
+                </div>
               )}
               <details>
                 <summary className="cursor-pointer text-sm text-kumo-subtle">高级选项（参数过滤器 / 检查点选项）</summary>
                 <div className="mt-2 flex flex-col gap-3">
-                  <Textarea
-                    label="参数过滤器 paramFilters（JSON）"
-                    rows={3}
-                    value={ruleForm.paramFiltersText}
-                    onChange={(e) => setRuleForm({ ...ruleForm, paramFiltersText: e.target.value })}
-                    className="font-mono"
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Textarea
+                      label="参数过滤器 paramFilters（JSON）"
+                      rows={3}
+                      value={ruleForm.paramFiltersText}
+                      onChange={(e) => setRuleForm({ ...ruleForm, paramFiltersText: e.target.value })}
+                      className="font-mono"
+                    />
+                    <Text variant="secondary" size="xs">可以对参数值进行特定的编解码处理。</Text>
+                  </div>
                   <Textarea
                     label="检查点选项 checkpointOptions（JSON）"
                     rows={3}
@@ -757,11 +846,14 @@ export function WAFGroupDetailPage({
                 </div>
               </details>
               <Input label="描述" value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} />
-              <Switch
-                label="不区分大小写"
-                checked={ruleForm.isCaseInsensitive}
-                onCheckedChange={(v) => setRuleForm({ ...ruleForm, isCaseInsensitive: v })}
-              />
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label="不区分大小写"
+                  checked={ruleForm.isCaseInsensitive}
+                  onCheckedChange={(v) => setRuleForm({ ...ruleForm, isCaseInsensitive: v })}
+                />
+                <Text variant="secondary" size="xs">开启后忽略英文字母大小写。</Text>
+              </div>
               <Switch
                 label="启用规则"
                 checked={ruleForm.isOn}
@@ -807,6 +899,7 @@ export function WAFGroupDetailPage({
               添加动作
             </Button>
           </div>
+          <Text variant="secondary" size="xs">系统总是会先执行记录日志、标签等不会修改请求的动作，再执行阻止、验证码等可能改变请求的动作。</Text>
           {setActions.length === 0 ? (
             <Text variant="secondary" size="sm">
               暂无执行动作
@@ -849,12 +942,17 @@ export function WAFGroupDetailPage({
           {actionFormOpen && (
             <div className="flex flex-col gap-3 rounded border border-kumo-line p-3">
               <Text size="sm">{editingActionIndex !== null ? '修改动作' : '添加动作'}</Text>
-              <Select
-                label="动作类型"
-                value={actionCode}
-                onValueChange={(v) => setActionCode(String(v ?? 'block'))}
-                items={ACTION_OPTIONS}
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  label="动作类型"
+                  value={actionCode}
+                  onValueChange={(v) => setActionCode(String(v ?? 'block'))}
+                  items={ACTION_OPTIONS}
+                />
+                {ACTION_DESCRIPTIONS[actionCode] && (
+                  <Text variant="secondary" size="xs">{ACTION_DESCRIPTIONS[actionCode]}</Text>
+                )}
+              </div>
               {actionCode === 'block' && (
                 <>
                   <div className="grid grid-cols-2 gap-4">
@@ -897,65 +995,102 @@ export function WAFGroupDetailPage({
               )}
               {(actionCode === 'captcha' || actionCode === 'js_cookie') && (
                 <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="有效期（秒）"
-                    type="number"
-                    value={String(actionOptions.life ?? 600)}
-                    onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
-                  />
-                  <Input
-                    label="最大失败次数"
-                    type="number"
-                    value={String(actionOptions.maxFails ?? 100)}
-                    onChange={(e) => updateActionOption('maxFails', Number(e.target.value) || 0)}
-                  />
-                  <Input
-                    label="失败封禁时间（秒）"
-                    type="number"
-                    value={String(actionOptions.failBlockTimeout ?? 3600)}
-                    onChange={(e) => updateActionOption('failBlockTimeout', Number(e.target.value) || 0)}
-                  />
-                  <Select
-                    label="作用范围"
-                    value={String(actionOptions.scope ?? 'service')}
-                    onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
-                    items={[
-                      { value: 'service', label: '当前网站' },
-                      { value: 'global', label: '全局' },
-                    ]}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="有效期（秒）"
+                      type="number"
+                      value={String(actionOptions.life ?? 600)}
+                      onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
+                    />
+                    <Text variant="secondary" size="xs">验证通过后在这个时间内不再验证；如果为空或者为0表示默认。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="最大失败次数"
+                      type="number"
+                      value={String(actionOptions.maxFails ?? 100)}
+                      onChange={(e) => updateActionOption('maxFails', Number(e.target.value) || 0)}
+                    />
+                    <Text variant="secondary" size="xs">允许用户失败尝试的最多次数，超过这个次数将被自动加入黑名单；如果为空或者为0表示默认。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="失败封禁时间（秒）"
+                      type="number"
+                      value={String(actionOptions.failBlockTimeout ?? 3600)}
+                      onChange={(e) => updateActionOption('failBlockTimeout', Number(e.target.value) || 0)}
+                    />
+                    <Text variant="secondary" size="xs">在达到最多失败次数（大于0）时，自动拦截的时间；如果为空或者为0表示默认。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Select
+                      label="作用范围"
+                      value={String(actionOptions.scope ?? 'service')}
+                      onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
+                      items={[
+                        { value: 'service', label: '当前网站' },
+                        { value: 'global', label: '全局' },
+                      ]}
+                    />
+                    <Text variant="secondary" size="xs">
+                      {String(actionOptions.scope ?? 'service') === 'global'
+                        ? '封禁用户对所有网站的访问。'
+                        : '只封禁用户对当前网站的访问，其他网站不受影响。'}
+                    </Text>
+                  </div>
                 </div>
               )}
               {actionCode === 'captcha' && (
-                <Select
-                  label="人机识别类型"
-                  value={String(actionOptions.captchaType ?? 'default')}
-                  onValueChange={(v) => updateActionOption('captchaType', String(v ?? 'default'))}
-                  items={[
-                    { value: 'default', label: '验证码' },
-                    { value: 'oneClick', label: '点击验证' },
-                    { value: 'slide', label: '滑动解锁' },
-                    { value: 'geetest', label: '极验-行为验' },
-                  ]}
-                />
+                <div className="flex flex-col gap-1">
+                  <Select
+                    label="人机识别类型"
+                    value={String(actionOptions.captchaType ?? 'default')}
+                    onValueChange={(v) => updateActionOption('captchaType', String(v ?? 'default'))}
+                    items={[
+                      { value: 'default', label: '验证码' },
+                      { value: 'oneClick', label: '点击验证' },
+                      { value: 'slide', label: '滑动解锁' },
+                      { value: 'geetest', label: '极验-行为验' },
+                    ]}
+                  />
+                  <Text variant="secondary" size="xs">
+                    {String(actionOptions.captchaType ?? 'default') === 'oneClick'
+                      ? '通过点击界面元素来验证人机。'
+                      : String(actionOptions.captchaType ?? 'default') === 'slide'
+                        ? '通过滑动方块解锁来验证人机。'
+                        : String(actionOptions.captchaType ?? 'default') === 'geetest'
+                          ? '使用极验-行为验提供的人机验证方式。'
+                          : '通过输入验证码来验证人机。'}
+                  </Text>
+                </div>
               )}
               {(actionCode === 'get_302' || actionCode === 'post_307') && (
                 <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="有效期（秒）"
-                    type="number"
-                    value={String(actionOptions.life ?? 600)}
-                    onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
-                  />
-                  <Select
-                    label="作用范围"
-                    value={String(actionOptions.scope ?? 'service')}
-                    onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
-                    items={[
-                      { value: 'service', label: '当前网站' },
-                      { value: 'global', label: '全局' },
-                    ]}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="有效期（秒）"
+                      type="number"
+                      value={String(actionOptions.life ?? 600)}
+                      onChange={(e) => updateActionOption('life', Number(e.target.value) || 0)}
+                    />
+                    <Text variant="secondary" size="xs">验证通过后在这个时间内不再验证。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Select
+                      label="作用范围"
+                      value={String(actionOptions.scope ?? 'service')}
+                      onValueChange={(v) => updateActionOption('scope', String(v ?? 'service'))}
+                      items={[
+                        { value: 'service', label: '当前网站' },
+                        { value: 'global', label: '全局' },
+                      ]}
+                    />
+                    <Text variant="secondary" size="xs">
+                      {String(actionOptions.scope ?? 'service') === 'global'
+                        ? '封禁用户对所有网站的访问。'
+                        : '只封禁用户对当前网站的访问，其他网站不受影响。'}
+                    </Text>
+                  </div>
                 </div>
               )}
               {actionCode === 'go_group' && (
@@ -992,31 +1127,42 @@ export function WAFGroupDetailPage({
                         { value: 'grey', label: '灰名单' },
                       ]}
                     />
-                    <Input
-                      label="IP名单 ID"
-                      type="number"
-                      value={String(actionOptions.ipListId ?? 0)}
-                      onChange={(e) => updateActionOption('ipListId', Number(e.target.value) || 0)}
-                    />
-                    <Input
-                      label="封禁时长（秒）"
-                      type="number"
-                      value={String(actionOptions.timeout ?? 3600)}
-                      onChange={(e) => updateActionOption('timeout', Number(e.target.value) || 0)}
-                    />
-                    <Select
-                      label="事件级别"
-                      value={String(actionOptions.level ?? 'warning')}
-                      onValueChange={(v) => updateActionOption('level', String(v ?? 'warning'))}
-                      items={[
-                        { value: 'debug', label: '调试' },
-                        { value: 'notice', label: '通知' },
-                        { value: 'warning', label: '警告' },
-                        { value: 'error', label: '错误' },
-                        { value: 'critical', label: '严重' },
-                        { value: 'fatal', label: '致命' },
-                      ]}
-                    />
+                    <div className="flex flex-col gap-1">
+                      <Input
+                        label="IP名单 ID"
+                        type="number"
+                        value={String(actionOptions.ipListId ?? 0)}
+                        onChange={(e) => updateActionOption('ipListId', Number(e.target.value) || 0)}
+                      />
+                      <Text variant="secondary" size="xs">如不选择，则自动添加到当前策略的IP名单中。</Text>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Input
+                        label="封禁时长（秒）"
+                        type="number"
+                        value={String(actionOptions.timeout ?? 3600)}
+                        onChange={(e) => updateActionOption('timeout', Number(e.target.value) || 0)}
+                      />
+                      <Text variant="secondary" size="xs">0表示不超时。</Text>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Select
+                        label="事件级别"
+                        value={String(actionOptions.level ?? 'warning')}
+                        onValueChange={(v) => updateActionOption('level', String(v ?? 'warning'))}
+                        items={[
+                          { value: 'debug', label: '调试' },
+                          { value: 'notice', label: '通知' },
+                          { value: 'warning', label: '警告' },
+                          { value: 'error', label: '错误' },
+                          { value: 'critical', label: '严重' },
+                          { value: 'fatal', label: '致命' },
+                        ]}
+                      />
+                      {EVENT_LEVEL_DESCRIPTIONS[String(actionOptions.level ?? 'warning')] && (
+                        <Text variant="secondary" size="xs">{EVENT_LEVEL_DESCRIPTIONS[String(actionOptions.level ?? 'warning')]}</Text>
+                      )}
+                    </div>
                   </div>
                 </>
               )}
@@ -1042,15 +1188,18 @@ export function WAFGroupDetailPage({
                   onChange={(e) => updateActionOption('url', e.target.value)}
                 />
               )}
-              <div className="flex flex-wrap items-center gap-4">
-                <Switch label="优先执行" checked={Boolean(actionOptions.isPrior)} onCheckedChange={(v) => updateActionOption('isPrior', v)} />
-                {actionCode !== 'allow' && actionCode !== 'go_group' && actionCode !== 'go_set' && actionCode !== 'tag' && (
-                  <Switch
-                    label="全局封禁"
-                    checked={Boolean(actionOptions.failBlockScopeAll)}
-                    onCheckedChange={(v) => updateActionOption('failBlockScopeAll', v)}
-                  />
-                )}
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-4">
+                  <Switch label="优先执行" checked={Boolean(actionOptions.isPrior)} onCheckedChange={(v) => updateActionOption('isPrior', v)} />
+                  {actionCode !== 'allow' && actionCode !== 'go_group' && actionCode !== 'go_set' && actionCode !== 'tag' && (
+                    <Switch
+                      label="全局封禁"
+                      checked={Boolean(actionOptions.failBlockScopeAll)}
+                      onCheckedChange={(v) => updateActionOption('failBlockScopeAll', v)}
+                    />
+                  )}
+                </div>
+                <Text variant="secondary" size="xs">选中后，表示允许系统尝试全局封禁某个IP，以提升封禁性能。</Text>
               </div>
               <details>
                 <summary className="cursor-pointer text-sm text-kumo-subtle">原始动作参数 JSON</summary>

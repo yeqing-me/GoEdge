@@ -232,7 +232,10 @@ export function GrantsPage() {
         loading={saving}
         onSubmit={save}
       >
-        <Input label="认证名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="认证名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+          <Text variant="secondary" size="xs">为当前认证信息起一个容易识别的名称。</Text>
+        </div>
         <Select
           label="认证方式"
           value={method}
@@ -242,32 +245,47 @@ export function GrantsPage() {
             { value: 'privateKey', label: '私钥' },
           ]}
         />
-        <Input label="SSH用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="SSH用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <Text variant="secondary" size="xs">SSH登录用户名。</Text>
+        </div>
         {method === 'user' ? (
-          <Input
-            label="SSH 密码"
-            type="password"
-            placeholder={editing ? '留空保持不变' : '请输入密码'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label="SSH 密码"
+              type="password"
+              placeholder={editing ? '留空保持不变' : '请输入密码'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">SSH登录用户密码。</Text>
+          </div>
         ) : (
           <>
-            <Textarea
-              label="SSH 私钥内容"
-              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-              value={privateKey}
-              onChange={(e) => setPrivateKey(e.target.value)}
-            />
-            <Input
-              label="私钥密码（可选）"
-              type="password"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-            />
+            <div className="flex flex-col gap-1">
+              <Textarea
+                label="SSH 私钥内容"
+                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                value={privateKey}
+                onChange={(e) => setPrivateKey(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">用来生成登录SSH公钥的私钥。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="私钥密码（可选）"
+                type="password"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+              />
+              <Text variant="secondary" size="xs">为私钥设置了密码（Passphrase）后需要填写。</Text>
+            </div>
           </>
         )}
-        <Switch label="自动切换到 root (sudo/su)" checked={su} onCheckedChange={setSu} />
+        <div className="flex flex-col gap-1">
+          <Switch label="自动切换到 root (sudo/su)" checked={su} onCheckedChange={setSu} />
+          <Text variant="secondary" size="xs">非root的用户可以使用sudo获得更高权限来执行命令，请确保当前用户已经加入到sudo分组中。</Text>
+        </div>
         <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormDialog>
 

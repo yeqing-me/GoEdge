@@ -286,14 +286,32 @@ export function DBNodeDetailPage() {
             <LoadingState />
           ) : (
             <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-              <Input label="节点名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input label="主机地址 *" value={host} onChange={(e) => setHost(e.target.value)} />
-                <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+              <div className="flex flex-col gap-1">
+                <Input label="节点名称 *" value={name} onChange={(e) => setName(e.target.value)} />
+                <Text variant="secondary" size="xs">给节点起一个容易识别的名称。</Text>
               </div>
-              <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
-              <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
-              <Input label="密码（留空保持不变）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <Input label="主机地址 *" value={host} onChange={(e) => setHost(e.target.value)} />
+                  <Text variant="secondary" size="xs">连接数据库的主机地址，通常是域名或者IP；出于性能考虑，请使用局域网内的数据库。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
+                  <Text variant="secondary" size="xs">连接数据库的端口。</Text>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
+                <Text variant="secondary" size="xs">要写入日志的数据库名称，需要事先创建好，而且需要有创建新表和读写数据的权限。建议命名为edge_logs。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+                <Text variant="secondary" size="xs">连接数据库的用户名。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input label="密码（留空保持不变）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Text variant="secondary" size="xs">连接数据库的密码。</Text>
+              </div>
               <Input label="备注" value={description} onChange={(e) => setDescription(e.target.value)} />
               <Switch label="启用节点" checked={isOn} onCheckedChange={setIsOn} />
               <div>

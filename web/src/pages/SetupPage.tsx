@@ -366,6 +366,9 @@ export function SetupPage() {
               <Text variant="heading" as="h2">
                 设置主控
               </Text>
+              <Text variant="secondary" size="xs">
+                API节点是管理系统和数据库之间通讯的桥梁，新安装时可以先使用自动启动的API节点，等系统变得庞大时再扩展新的API节点。
+              </Text>
               <Select
                 label="主控类型"
                 value={apiMode}
@@ -377,29 +380,54 @@ export function SetupPage() {
               />
               {apiMode === 'new' ? (
                 <>
-                  <Input label="节点端口 *" value={newPort} onChange={(e) => setNewPort(e.target.value)} />
-                  <Input
-                    label="节点主机地址 *"
-                    placeholder="例如：1.2.3.4"
-                    value={newHost}
-                    onChange={(e) => setNewHost(e.target.value)}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Input label="节点端口 *" value={newPort} onChange={(e) => setNewPort(e.target.value)} />
+                    <Text variant="secondary" size="xs">
+                      选一个在1024-65535之间并且没有正在使用的端口作为要启动的节点端口。如果你的服务器上有防火墙或者其他安全策略，请记得设置这个端口为通过。如果你是一名Linux新手，请不要轻易修改此端口。
+                    </Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      label="节点主机地址 *"
+                      placeholder="例如：1.2.3.4"
+                      value={newHost}
+                      onChange={(e) => setNewHost(e.target.value)}
+                    />
+                    <Text variant="secondary" size="xs">
+                      API节点IP地址或者域名。其他节点访问此API节点的主机地址，可以是IP或者域名，第一次安装时通常是当前服务器的公网IP地址。后期可以修改这个地址。
+                    </Text>
+                  </div>
                 </>
               ) : (
                 <>
-                  <Select
-                    label="节点协议 *"
-                    value={oldProtocol}
-                    onValueChange={(v) => setOldProtocol(String(v ?? 'http'))}
-                    items={[
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'https', label: 'HTTPS' },
-                    ]}
-                  />
-                  <Input label="主机地址 *" value={oldHost} onChange={(e) => setOldHost(e.target.value)} />
-                  <Input label="服务端口 *" value={oldPort} onChange={(e) => setOldPort(e.target.value)} />
-                  <Input label="节点 nodeId *" value={oldNodeId} onChange={(e) => setOldNodeId(e.target.value)} />
-                  <Input label="节点 secret *" value={oldNodeSecret} onChange={(e) => setOldNodeSecret(e.target.value)} />
+                  <div className="flex flex-col gap-1">
+                    <Select
+                      label="节点协议 *"
+                      value={oldProtocol}
+                      onValueChange={(v) => setOldProtocol(String(v ?? 'http'))}
+                      items={[
+                        { value: 'http', label: 'HTTP' },
+                        { value: 'https', label: 'HTTPS' },
+                      ]}
+                    />
+                    <Text variant="secondary" size="xs">API节点使用的协议。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input label="主机地址 *" value={oldHost} onChange={(e) => setOldHost(e.target.value)} />
+                    <Text variant="secondary" size="xs">API节点所在主机地址。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input label="服务端口 *" value={oldPort} onChange={(e) => setOldPort(e.target.value)} />
+                    <Text variant="secondary" size="xs">API节点启动的端口。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input label="节点 nodeId *" value={oldNodeId} onChange={(e) => setOldNodeId(e.target.value)} />
+                    <Text variant="secondary" size="xs">在节点的配置文件中configs/api.yaml中获取，不需要带双引号。</Text>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Input label="节点 secret *" value={oldNodeSecret} onChange={(e) => setOldNodeSecret(e.target.value)} />
+                    <Text variant="secondary" size="xs">在节点的配置文件中configs/api.yaml中获取，不需要带双引号。</Text>
+                  </div>
                 </>
               )}
               <div className="flex gap-2">
@@ -439,24 +467,39 @@ export function SetupPage() {
                     </Text>
                   )}
                 </div>
-                <Input label="端口 *" value={port} onChange={(e) => setPort(e.target.value)} />
+                <div className="flex flex-col gap-1">
+                  <Input label="端口 *" value={port} onChange={(e) => setPort(e.target.value)} />
+                  <Text variant="secondary" size="xs">MySQL默认端口为3306。</Text>
+                </div>
               </div>
-              <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
+              <div className="flex flex-col gap-1">
+                <Input label="数据库名 *" value={database} onChange={(e) => setDatabase(e.target.value)} />
+                <Text variant="secondary" size="xs">请事先创建好此数据库，如果不存在，则会尝试自动创建。手动创建数据库语句 CREATE DATABASE `数据库名称` CHARSET utf8mb4;。</Text>
+              </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
-                <Input
-                  label="密码"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div className="flex flex-col gap-1">
+                  <Input label="用户名 *" value={username} onChange={(e) => setUsername(e.target.value)} />
+                  <Text variant="secondary" size="xs">此用户需要可以在数据库中有操作数据和创建数据表的权限。</Text>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Input
+                    label="密码"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <Text variant="secondary" size="xs">连接数据库所需密码，没有密码的话就不需要填写。</Text>
+                </div>
               </div>
-              <Input
-                label="访问日志保留天数"
-                type="number"
-                value={accessLogKeepDays}
-                onChange={(e) => setAccessLogKeepDays(e.target.value)}
-              />
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="访问日志保留天数"
+                  type="number"
+                  value={accessLogKeepDays}
+                  onChange={(e) => setAccessLogKeepDays(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">网站等服务记录的访问日志保留天数，防止无限制地占用数据库空间，如果你的数据库空间比较小，请适当调小此值。</Text>
+              </div>
               {status?.canInstallMySQL && (
                 <div className="flex flex-col gap-3 rounded-lg border border-kumo-line p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -465,6 +508,9 @@ export function SetupPage() {
                       {mysqlRunning ? '安装中...' : '自动安装本地 MySQL'}
                     </Button>
                   </div>
+                  <Text variant="secondary" size="xs">
+                    如果你想在当前管理系统所在服务器上安装MySQL，可以点击下面的按钮自动开始尝试安装，如果安装不成功，请自行安装（建议仅在小流量应用场景或测试期间使用此功能）。
+                  </Text>
                   {mysqlStatus && !mysqlRunning && (
                     <Text variant={mysqlStatus.isOk ? 'success' : 'secondary'} size="sm">
                       {mysqlStatus.isOk
@@ -503,22 +549,28 @@ export function SetupPage() {
               <Text variant="heading" as="h2">
                 设置管理员账号
               </Text>
-              <Input label="登录用户名 *" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} />
-              <Input
-                label="登录密码 *"
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-              />
-              <Input
-                label="确认密码 *"
-                type="password"
-                value={adminPassword2}
-                onChange={(e) => setAdminPassword2(e.target.value)}
-              />
-              <Text variant="secondary" size="xs">
-                用户名和密码只能包含英文、数字或下划线。
-              </Text>
+              <div className="flex flex-col gap-1">
+                <Input label="登录用户名 *" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} />
+                <Text variant="secondary" size="xs">只能是英文、数字和下划线的组合。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="登录密码 *"
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">只能是英文、数字和下划线的组合。</Text>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Input
+                  label="确认密码 *"
+                  type="password"
+                  value={adminPassword2}
+                  onChange={(e) => setAdminPassword2(e.target.value)}
+                />
+                <Text variant="secondary" size="xs">再次输入密码以便于确认。</Text>
+              </div>
               <div className="flex gap-2">
                 <Button variant="ghost" onClick={() => setStep(apiMode === 'new' ? 'db' : 'api')}>
                   上一步
@@ -583,7 +635,7 @@ export function SetupPage() {
                 快速安装本地 MySQL LTS
               </Text>
               <Text variant="secondary" size="sm">
-                如果本机尚未安装 MySQL，可在服务器终端执行以下命令一键安装：
+                可以在你要安装MySQL的服务器上运行以下命令（目前仅支持Linux系统，安装后的MySQL版本是最新的LTS版本）：
               </Text>
               <ClipboardText text={status.installScript} />
             </div>

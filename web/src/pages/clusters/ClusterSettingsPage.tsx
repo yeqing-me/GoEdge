@@ -3,14 +3,14 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import { GenericConfigSection } from '@/components/GenericConfigSection'
 import {
   ConfirmDialog,
@@ -19,6 +19,7 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -43,26 +44,22 @@ interface ClusterDetail {
   sshParams: { port: number }
 }
 
-const CLUSTER_SECTIONS: SideNavGroup[] = [
-  {
-    title: '集群设置',
-    items: [
-      { label: '基础设置', to: 'basic' },
-      { label: 'DNS设置', to: 'dns' },
-      { label: '解析记录', to: 'dnsRecords' },
-      { label: '健康检查', to: 'health' },
-      { label: '网站设置', to: 'globalServerConfig' },
-      { label: '缓存策略', to: 'cache' },
-      { label: 'WAF策略', to: 'waf' },
-      { label: 'WAF动作', to: 'firewallAction' },
-      { label: 'WebP策略', to: 'webp' },
-      { label: '统计指标', to: 'metrics' },
-      { label: 'DDoS防护', to: 'ddosProtection' },
-      { label: 'DDoS防护状态', to: 'ddosProtectionStatus' },
-      { label: '系统服务', to: 'service' },
-      { label: '系统服务状态', to: 'serviceStatus' },
-    ],
-  },
+const CLUSTER_TABS = [
+  { value: 'basic', label: '基础设置' },
+  { value: 'dns', label: 'DNS设置' },
+  { value: 'dnsRecords', label: '解析记录' },
+  { value: 'health', label: '健康检查' },
+  { value: 'globalServerConfig', label: '网站设置' },
+  { value: 'cache', label: '缓存策略' },
+  { value: 'waf', label: 'WAF策略' },
+  { value: 'firewallAction', label: 'WAF动作' },
+  { value: 'webp', label: 'WebP策略' },
+  { value: 'metrics', label: '统计指标' },
+  { value: 'ddosProtection', label: 'DDoS防护' },
+  { value: 'ddosProtectionStatus', label: 'DDoS防护状态' },
+  { value: 'service', label: '系统服务' },
+  { value: 'serviceStatus', label: '系统服务状态' },
+  { value: 'delete', label: '删除集群' },
 ]
 
 function HealthSection({ clusterId }: { clusterId: string }) {
@@ -142,17 +139,16 @@ function HealthSection({ clusterId }: { clusterId: string }) {
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <SectionTitle title="健康检查" />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="border-t border-kumo-line pt-5">
+      <div>
         <ConfigForm
           value={config}
           onChange={setConfig}
           fields={[
-            { path: 'isOn', label: '启用健康检查', type: 'switch' },
+            { path: 'isOn', label: '启用健康检查', type: 'switch', description: '通过访问节点上的网站URL来确定节点是否健康。' },
             { path: 'url', label: '检查URL', description: '健康检查请求的URL。' },
-            { path: 'interval.count', label: '检查间隔数值', type: 'number' },
+            { path: 'interval.count', label: '检查间隔数值', type: 'number', description: '两次检查之间的间隔。' },
             {
               path: 'interval.unit',
               label: '检查间隔单位',
@@ -163,7 +159,7 @@ function HealthSection({ clusterId }: { clusterId: string }) {
                 { value: 'minute', label: '分钟' },
               ],
             },
-            { path: 'timeout.count', label: '超时时间数值', type: 'number' },
+            { path: 'timeout.count', label: '超时时间数值', type: 'number', description: '读取检测URL超时时间。' },
             {
               path: 'timeout.unit',
               label: '超时时间单位',
@@ -173,9 +169,9 @@ function HealthSection({ clusterId }: { clusterId: string }) {
                 { value: 'second', label: '秒' },
               ],
             },
-            { path: 'statusCodes', label: '允许的状态码', type: 'numberList', description: '返回这些状态码时认为节点正常。' },
-            { path: 'countTries', label: '尝试次数', type: 'number' },
-            { path: 'tryDelay.count', label: '重试间隔数值', type: 'number' },
+            { path: 'statusCodes', label: '允许的状态码', type: 'numberList', description: '允许检测URL返回的状态码列表。' },
+            { path: 'countTries', label: '尝试次数', type: 'number', description: '如果读取检测URL失败后需要再次尝试的次数。' },
+            { path: 'tryDelay.count', label: '重试间隔数值', type: 'number', description: '如果读取检测URL失败后再次尝试时的间隔时间。' },
             {
               path: 'tryDelay.unit',
               label: '重试间隔单位',
@@ -185,12 +181,12 @@ function HealthSection({ clusterId }: { clusterId: string }) {
                 { value: 'second', label: '秒' },
               ],
             },
-            { path: 'countUp', label: '连续在线认定次数', type: 'number' },
-            { path: 'countDown', label: '连续离线认定次数', type: 'number' },
-            { path: 'autoDown', label: '失败后自动下线', type: 'switch' },
-            { path: 'userAgent', label: 'User-Agent' },
-            { path: 'onlyBasicRequest', label: '只做基础请求', type: 'switch' },
-            { path: 'accessLogIsOn', label: '记录访问日志', type: 'switch' },
+            { path: 'countUp', label: '连续在线认定次数', type: 'number', description: '连续N次检查成功后自动恢复上线。' },
+            { path: 'countDown', label: '连续离线认定次数', type: 'number', description: '连续N次检查失败后自动下线。' },
+            { path: 'autoDown', label: '失败后自动下线', type: 'switch', description: '选中后系统会根据健康检查的结果自动标记节点IP的上线/下线状态，并可能自动同步DNS设置。' },
+            { path: 'userAgent', label: 'User-Agent', description: '发送到服务器的User-Agent值，不填写表示使用默认值。' },
+            { path: 'onlyBasicRequest', label: '只做基础请求', type: 'switch', description: '只做基础的请求，不处理反向代理（不检查源站）、WAF等。' },
+            { path: 'accessLogIsOn', label: '记录访问日志', type: 'switch', description: '记录健康检查的访问日志。' },
           ]}
         />
       </div>
@@ -252,6 +248,7 @@ function WrappedConfigSection({
   return (
     <GenericConfigSection
       title={title}
+      hideTitle
       getUrl={`/clusters/${clusterId}/settings/${section}`}
       putUrl={`/clusters/${clusterId}/settings/${section}`}
       fields={fields}
@@ -323,8 +320,10 @@ function ClusterMetricsSection({ clusterId }: { clusterId: string }) {
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <SectionTitle title="统计指标" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Text variant="secondary" size="xs">
+          在这里设置的指标，会自动应用到部署在当前集群上的所有网站上。指标收集和运算通常需要消耗一定量的边缘节点系统资源，所以请谨慎选择。
+        </Text>
         <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>
           添加指标
         </Button>
@@ -446,8 +445,8 @@ function ClusterFirewallActions({ clusterId }: { clusterId: string }) {
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <SectionTitle title="防火墙动作" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Text variant="secondary" size="xs">可以设置WAF中的规则集和IP名单中的IP级别，从而在匹配时触发对应的动作。</Text>
         <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreate}>
           添加动作
         </Button>
@@ -492,8 +491,28 @@ function ClusterFirewallActions({ clusterId }: { clusterId: string }) {
         onSubmit={save}
       >
         <Input label="动作名称 *" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input label="事件级别" placeholder="例如：critical" value={eventLevel} onChange={(e) => setEventLevel(e.target.value)} />
-        <Input label="动作类型" placeholder="例如：block" value={type} onChange={(e) => setType(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="事件级别" placeholder="例如：critical" value={eventLevel} onChange={(e) => setEventLevel(e.target.value)} />
+          <Text variant="secondary" size="xs">可选级别：debug（仅作为调试用途）、notice（需要通知的事件）、warning（需要警告的事件）、error（发生系统错误的事件）、critical（性质较为严重的事件）、fatal（对系统有重大影响的事件）。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Input label="动作类型" placeholder="例如：block" value={type} onChange={(e) => setType(e.target.value)} />
+          <Text variant="secondary" size="xs">
+            {type === 'ipset'
+              ? '使用特定的ipset管理IP，可以结合iptables和firewalld等工具一起工作。参数中可配置是否尝试自动创建包含有此IPSet的IPTables规则、是否尝试自动创建包含有此IPSet的Firewalld规则。'
+              : type === 'firewalld'
+                ? '使用Firewalld管理IP，非持久保存，reload之后重置规则。'
+                : type === 'iptables'
+                  ? '使用IPTables管理IP，不支持超时时间设定，非持久保存，reload之后重置规则。'
+                  : type === 'script'
+                    ? '使用自定义的脚本执行IP操作。脚本路径为可执行脚本文件的完整路径。'
+                    : type === 'httpAPI'
+                      ? '使用自定义的HTTP API执行IP操作。API URL为完整的API地址。'
+                      : type === 'html'
+                        ? '显示一段自定义的HTML网页内容。'
+                        : '使用对应的动作类型处理命中规则的请求。'}
+          </Text>
+        </div>
         <Textarea label="参数 JSON" rows={5} value={paramsText} onChange={(e) => setParamsText(e.target.value)} />
       </FormDialog>
       <ConfirmDialog
@@ -689,7 +708,14 @@ function ClusterDNSRecordsSection({ clusterId }: { clusterId: string }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle title="集群 DNS解析记录" />
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <Text variant="secondary" size="sm">
+            DNS子域名：{info.dnsName || '-'}
+          </Text>
+          <Text variant="secondary" size="sm">
+            主域名：{info.domainName || '-'}
+          </Text>
+        </div>
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" loading={saving} onClick={() => void syncDNS()}>
             同步解析
@@ -701,13 +727,7 @@ function ClusterDNSRecordsSection({ clusterId }: { clusterId: string }) {
       </div>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-kumo-line pt-5">
-        <Text variant="secondary" size="sm">
-          DNS子域名：{info.dnsName || '-'}
-        </Text>
-        <Text variant="secondary" size="sm">
-          主域名：{info.domainName || '-'}
-        </Text>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
         <Text variant="secondary" size="sm">
           服务商：{info.providerName || '-'}
         </Text>
@@ -879,26 +899,35 @@ function ClusterDNSRecordsSection({ clusterId }: { clusterId: string }) {
       >
         {nodeEdit && (
           <>
-            <Input label="解析 IP" value={nodeEdit.ipAddr} onChange={(e) => setNodeEdit({ ...nodeEdit, ipAddr: e.target.value })} />
-            <Input
-              label="DNS域名 ID"
-              type="number"
-              value={String(nodeEdit.dnsDomainId)}
-              onChange={(e) => setNodeEdit({ ...nodeEdit, dnsDomainId: Number(e.target.value) || 0 })}
-            />
-            <Input
-              label="解析线路（逗号分隔）"
-              value={nodeEdit.routes.join(', ')}
-              onChange={(e) =>
-                setNodeEdit({
-                  ...nodeEdit,
-                  routes: e.target.value
-                    .split(/[\s,]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
+            <div className="flex flex-col gap-1">
+              <Input label="解析 IP" value={nodeEdit.ipAddr} onChange={(e) => setNodeEdit({ ...nodeEdit, ipAddr: e.target.value })} />
+              <Text variant="secondary" size="xs">用于域名解析的节点IP地址。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="DNS域名 ID"
+                type="number"
+                value={String(nodeEdit.dnsDomainId)}
+                onChange={(e) => setNodeEdit({ ...nodeEdit, dnsDomainId: Number(e.target.value) || 0 })}
+              />
+              <Text variant="secondary" size="xs">由当前节点所属集群设置。</Text>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Input
+                label="解析线路（逗号分隔）"
+                value={nodeEdit.routes.join(', ')}
+                onChange={(e) =>
+                  setNodeEdit({
+                    ...nodeEdit,
+                    routes: e.target.value
+                      .split(/[\s,]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <Text variant="secondary" size="xs">当前节点IP对应的线路。</Text>
+            </div>
             {nodeEdit.routesAll.length > 0 && (
               <Text variant="secondary" size="xs">
                 可用线路：{nodeEdit.routesAll.map((r) => `${r.name}(${r.code})`).join('、')}
@@ -925,11 +954,9 @@ function ClusterDNSRecordsSection({ clusterId }: { clusterId: string }) {
 function ClusterCheckStatusSection({
   clusterId,
   kind,
-  title,
 }: {
   clusterId: string
   kind: 'ddosProtectionStatus' | 'serviceStatus'
-  title: string
 }) {
   const [results, setResults] = useState<{ nodeId: number; nodeName: string; isOk: boolean; message: string; isPrior?: boolean }[]>([])
   const [loading, setLoading] = useState(false)
@@ -952,9 +979,8 @@ function ClusterCheckStatusSection({
 
   return (
     <div className="flex flex-col gap-5">
-      <SectionTitle title={title} />
       {error && <ErrorBanner message={error} />}
-      <div className="border-t border-kumo-line pt-5">
+      <div>
         <Button variant="primary" loading={loading} onClick={() => void run()}>
           开始检查
         </Button>
@@ -1010,12 +1036,11 @@ function ClusterDeleteSection({ clusterId, name }: { clusterId: string; name: st
   }
   return (
     <div className="flex flex-col gap-5">
-      <SectionTitle title="删除集群" />
       {error && <ErrorBanner message={error} />}
       <Text variant="secondary" size="sm">
         删除后集群内节点配置也将失效，此操作不可恢复
       </Text>
-      <div className="border-t border-kumo-line pt-5">
+      <div>
         <Button variant="destructive" onClick={() => setOpen(true)}>
           删除集群「{name}」
         </Button>
@@ -1034,7 +1059,6 @@ function ClusterDeleteSection({ clusterId, name }: { clusterId: string; name: st
 }
 
 function ClusterBasicSection({ clusterId }: { clusterId: string }) {
-  const navigate = useNavigate()
   const [cluster, setCluster] = useState<ClusterDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -1111,21 +1135,10 @@ function ClusterBasicSection({ clusterId }: { clusterId: string }) {
   if (loading && !cluster) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <SectionTitle title="基础设置" />
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => navigate(`/clusters/${clusterId}`)}>
-            返回节点列表
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`/clusters/${clusterId}/settings/delete`)}>
-            删除集群
-          </Button>
-        </div>
-      </div>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {cluster && (
-        <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+        <div className="flex max-w-xl flex-col gap-4">
           <Input label="集群名称 *" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="flex flex-col gap-1">
             <Input label="节点安装目录" value={installDir} onChange={(e) => setInstallDir(e.target.value)} />
@@ -1142,7 +1155,7 @@ function ClusterBasicSection({ clusterId }: { clusterId: string }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1">
               <Input label="单节点最大线程数" type="number" value={nodeMaxThreads} onChange={(e) => setNodeMaxThreads(e.target.value)} />
-              <Text variant="secondary" size="xs">如果为0，则默认为系统默认值。</Text>
+              <Text variant="secondary" size="xs">取值在1000和100000之间；如果为0，则默认为20000。</Text>
             </div>
             <div className="flex flex-col gap-1">
               <Input label="节点I/O最大读并发数" type="number" value={maxConcurrentReads} onChange={(e) => setMaxConcurrentReads(e.target.value)} />
@@ -1222,10 +1235,9 @@ function ClusterDNSSection({ clusterId }: { clusterId: string }) {
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <SectionTitle title="DNS" />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+      <div className="flex max-w-xl flex-col gap-4">
         <div className="flex flex-col gap-1">
           <Select
             label="选择主域名"
@@ -1233,7 +1245,7 @@ function ClusterDNSSection({ clusterId }: { clusterId: string }) {
             onValueChange={(v) => setPayload({ ...payload, domainId: Number(v) || 0 })}
             items={[{ value: '0', label: '不使用主域名' }, ...domains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name }))]}
           />
-          <Text variant="secondary" size="xs">用于生成集群节点和网站的CNAME和DNS解析记录，修改后将自动删除旧域名中的相关记录。</Text>
+          <Text variant="secondary" size="xs">用于生成集群节点和网站的CNAME和DNS解析记录，修改后将自动删除旧域名中的相关记录。不使用主域名时，表示确认当前集群不使用主域名；否则必须选择一个主域名。</Text>
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex items-end gap-2">
@@ -1279,7 +1291,14 @@ function ClusterDNSSection({ clusterId }: { clusterId: string }) {
         </div>
         <div className="flex flex-col gap-1">
           <Switch label="为每个网站生成CNAME" checked={Boolean(payload.generateServerCNAME)} onCheckedChange={(v) => setPayload({ ...payload, generateServerCNAME: v })} />
-          <Text variant="secondary" size="xs">选中后，表示自动为每个网站生成一个不同的CNAME；如果不选中，表示每个网站都使用当前集群的DNS子域名作为固定的CNAME。</Text>
+          <Text variant="secondary" size="xs">
+            {(() => {
+              const domain = domains.find((d) => String(d.id) === String(payload.domainId ?? ''))?.name || '主域名'
+              const dnsName = String(payload.dnsName ?? '')
+              const fixed = dnsName ? `${dnsName}.${domain === '主域名' ? '主域名' : domain}` : '当前集群的DNS子域名'
+              return `选中后，表示自动为每个网站生成一个不同的CNAME(比如015ea810.${domain === '主域名' ? 'example.com' : domain});如果不选中，表示每个网站都使用当前集群的DNS子域名作为固定的CNAME(即${fixed})。`
+            })()}
+          </Text>
         </div>
         <div className="flex flex-col gap-1">
           <Switch label="允许通过CNAME访问网站" checked={Boolean(payload.cnameAsDomain)} onCheckedChange={(v) => setPayload({ ...payload, cnameAsDomain: v })} />
@@ -1364,11 +1383,10 @@ function ClusterPolicySelectSection({
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <SectionTitle title={title} />
       {description && <Text variant="secondary" size="sm">{description}</Text>}
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+      <div className="flex max-w-xl flex-col gap-4">
         <Select
           label={title}
           value={current}
@@ -1400,29 +1418,27 @@ export function ClusterSettingsPage() {
   }, [clusterId])
 
   const base = `/clusters/${clusterId}/settings`
-  const groups: SideNavGroup[] = [
-    {
-      title: '集群设置',
-      items: [
-        ...CLUSTER_SECTIONS[0].items.map((item) => ({ ...item, to: `${base}/${item.to}` })),
-        { label: '删除集群', to: `${base}/delete` },
-      ],
-    },
-    { title: '其他', items: [{ label: '节点列表', to: `/clusters/${clusterId}` }] },
-  ]
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo={`/clusters/${clusterId}`}
-          backLabel="返回集群"
-          title={clusterName}
-          subtitle="集群设置"
-          groups={groups}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/clusters/${clusterId}`)}>
+            返回集群
+          </Button>
+        }
+        title={clusterName}
+        description="集群设置"
+      />
+      <div className="overflow-x-auto">
+        <Tabs
+          className="w-fit max-w-none"
+          variant="underline"
+          value={section}
+          onValueChange={(value) => navigate(`${base}/${value}`)}
+          tabs={CLUSTER_TABS}
         />
-      }
-    >
+      </div>
       {section === 'basic' && <ClusterBasicSection clusterId={clusterId} />}
       {section === 'dns' && <ClusterDNSSection clusterId={clusterId} />}
       {section === 'dnsRecords' && <ClusterDNSRecordsSection clusterId={clusterId} />}
@@ -1440,11 +1456,11 @@ export function ClusterSettingsPage() {
             { path: 'httpAccessLog.isOn', label: '允许记录访问日志', type: 'switch', description: '选中后，表示允许当前集群下的网站记录访问日志，否则当前集群下的所有网站都不会记录访问日志。' },
             { path: 'httpAccessLog.enableRequestHeaders', label: '记录请求报头', type: 'switch', description: '选中后，表示在访问日志中记录请求报头。' },
             { path: 'httpAccessLog.enableResponseHeaders', label: '记录响应报头', type: 'switch', description: '选中后，表示在访问日志中记录响应报头。' },
-            { path: 'httpAccessLog.enableCookies', label: '记录Cookie', type: 'switch' },
+            { path: 'httpAccessLog.enableCookies', label: '记录Cookie', type: 'switch', description: '选中后，表示访问日志中记录Cookie内容。' },
             { path: 'httpAccessLog.enableClientIP', label: '记录客户端IP', type: 'switch' },
-            { path: 'log.recordServerError', label: '记录网站错误日志', type: 'switch' },
+            { path: 'log.recordServerError', label: '记录网站错误日志', type: 'switch', description: '在节点运行日志中记录网站相关错误详细信息，比如无法连接源站等，建议仅用于调试。' },
             { path: 'log.maxDays', label: '日志保留天数', type: 'number' },
-            { path: 'performance.debug', label: '调试模式', type: 'switch' },
+            { path: 'performance.debug', label: '调试模式', type: 'switch', description: '开启调试模式后，将在某些信息中包含调试信息。' },
             { path: 'performance.maxConnections', label: '最大并发连接数', type: 'number' },
             { path: 'performance.maxConcurrentReads', label: '最大并发读', type: 'number' },
             { path: 'performance.maxConcurrentWrites', label: '最大并发写', type: 'number' },
@@ -1461,7 +1477,7 @@ export function ClusterSettingsPage() {
           clusterId={clusterId}
           section="cache"
           title="选择缓存策略"
-          description="部署在当前集群上的所有网站都会自动使用此策略，只是服务可以自定义是否开启。"
+          description="部署在当前集群上的所有网站都会自动使用此策略，只是网站可以自定义是否开启。"
           field="cachePolicyId"
           listUrl="/servers/cache-policies"
           listItemsKey="items"
@@ -1472,7 +1488,7 @@ export function ClusterSettingsPage() {
           clusterId={clusterId}
           section="waf"
           title="选择WAF策略"
-          description="部署在当前集群上的所有网站都会自动使用此策略，只是服务可以自定义是否开启。"
+          description="部署在当前集群上的所有网站都会自动使用此策略，只是网站可以自定义是否开启。"
           field="firewallPolicyId"
           listUrl="/servers/waf-policies"
           listItemsKey="items"
@@ -1508,18 +1524,18 @@ export function ClusterSettingsPage() {
           section="ddosProtection"
           title="DDoS防护"
           fields={[
-            { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置' },
+            { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置。' },
             { path: 'tcp.isOn', label: '启用DDoS防护', type: 'switch', description: '功能说明：此功能为试验性质，目前仅能防御简单的DDoS攻击，试验期间建议仅在被攻击时启用，仅支持已安装 nftables v0.9 以上的Linux系统。' },
-            { path: 'tcp.maxConnectionsPerIP', label: '单IP最大连接数', type: 'number', description: '单个IP可以连接到节点的TCP最大连接数。如果为0，则默认为系统默认值。' },
-            { path: 'tcp.maxConnectionsPerIPPerMinute', label: '单IP每分钟新建连接数', type: 'number', description: '单个IP每分钟可以创建TCP新连接的数量。' },
-            { path: 'tcp.maxConnections', label: '单节点TCP最大连接数', type: 'number', description: '单个节点可以接受的TCP最大连接数。如果为0，则默认为系统默认值。' },
+            { path: 'tcp.maxConnectionsPerIP', label: '单IP最大连接数', type: 'number', description: '单个IP可以连接到节点的TCP最大连接数。如果为0，则默认为1000；最小值为5。' },
+            { path: 'tcp.maxConnectionsPerIPPerMinute', label: '单IP每分钟新建连接数', type: 'number', description: '单个IP每分钟可以创建TCP新连接的数量。如果为0，则默认为500；最小值为3。如果没有填写屏蔽时间，则只丢弃数据包。' },
+            { path: 'tcp.maxConnections', label: '单节点TCP最大连接数', type: 'number', description: '单个节点可以接受的TCP最大连接数。如果为0，则默认为100000。' },
             { path: 'tcp.maxConnectionsPerMinute', label: '单节点每分钟新建连接数', type: 'number' },
-            { path: 'tcp.maxConnectionsPerIPPerSecond', label: '单IP每秒新建连接数', type: 'number', description: '单个IP每秒钟可以创建TCP新连接的数量。' },
+            { path: 'tcp.maxConnectionsPerIPPerSecond', label: '单IP每秒新建连接数', type: 'number', description: '单个IP每秒钟可以创建TCP新连接的数量。如果为0，则默认为300；最小值为3。如果没有填写屏蔽时间，则只丢弃数据包。' },
           ]}
         />
       )}
       {section === 'ddosProtectionStatus' && (
-        <ClusterCheckStatusSection clusterId={clusterId} kind="ddosProtectionStatus" title="DDoS防护状态" />
+        <ClusterCheckStatusSection clusterId={clusterId} kind="ddosProtectionStatus" />
       )}
       {section === 'service' && (
         <WrappedConfigSection
@@ -1530,7 +1546,7 @@ export function ClusterSettingsPage() {
         />
       )}
       {section === 'serviceStatus' && (
-        <ClusterCheckStatusSection clusterId={clusterId} kind="serviceStatus" title="Systemd服务状态" />
+        <ClusterCheckStatusSection clusterId={clusterId} kind="serviceStatus" />
       )}
       {section === 'delete' && <ClusterDeleteSection clusterId={clusterId} name={clusterName} />}
       {!['basic', 'dns', 'dnsRecords', 'health', 'globalServerConfig', 'cache', 'waf', 'firewallAction', 'webp', 'metrics', 'ddosProtection', 'ddosProtectionStatus', 'service', 'serviceStatus', 'delete'].includes(section) && (
@@ -1541,6 +1557,6 @@ export function ClusterSettingsPage() {
           </Button>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }

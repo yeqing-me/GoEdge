@@ -203,6 +203,7 @@ export function AdminDetailPage() {
                 登录权限
               </Text>
               <Badge variant={admin.canLogin ? 'success' : 'secondary'}>{admin.canLogin ? '允许登录' : '禁止登录'}</Badge>
+              <Text variant="secondary" size="xs">{admin.canLogin ? '允许登录当前管理平台。' : '不允许登录当前管理平台。'}</Text>
             </div>
             <div className="flex flex-col gap-1">
               <Text variant="secondary" size="xs">
@@ -224,7 +225,7 @@ export function AdminDetailPage() {
                 />
                 <div className="flex flex-col gap-2">
                   <Text variant="secondary" size="sm">
-                    使用验证器应用扫描二维码，或下载二维码图片。
+                    可以通过二维码快速添加OTP认证信息到认证App中。
                   </Text>
                   {admin.otpSecret && <Text size="sm">密钥：{admin.otpSecret}</Text>}
                   <a className="text-sm font-medium text-kumo-brand hover:underline" href={`/api/v1/admins/${adminId}/otp-qrcode?download=1`}>
@@ -374,7 +375,10 @@ export function AdminDetailPage() {
       )}
 
       <FormDialog open={keyOpen} onOpenChange={setKeyOpen} title="创建 AccessKey" loading={saving} onSubmit={createKey}>
-        <Input label="描述" value={keyDesc} onChange={(e) => setKeyDesc(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Input label="描述" value={keyDesc} onChange={(e) => setKeyDesc(e.target.value)} />
+          <Text variant="secondary" size="xs">描述AccessKey的用途等。</Text>
+        </div>
       </FormDialog>
       <ConfirmDialog
         open={deleteKeyId !== null}

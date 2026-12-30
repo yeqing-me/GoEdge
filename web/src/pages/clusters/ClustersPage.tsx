@@ -350,46 +350,82 @@ export function ClustersPage() {
           />
           <Text variant="secondary" size="xs">当节点没有单独设置安装目录时，默认使用此设置。如果集群和节点都没有设置安装目录，则使用 $登录用户HOME路径/edge-node 目录。</Text>
         </div>
-        <Select
-          label="默认SSH登录方式"
-          value={createGrantId}
-          onValueChange={(v) => setCreateGrantId(String(v ?? '0'))}
-          items={[{ value: '0', label: '不指定' }, ...grants.map((g) => ({ value: String(g.id), label: g.name }))]}
-        />
-        <Select
-          label="默认缓存设置"
-          value={createCachePolicyId}
-          onValueChange={(v) => setCreateCachePolicyId(String(v ?? '0'))}
-          items={[{ value: '0', label: '不指定' }, ...cachePolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
-        />
-        <Select
-          label="默认WAF设置"
-          value={createFirewallPolicyId}
-          onValueChange={(v) => setCreateFirewallPolicyId(String(v ?? '0'))}
-          items={[{ value: '0', label: '不指定' }, ...firewallPolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
-        />
-        <Select
-          label="选择主域名"
-          value={createDnsDomainId}
-          onValueChange={(v) => setCreateDnsDomainId(String(v ?? '0'))}
-          items={[
-            { value: '0', label: '暂不绑定' },
-            ...dnsDomains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
-          ]}
-        />
-        <div className="grid grid-cols-2 gap-4">
-          <Input label="DNS子域名" placeholder="例如 cluster1" value={createDnsName} onChange={(e) => setCreateDnsName(e.target.value)} />
-          <Input label="解析记录TTL（秒）" type="number" value={createDnsTTL} onChange={(e) => setCreateDnsTTL(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <Select
+            label="默认SSH登录方式"
+            value={createGrantId}
+            onValueChange={(v) => setCreateGrantId(String(v ?? '0'))}
+            items={[{ value: '0', label: '不指定' }, ...grants.map((g) => ({ value: String(g.id), label: g.name }))]}
+          />
+          <Text variant="secondary" size="xs">当前集群下节点统一的登录设置；当节点没有单独设置SSH登录方式时，默认使用此设置。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="默认缓存设置"
+            value={createCachePolicyId}
+            onValueChange={(v) => setCreateCachePolicyId(String(v ?? '0'))}
+            items={[{ value: '0', label: '不指定' }, ...cachePolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
+          />
+          <Text variant="secondary" size="xs">为可选项。集群中的网站可以自行设置是否启用此设置。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="默认WAF设置"
+            value={createFirewallPolicyId}
+            onValueChange={(v) => setCreateFirewallPolicyId(String(v ?? '0'))}
+            items={[{ value: '0', label: '不指定' }, ...firewallPolicies.map((p) => ({ value: String(p.id), label: p.name }))]}
+          />
+          <Text variant="secondary" size="xs">为可选项。集群中的网站可以自行设置是否启用此设置。</Text>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Select
+            label="选择主域名"
+            value={createDnsDomainId}
+            onValueChange={(v) => setCreateDnsDomainId(String(v ?? '0'))}
+            items={[
+              { value: '0', label: '暂不绑定' },
+              ...dnsDomains.map((d) => ({ value: String(d.id), label: d.providerName ? `${d.name} (${d.providerName})` : d.name })),
+            ]}
+          />
+          <Text variant="secondary" size="xs">用于生成集群节点和网站的CNAME和DNS解析记录。</Text>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          <Input label="最大并发读" type="number" value={createMaxReads} onChange={(e) => setCreateMaxReads(e.target.value)} />
-          <Input label="最大并发写" type="number" value={createMaxWrites} onChange={(e) => setCreateMaxWrites(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <Input label="DNS子域名" placeholder="例如 cluster1" value={createDnsName} onChange={(e) => setCreateDnsName(e.target.value)} />
+            <Text variant="secondary" size="xs">当前集群的子域名，和主域名一起组成集群节点的子域名。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="解析记录TTL（秒）" type="number" value={createDnsTTL} onChange={(e) => setCreateDnsTTL(e.target.value)} />
+            <Text variant="secondary" size="xs">生成解析记录时使用的TTL；每个DNS服务商或者套餐、账号限制各有不同，请注意允许的取值范围。0表示使用默认。</Text>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1">
+            <Input label="最大并发读" type="number" value={createMaxReads} onChange={(e) => setCreateMaxReads(e.target.value)} />
+            <Text variant="secondary" size="xs">0表示根据系统资源自动计算；通常不需要修改，请在专业人士指导下操作。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input label="最大并发写" type="number" value={createMaxWrites} onChange={(e) => setCreateMaxWrites(e.target.value)} />
+            <Text variant="secondary" size="xs">0表示根据系统资源自动计算；通常不需要修改，请在专业人士指导下操作。</Text>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Switch label="自动安装 nftables" checked={createAutoNftables} onCheckedChange={setCreateAutoNftables} />
-          <Switch label="自动调节系统参数" checked={createAutoSystemTuning} onCheckedChange={setCreateAutoSystemTuning} />
-          <Switch label="自动执行硬盘TRIM" checked={createAutoTrimDisks} onCheckedChange={setCreateAutoTrimDisks} />
-          <Switch label="自动启用 BBR" checked={createAutoBBR} onCheckedChange={setCreateAutoBBR} />
+          <div className="flex flex-col gap-1">
+            <Switch label="自动安装 nftables" checked={createAutoNftables} onCheckedChange={setCreateAutoNftables} />
+            <Text variant="secondary" size="xs">选中后，表示在Linux系统中自动尝试安装nftables用于安全防御；此功能需要联网从Ubuntu、CentOS等软件库中下载安装包。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Switch label="自动调节系统参数" checked={createAutoSystemTuning} onCheckedChange={setCreateAutoSystemTuning} />
+            <Text variant="secondary" size="xs">选中后，表示自动调整Linux内核等参数，以便提升性能。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Switch label="自动执行硬盘TRIM" checked={createAutoTrimDisks} onCheckedChange={setCreateAutoTrimDisks} />
+            <Text variant="secondary" size="xs">执行TRIM后可以移除SSD硬盘中无效的数据，从而显著SSD硬盘提升写入性能。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Switch label="自动启用 BBR" checked={createAutoBBR} onCheckedChange={setCreateAutoBBR} />
+            <Text variant="secondary" size="xs">选中后，表示在Linux系统中自动启用BBR拥塞控制算法并配置FQ队列。</Text>
+          </div>
         </div>
       </FormDialog>
 
