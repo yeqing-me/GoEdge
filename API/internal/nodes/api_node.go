@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -55,12 +56,22 @@ type APINode struct {
 
 	sock *gosock.Sock
 
+	httpHandler      http.Handler
+	runtimeMu        sync.Mutex
+	runtimeStarted   bool
+	localRPCListener *rpc.MemListener
+
 	isStarting bool
 
 	issues     []*StartIssue
 	issuesFile string
 
 	progress *utils.Progress
+}
+
+// SetHTTPHandler 设置管理端 HTTP (/api/v1 与前端静态资源) 处理器
+func (this *APINode) SetHTTPHandler(handler http.Handler) {
+	this.httpHandler = handler
 }
 
 func NewAPINode() *APINode {
@@ -104,14 +115,115 @@ func (this *APINode) Start() {
 		remotelogs.Error("API_NODE", "initialize ip library failed: "+err.Error())
 	}
 
+	// 启动 HTTP 服务（默认 :8001，提供 /api/v1 与内置前端，未配置时用于安装向导）
+	this.startHTTPServer()
+
+	// 未完成初始化配置时，保持 HTTP 服务运行等待 /setup 安装
+	if !setup.IsConfigured() {
+		logs.Println("[API_NODE]system not configured yet, waiting for setup on HTTP :" + strconv.Itoa(teaconst.DefaultHTTPPort) + " ...")
+		this.isStarting = false
+		this.progress = nil
+		select {}
+	}
+
+	// 启动运行时（数据库、内部 RPC、gRPC 监听、后台任务）
+	err = this.BootstrapRuntime()
+	if err != nil {
+		teaconst.IsRecoverMode = true
+		logs.Println("[API_NODE]bootstrap runtime failed: " + err.Error())
+		if this.httpHandler != nil {
+			this.isStarting = false
+			this.progress = nil
+			select {}
+		}
+		return
+	}
+
+	// 结束启动
+	this.isStarting = false
+	this.progress = nil
+
+	// 保持进程
+	select {}
+}
+
+// startHTTPServer 启动 HTTP 服务（/api/v1 + 内置前端），默认监听 :8001
+func (this *APINode) startHTTPServer() {
+	if this.httpHandler == nil {
+		return
+	}
+	addr := strings.TrimSpace(os.Getenv("EDGE_HTTP_LISTEN"))
+	if addr == "" {
+		addr = ":" + strconv.Itoa(teaconst.DefaultHTTPPort)
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		remotelogs.Error("API_NODE", "listening HTTP '"+addr+"' failed: "+err.Error())
+		this.addStartIssue("http", "listening HTTP '"+addr+"' failed: "+err.Error(), "")
+		return
+	}
+	logs.Println("[API_NODE]listening HTTP " + addr + " (/api/v1 + frontend) ...")
+	if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
+		if port := types.Int(portStr); port > 0 {
+			go utils.AddPortsToFirewall([]int{port})
+		}
+	}
+	goman.New(func() {
+		server := &http.Server{
+			Handler: this.httpHandler,
+		}
+		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			remotelogs.Error("API_NODE", "HTTP server '"+addr+"' stopped: "+serveErr.Error())
+		}
+	})
+}
+
+// startLocalRPC 启动进程内 gRPC 并初始化共享 RPC 客户端
+func (this *APINode) startLocalRPC() error {
+	var tokenNodeId = ""
+	var tokenSecret = ""
+	adminToken, err := models.SharedApiTokenDAO.FindEnabledTokenWithRole(nil, "admin")
+	if err == nil && adminToken != nil {
+		tokenNodeId = adminToken.NodeId
+		tokenSecret = adminToken.Secret
+	} else if sharedAPIConfig != nil {
+		tokenNodeId = sharedAPIConfig.NodeId
+		tokenSecret = sharedAPIConfig.Secret
+	}
+
+	memListener := rpc.NewMemListener()
+	this.localRPCListener = memListener
+	goman.New(func() {
+		if err := this.listenRPC(memListener, nil); err != nil {
+			remotelogs.Error("API_NODE", "local in-process rpc stopped: "+err.Error())
+		}
+	})
+
+	localClient, err := rpc.NewLocalRPCClient(tokenNodeId, tokenSecret, memListener.DialContext, true)
+	if err != nil {
+		return err
+	}
+	rpc.SetSharedRPC(localClient)
+	return nil
+}
+
+// BootstrapRuntime 初始化数据库、进程内 RPC、外部 gRPC（默认 :7788）与后台任务
+func (this *APINode) BootstrapRuntime() error {
+	this.runtimeMu.Lock()
+	defer this.runtimeMu.Unlock()
+
+	if this.runtimeStarted {
+		return nil
+	}
+
 	// 检查数据库连接
 	this.setProgress("DATABASE", "正在检查数据库连接")
-	err = this.checkDB()
+	err := this.checkDB()
 	if err != nil {
 		var errString = "check database connection failed: " + err.Error()
 		logs.Println("[API_NODE]" + errString)
 		this.addStartIssue("db", errString, this.dbIssueSuggestion(err.Error()))
-		return
+		return errors.New(errString)
 	}
 
 	// 自动升级
@@ -122,7 +234,7 @@ func (this *APINode) Start() {
 		var errString = "auto upgrade failed: " + err.Error()
 		logs.Println("[API_NODE]" + errString)
 		this.addStartIssue("db", errString, this.dbIssueSuggestion(err.Error()))
-		return
+		return errors.New(errString)
 	}
 
 	// 自动设置数据库
@@ -131,8 +243,6 @@ func (this *APINode) Start() {
 	err = this.setupDB()
 	if err != nil {
 		logs.Println("[API_NODE]setup database '" + err.Error() + "'")
-
-		// 不阻断执行
 	}
 
 	// 数据库通知启动
@@ -153,7 +263,7 @@ func (this *APINode) Start() {
 		var errString = "read api config failed: " + err.Error()
 		logs.Println("[API_NODE]" + errString)
 		this.addStartIssue("config", errString, "")
-		return
+		return errors.New(errString)
 	}
 	sharedAPIConfig = config
 
@@ -163,18 +273,25 @@ func (this *APINode) Start() {
 		var errString = "start failed: read api node from database failed: " + err.Error()
 		logs.Println("[API_NODE]" + errString)
 		this.addStartIssue("db", errString, "")
-		return
+		return errors.New(errString)
 	}
 	if apiNode == nil {
 		var errString = "can not start node, wrong 'nodeId' or 'secret'"
 		logs.Println("[API_NODE]" + errString)
 		this.addStartIssue("config", errString, "请在api.yaml配置文件中填写正确的`nodeId`和`secret`，如果数据库或者管理节点或API节点是从别的服务器迁移过来的，请将老的系统配置拷贝到当前节点配置下")
-		return
+		return errors.New(errString)
 	}
 	config.SetNumberId(int64(apiNode.Id))
 
+	// 启动进程内 gRPC 客户端，供 /api/v1 和后台任务使用
+	if err := this.startLocalRPC(); err != nil {
+		var errString = "start local rpc failed: " + err.Error()
+		logs.Println("[API_NODE]" + errString)
+		this.addStartIssue("rpc", errString, "")
+		return errors.New(errString)
+	}
+
 	// 清除上一次启动错误
-	// 这个错误文件可能不存在，不需要处理错误
 	_ = os.Remove(this.issuesFile)
 
 	// 设置rlimit
@@ -185,25 +302,23 @@ func (this *APINode) Start() {
 		NewNodeStatusExecutor().Listen()
 	})
 
-	// 监听RPC服务
+	// 监听 gRPC 服务（边缘节点通信，默认 :7788）
 	this.setProgress("LISTEN_PORT", "正在启动监听端口")
 	remotelogs.Println("API_NODE", "starting RPC server ...")
 
 	var isListening = this.listenPorts(apiNode)
-
 	if !isListening {
 		var errString = "the api node require at least one listening address"
 		remotelogs.Error("API_NODE", errString)
 		this.addStartIssue("config", errString, "请给当前API节点设置一个监听端口")
-		return
+		return errors.New(errString)
 	}
 
-	// 结束启动
-	this.isStarting = false
-	this.progress = nil
-
-	// 保持进程
-	select {}
+	setup.SetConfigured(true)
+	teaconst.IsRecoverMode = false
+	this.runtimeStarted = true
+	events.Notify(events.EventStart)
+	return nil
 }
 
 // Daemon 实现守护进程
@@ -599,88 +714,29 @@ func (this *APINode) listenPorts(apiNode *models.APINode) (isListening bool) {
 		}
 	}
 
-	// Rest HTTP
-	restHTTPConfig, err := apiNode.DecodeRestHTTP()
-	if err != nil {
-		remotelogs.Error("API_NODE", "decode REST http config: "+err.Error())
-		return
-	}
-	if restHTTPConfig != nil && restHTTPConfig.IsOn && len(restHTTPConfig.Listen) > 0 {
-		for _, listen := range restHTTPConfig.Listen {
-			for _, addr := range listen.Addresses() {
-				// 收集Port
-				_, portString, _ := net.SplitHostPort(addr)
-				var port = types.Int(portString)
-				if port > 0 && !lists.ContainsInt(ports, port) {
-					ports = append(ports, port)
-				}
-
-				listener, err := net.Listen("tcp", addr)
-				if err != nil {
-					remotelogs.Error("API_NODE", "listening REST 'http://"+addr+"' failed: "+err.Error())
-					continue
-				}
-				goman.New(func() {
-					remotelogs.Println("API_NODE", "listening REST http://"+addr+" ...")
-					server := &RestServer{}
-					err := server.Listen(listener)
-					if err != nil {
-						remotelogs.Error("API_NODE", "listening REST 'http://"+addr+"' failed: "+err.Error())
-						return
-					}
-				})
-				isListening = true
+	// 若未配置任何 gRPC 监听端口，默认监听 :7788
+	if !isListening {
+		defaultAddr := ":" + strconv.Itoa(teaconst.DefaultGRPCPort)
+		listener, err := net.Listen("tcp", defaultAddr)
+		if err != nil {
+			remotelogs.Error("API_NODE", "listening default gRPC '"+defaultAddr+"' failed: "+err.Error())
+		} else {
+			if !lists.ContainsInt(ports, teaconst.DefaultGRPCPort) {
+				ports = append(ports, teaconst.DefaultGRPCPort)
 			}
+			logs.Println("[API_NODE]listening default gRPC " + defaultAddr + " ...")
+			goman.New(func() {
+				err := this.listenRPC(listener, nil)
+				if err != nil {
+					remotelogs.Error("API_NODE", "listening '"+defaultAddr+"' rpc: "+err.Error())
+					return
+				}
+			})
+			isListening = true
 		}
 	}
 
-	// Rest HTTPS
-	restHTTPSConfig, err := apiNode.DecodeRestHTTPS(nil, nil)
-	if err != nil {
-		remotelogs.Error("API_NODE", "decode REST https config: "+err.Error())
-		return
-	}
-	if restHTTPSConfig != nil &&
-		restHTTPSConfig.IsOn &&
-		len(restHTTPSConfig.Listen) > 0 &&
-		restHTTPSConfig.SSLPolicy != nil &&
-		restHTTPSConfig.SSLPolicy.IsOn &&
-		len(restHTTPSConfig.SSLPolicy.Certs) > 0 {
-		for _, listen := range restHTTPSConfig.Listen {
-			for _, addr := range listen.Addresses() {
-				// 收集Port
-				_, portString, _ := net.SplitHostPort(addr)
-				var port = types.Int(portString)
-				if port > 0 && !lists.ContainsInt(ports, port) {
-					ports = append(ports, port)
-				}
-
-				listener, err := net.Listen("tcp", addr)
-				if err != nil {
-					remotelogs.Error("API_NODE", "listening REST 'https://"+addr+"' failed: "+err.Error())
-					continue
-				}
-				goman.New(func() {
-					remotelogs.Println("API_NODE", "listening REST https://"+addr+" ...")
-					server := &RestServer{}
-
-					certs := []tls.Certificate{}
-					for _, cert := range httpsConfig.SSLPolicy.Certs {
-						certs = append(certs, *cert.CertObject())
-					}
-
-					err := server.ListenHTTPS(listener, &tls.Config{
-						Certificates: certs,
-					})
-					if err != nil {
-						remotelogs.Error("API_NODE", "listening REST 'https://"+addr+"' failed: "+err.Error())
-						return
-					}
-				})
-				isListening = true
-			}
-		}
-	}
+	// 旧版 REST 接口本次迁移暂不暴露在 8001（8001 由 Gin /api/v1 与内置前端服务占用）
 
 	// add to local firewall
 	if len(ports) > 0 {

@@ -1,0 +1,6 @@
+dist/assets/
+dist/*.js
+dist/*.css
+dist/*.svg
+dist/*.png
+dist/*.ico

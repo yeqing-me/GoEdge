@@ -9,14 +9,30 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const ConfigFileName = "api.yaml"
+
 var sharedAPIConfig *APIConfig = nil
 
 // APIConfig API节点配置
 type APIConfig struct {
-	NodeId string `yaml:"nodeId" json:"nodeId"`
-	Secret string `yaml:"secret" json:"secret"`
+	NodeId           string   `yaml:"nodeId" json:"nodeId"`
+	Secret           string   `yaml:"secret" json:"secret"`
+	RPCEndpoints     []string `yaml:"rpc.endpoints,omitempty" json:"rpc.endpoints,omitempty"`
+	RPCDisableUpdate bool     `yaml:"rpc.disableUpdate,omitempty" json:"rpc.disableUpdate,omitempty"`
 
 	numberId int64 // 数字ID
+}
+
+// LoadAPIConfig 加载配置
+func LoadAPIConfig() (*APIConfig, error) {
+	return SharedAPIConfig()
+}
+
+// ClearSharedAPIConfig 清除缓存的共享配置
+func ClearSharedAPIConfig() {
+	sharedLocker.Lock()
+	sharedAPIConfig = nil
+	sharedLocker.Unlock()
 }
 
 // SharedAPIConfig 获取共享配置
@@ -110,6 +126,22 @@ func (this *APIConfig) SetNumberId(numberId int64) {
 // NumberId 获取数字ID
 func (this *APIConfig) NumberId() int64 {
 	return this.numberId
+}
+
+// Clone 克隆配置
+func (this *APIConfig) Clone() *APIConfig {
+	if this == nil {
+		return nil
+	}
+	var endpoints = make([]string, len(this.RPCEndpoints))
+	copy(endpoints, this.RPCEndpoints)
+	return &APIConfig{
+		NodeId:           this.NodeId,
+		Secret:           this.Secret,
+		RPCEndpoints:     endpoints,
+		RPCDisableUpdate: this.RPCDisableUpdate,
+		numberId:         this.numberId,
+	}
 }
 
 // WriteFile 保存到文件

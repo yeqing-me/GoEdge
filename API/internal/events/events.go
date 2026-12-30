@@ -7,4 +7,6 @@ const (
 	EventLoaded Event = "loaded" // first load
 	EventQuit   Event = "quit"   // quit node gracefully
 	EventReload Event = "reload" // reload config
+
+	EventSecurityConfigChanged Event = "securityConfigChanged" // 安全设置变更
 )

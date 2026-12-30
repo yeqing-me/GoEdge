@@ -14,6 +14,7 @@ import (
 	"github.com/TeaOSLab/EdgeAPI/internal/nodes"
 	"github.com/TeaOSLab/EdgeAPI/internal/setup"
 	_ "github.com/TeaOSLab/EdgeAPI/internal/tasks"
+	"github.com/TeaOSLab/EdgeAPI/internal/web/apiv1"
 	"github.com/iwind/TeaGo/Tea"
 	_ "github.com/iwind/TeaGo/bootstrap"
 	"github.com/iwind/TeaGo/maps"
@@ -224,6 +225,9 @@ func main() {
 	})
 
 	app.Run(func() {
-		nodes.NewAPINode().Start()
+		apiNode := nodes.NewAPINode()
+		apiNode.SetHTTPHandler(apiv1.Engine())
+		apiv1.SetOnSetupCompleted(apiNode.BootstrapRuntime)
+		apiNode.Start()
 	})
 }

@@ -69,11 +69,29 @@ jobs:
             API/go.sum
             Common/go.sum
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gcc g++ zip unzip
+
+      - name: Build web frontend
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
 
       - name: Download Node artifacts
         uses: actions/download-artifact@v4
@@ -93,52 +111,9 @@ jobs:
           path: API/dist/edge-api-linux-${{ matrix.arch }}-v*.zip
           if-no-files-found: error
 
-  admin:
-    name: Build Admin (${{ matrix.arch }})
-    needs: api
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: Admin/go.mod
-          cache-dependency-path: |
-            Admin/go.sum
-            Common/go.sum
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc g++ zip unzip
-
-      - name: Download API artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: api-${{ matrix.arch }}
-          path: API/dist
-
-      - name: Build
-        working-directory: Admin/build
-        run: ./build.sh linux ${{ matrix.arch }} community
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-${{ matrix.arch }}
-          path: Admin/dist/edge-admin-linux-${{ matrix.arch }}-v*.zip
-          if-no-files-found: error
-
   release:
     name: Publish Release
-    needs: [node, api, admin]
+    needs: [node, api]
     runs-on: ubuntu-latest
     permissions:
       contents: write

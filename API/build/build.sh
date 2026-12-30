@@ -115,6 +115,29 @@ function build() {
 
 	cp -R "$ROOT"/installers "$DIST"/
 
+	# build & embed web frontend
+	WEB_ROOT=$ROOT"/../../web"
+	FRONTEND_EMBED_DIR=$ROOT"/../internal/web/frontend/dist"
+	if [ -d "$WEB_ROOT" ]; then
+		echo "building web frontend ..."
+		if [ ! -f "$WEB_ROOT/dist/index.html" ]; then
+			if command -v pnpm >/dev/null 2>&1; then
+				cd "$WEB_ROOT" || exit
+				if [ ! -d "node_modules" ]; then
+					pnpm install --frozen-lockfile || exit
+				fi
+				pnpm build || exit
+				cd - || exit
+			else
+				echo "pnpm not found and web/dist is missing; cannot embed frontend" >&2
+				exit 1
+			fi
+		fi
+		rm -rf "$FRONTEND_EMBED_DIR"
+		mkdir -p "$FRONTEND_EMBED_DIR"
+		cp -R "$WEB_ROOT"/dist/. "$FRONTEND_EMBED_DIR"/
+	fi
+
 	CC_PATH=""
 	CXX_PATH=""
 	if [[ "${OS}" == "linux" ]]; then
