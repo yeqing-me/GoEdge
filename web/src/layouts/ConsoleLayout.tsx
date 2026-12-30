@@ -199,7 +199,7 @@ export function ConsoleLayout() {
       {
         code: 'servers',
         module: 'server',
-        label: '网站列表',
+        label: '网站管理',
         path: '/servers',
         icon: GlobeIcon,
         subItems: [

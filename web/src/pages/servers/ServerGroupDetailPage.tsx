@@ -2,17 +2,18 @@ import { Badge } from '@cloudflare/kumo/components/badge'
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import { GenericConfigSection } from '@/components/GenericConfigSection'
 import { HeadersPolicyEditor } from '@/components/HeadersPolicyEditor'
 import { ReverseProxyOriginsEditor } from '@/components/ReverseProxyOriginsEditor'
-import { ErrorBanner, LoadingState, PaginationBar, SuccessBanner } from '@/components/common'
+import { ErrorBanner, LoadingState, PageHeader, PaginationBar, SuccessBanner } from '@/components/common'
 import { SERVER_SECTION_META } from './ServerSettingsPage'
 import { GroupCacheTaskSection, GroupWAFSection } from './ServerGroupExtraSections'
 import { WebSocketSection } from './ServerFeatureSections'
@@ -100,14 +101,11 @@ function GroupOverview({ groupId, onNameChange }: { groupId: string; onNameChang
   const info = parseObject(group?.configInfo)
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        分组概述
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {group && (
         <>
-          <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+          <div className="flex max-w-xl flex-col gap-4">
             <Input label="分组名称" value={name} onChange={(e) => setName(e.target.value)} />
             <Text variant="secondary" size="sm">
               关联网站数：{group.countServers}
@@ -269,12 +267,8 @@ function GroupReverseProxy({ groupId, protocol }: { groupId: string; protocol: '
   }
 
   if (loading) return <LoadingState />
-  const label = protocol === 'http' ? 'HTTP 反向代理' : protocol === 'tcp' ? 'TCP 反向代理' : 'UDP 反向代理'
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        {label}
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {protocol === 'http' && <ReverseProxyOriginsEditor reverseProxyId={Number(config.id) || 0} protocol="http" />}
@@ -381,56 +375,63 @@ export function ServerGroupDetailPage() {
   }, [groupId, section])
 
   const base = `/servers/groups/${groupId}`
-  const groups: SideNavGroup[] = [
-    {
-      title: '分组',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: 'HTTP 反向代理', to: `${base}/settings/httpReverseProxy` },
-        { label: 'TCP 反向代理', to: `${base}/settings/tcpReverseProxy` },
-        { label: 'UDP 反向代理', to: `${base}/settings/udpReverseProxy` },
-      ],
-    },
-    {
-      title: '通用设置',
-      items: [
-        { label: '客户端 IP', to: `${base}/settings/remoteAddr` },
-        { label: 'WAF', to: `${base}/settings/waf` },
-        { label: 'WAF 规则分组', to: `${base}/waf/groups` },
-        { label: 'WAF IP管理', to: `${base}/waf/ipadmin` },
-        { label: '缓存', to: `${base}/settings/cache` },
-        { label: '刷新缓存', to: `${base}/settings/cachePurge` },
-        { label: '预热缓存', to: `${base}/settings/cacheFetch` },
-        { label: '压缩', to: `${base}/settings/compression` },
-        { label: '字符编码', to: `${base}/settings/charset` },
-        { label: '访问日志', to: `${base}/settings/accessLog` },
-        { label: '统计', to: `${base}/settings/stat` },
-        { label: '页面', to: `${base}/settings/pages` },
-        { label: '请求限制', to: `${base}/settings/requestLimit` },
-        { label: 'WebP', to: `${base}/settings/webp` },
-        { label: 'WebSocket', to: `${base}/settings/websocket` },
-        { label: 'HTTP Headers', to: `${base}/settings/headers` },
-        { label: '静态资源', to: `${base}/settings/web` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回网站分组', to: '/servers/groups' }] },
+  const tabs = [
+    { value: 'overview', label: '概述' },
+    { value: 'httpReverseProxy', label: 'HTTP 反向代理' },
+    { value: 'tcpReverseProxy', label: 'TCP 反向代理' },
+    { value: 'udpReverseProxy', label: 'UDP 反向代理' },
+    { value: 'remoteAddr', label: '客户端 IP' },
+    { value: 'waf', label: 'WAF' },
+    { value: 'waf-groups', label: 'WAF 规则分组' },
+    { value: 'waf-ipadmin', label: 'WAF IP管理' },
+    { value: 'cache', label: '缓存' },
+    { value: 'cachePurge', label: '刷新缓存' },
+    { value: 'cacheFetch', label: '预热缓存' },
+    { value: 'compression', label: '压缩' },
+    { value: 'charset', label: '字符编码' },
+    { value: 'accessLog', label: '访问日志' },
+    { value: 'stat', label: '统计' },
+    { value: 'pages', label: '页面' },
+    { value: 'requestLimit', label: '请求限制' },
+    { value: 'webp', label: 'WebP' },
+    { value: 'websocket', label: 'WebSocket' },
+    { value: 'headers', label: 'HTTP Headers' },
+    { value: 'web', label: '静态资源' },
   ]
 
   const meta = SERVER_SECTION_META[section]
   const protocol = section === 'httpReverseProxy' ? 'http' : section === 'tcpReverseProxy' ? 'tcp' : section === 'udpReverseProxy' ? 'udp' : null
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/servers/groups"
-          backLabel="返回网站分组"
-          title={groupName}
-          subtitle="分组全局设置"
-          groups={groups}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/servers/groups')}>
+            返回网站分组
+          </Button>
+        }
+        title={groupName}
+        description="分组全局设置"
+      />
+      <div className="overflow-x-auto">
+        <Tabs
+          className="w-fit max-w-none"
+          variant="underline"
+          value={section}
+          onValueChange={(value) => {
+            if (value === 'overview') {
+              navigate(base)
+            } else if (value === 'waf-groups') {
+              navigate(`${base}/waf/groups`)
+            } else if (value === 'waf-ipadmin') {
+              navigate(`${base}/waf/ipadmin`)
+            } else {
+              navigate(`${base}/settings/${value}`)
+            }
+          }}
+          tabs={tabs}
         />
-      }
-    >
+      </div>
       {section === 'overview' && <GroupOverview groupId={groupId} onNameChange={setGroupName} />}
       {protocol && <GroupReverseProxy groupId={groupId} protocol={protocol} />}
       {section === 'waf' && <GroupWAFSection groupId={groupId} />}
@@ -442,6 +443,7 @@ export function ServerGroupDetailPage() {
       {!protocol && section !== 'headers' && section !== 'overview' && section !== 'waf' && section !== 'cachePurge' && section !== 'cacheFetch' && section !== 'websocket' && section !== 'pages' && meta && (
         <GenericConfigSection
           title={meta.title}
+          hideTitle
           description={meta.description}
           getUrl={`/servers/groups/${groupId}/settings/${section}`}
           putUrl={`/servers/groups/${groupId}/settings/${section}`}
@@ -460,6 +462,6 @@ export function ServerGroupDetailPage() {
           </Button>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }

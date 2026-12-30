@@ -7,13 +7,12 @@ import { Switch } from '@cloudflare/kumo/components/switch'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
 import { DateTimeInput } from '@/components/DateTimeInput'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import { FileDropTextarea } from '@/components/FileDropTextarea'
 import { OptionSelector } from '@/components/OptionSelector'
 import {
@@ -23,6 +22,7 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -37,61 +37,6 @@ interface WAFGroup {
   isOn: boolean
   isTemplate: boolean
   countSets: number
-}
-
-function WAFSidebar({
-  policyId,
-  section,
-  title,
-  serverContext,
-}: {
-  policyId: string
-  section: string
-  title: string
-  serverContext?: string
-}) {
-  const base = serverContext ? `/servers/${serverContext}/waf` : `/servers/components/waf/${policyId}`
-  const groups: SideNavGroup[] = [
-    {
-      title: '策略',
-      items: [
-        { label: '修改', to: base, end: true },
-        { label: '分组规则', to: `${base}/groups` },
-        { label: 'IP管理', to: `${base}/ipadmin` },
-        { label: '拦截日志', to: `${base}/logs` },
-        { label: '导入 / 导出', to: `${base}/transfer` },
-      ],
-    },
-    ...(serverContext
-      ? [
-          {
-            title: '网站 IP名单',
-            items: [
-              { label: '白名单', to: `/servers/${serverContext}/waf/ip-lists/white` },
-              { label: '黑名单', to: `/servers/${serverContext}/waf/ip-lists/black` },
-              { label: '灰名单', to: `/servers/${serverContext}/waf/ip-lists/grey` },
-            ],
-          },
-        ]
-      : []),
-    {
-      title: '其他',
-      items: [
-        serverContext
-          ? { label: '返回 WAF设置', to: `/servers/${serverContext}/settings/waf`, end: true }
-          : { label: '返回 WAF策略', to: '/servers/components/waf', end: true },
-      ],
-    },
-  ]
-  return (
-    <DetailSidebar
-      backTo={serverContext ? `/servers/${serverContext}/settings/waf` : '/servers/components/waf'}
-      backLabel={serverContext ? '返回 WAF设置' : '返回 WAF策略'}
-      title={title}
-      subtitle={section}
-      groups={groups}
-    />
-  )
 }
 
 export function WAFPolicyDetailPage({
@@ -543,52 +488,77 @@ export function WAFPolicyDetailPage({
   }
 
   const filteredGroups = groups.filter((g) => g.type === groupType)
+  const navBase = serverContext
+    ? `/servers/${serverContext}/waf`
+    : groupContext
+      ? `/servers/groups/${groupContext}/waf`
+      : `/servers/components/waf/${policyId}`
+  const backTo = serverContext
+    ? `/servers/${serverContext}/settings/waf`
+    : groupContext
+      ? `/servers/groups/${groupContext}/settings/waf`
+      : '/servers/components/waf'
+  const backLabel = serverContext ? '返回 WAF设置' : groupContext ? '返回分组 WAF' : '返回 WAF策略'
+  const pageTitle = groupContext ? `分组 #${groupContext}` : title
+  const topTabs = groupContext
+    ? [
+        { value: 'groups', label: '规则分组' },
+        { value: 'ipadmin', label: 'IP管理' },
+      ]
+    : [
+        { value: 'overview', label: '修改' },
+        { value: 'groups', label: '分组规则' },
+        { value: 'ipadmin', label: 'IP管理' },
+        { value: 'logs', label: '拦截日志' },
+        { value: 'transfer', label: '导入 / 导出' },
+        ...(serverContext
+          ? [
+              { value: 'ip-white', label: '白名单' },
+              { value: 'ip-black', label: '黑名单' },
+              { value: 'ip-grey', label: '灰名单' },
+            ]
+          : []),
+      ]
 
   return (
-    <DetailPageFrame
-      sidebar={
-        serverContext ? (
-          <WAFSidebar policyId={policyId} section={section} title={title} serverContext={serverContext} />
-        ) : groupContext ? (
-          <DetailSidebar
-            backTo={`/servers/groups/${groupContext}/settings/waf`}
-            backLabel="返回分组 WAF"
-            title={`分组 #${groupContext}`}
-            subtitle="WAF策略"
-            groups={[
-              {
-                title: '分组 WAF',
-                items: [
-                  { label: '规则分组', to: `/servers/groups/${groupContext}/waf/groups` },
-                  { label: 'IP管理', to: `/servers/groups/${groupContext}/waf/ipadmin` },
-                ],
-              },
-              {
-                title: '其他',
-                items: [
-                  { label: 'WAF设置', to: `/servers/groups/${groupContext}/settings/waf` },
-                  { label: '分组概述', to: `/servers/groups/${groupContext}` },
-                ],
-              },
-            ]}
-          />
-        ) : (
-          <WAFSidebar policyId={policyId} section={section} title={title} />
-        )
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(backTo)}>
+            {backLabel}
+          </Button>
+        }
+        title={pageTitle}
+        description={groupContext ? 'WAF策略' : undefined}
+      />
+      <div className="overflow-x-auto">
+        <Tabs
+          className="w-fit max-w-none"
+          variant="underline"
+          value={section}
+          onValueChange={(value) => {
+            if (value === 'ip-white' || value === 'ip-black' || value === 'ip-grey') {
+              navigate(`/servers/${serverContext}/waf/ip-lists/${value.replace('ip-', '')}`)
+              return
+            }
+            if (value === 'overview') {
+              navigate(navBase)
+              return
+            }
+            navigate(`${navBase}/${value}`)
+          }}
+          tabs={topTabs}
+        />
+      </div>
       {section === 'overview' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            WAF策略概述
-          </Text>
           {error && <ErrorBanner message={error} onRetry={load} />}
           {notice && <SuccessBanner message={notice} />}
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <div className="flex max-w-2xl flex-col gap-4 border-t border-kumo-line pt-5">
+              <div className="flex max-w-2xl flex-col gap-4">
                 <div className="flex flex-col gap-1">
                   <Input label="策略名称 *" value={String(policy.name ?? '')} onChange={(e) => setPolicy({ ...policy, name: e.target.value })} />
                   <Text variant="secondary" size="xs">给策略起一个容易识别的名字。</Text>
@@ -918,25 +888,22 @@ export function WAFPolicyDetailPage({
 
       {section === 'groups' && (
         <div className="flex flex-col gap-5">
+          {error && <ErrorBanner message={error} onRetry={load} />}
+          {notice && <SuccessBanner message={notice} />}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Text variant="heading" size="lg" as="h2">
-              分组规则
-            </Text>
+            <Tabs className="w-fit max-w-full"
+              variant="segmented"
+              value={groupType}
+              onValueChange={setGroupType}
+              tabs={[
+                { value: 'inbound', label: '入站规则' },
+                { value: 'outbound', label: '出站规则' },
+              ]}
+            />
             <Button variant="secondary" size="sm" icon={PlusIcon} onClick={() => setGroupOpen(true)}>
               添加分组
             </Button>
           </div>
-          {error && <ErrorBanner message={error} onRetry={load} />}
-          {notice && <SuccessBanner message={notice} />}
-          <Tabs className="w-fit max-w-full"
-            variant="segmented"
-            value={groupType}
-            onValueChange={setGroupType}
-            tabs={[
-              { value: 'inbound', label: '入站规则' },
-              { value: 'outbound', label: '出站规则' },
-            ]}
-          />
           {loading ? (
             <LoadingState />
           ) : filteredGroups.length === 0 ? (
@@ -1006,9 +973,6 @@ export function WAFPolicyDetailPage({
 
       {section === 'ipadmin' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            IP管理
-          </Text>
           {error && <ErrorBanner message={error} onRetry={load} />}
           {notice && <SuccessBanner message={notice} />}
           {loading ? (
@@ -1406,9 +1370,6 @@ export function WAFPolicyDetailPage({
 
       {section === 'logs' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            拦截日志
-          </Text>
           {error && <ErrorBanner message={error} onRetry={loadWAFLogs} />}
           <form
             className="flex flex-wrap items-end gap-2 border-t border-kumo-line pt-5"
@@ -1494,16 +1455,13 @@ export function WAFPolicyDetailPage({
 
       {section === 'transfer' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            导入 / 导出
-          </Text>
           {error && <ErrorBanner message={error} onRetry={load} />}
           {notice && <SuccessBanner message={notice} />}
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+              <section className="flex flex-col gap-3">
                 <Text variant="heading" as="h3">
                   导出配置
                 </Text>
@@ -1684,6 +1642,6 @@ export function WAFPolicyDetailPage({
         loading={saving}
         onConfirm={removePrivateItem}
       />
-    </DetailPageFrame>
+    </div>
   )
 }

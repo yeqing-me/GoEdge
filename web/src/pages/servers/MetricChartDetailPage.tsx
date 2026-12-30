@@ -3,13 +3,14 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
-import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '@/components/common'
+import { EmptyState, ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
 import { formatNumber } from '@/lib/format'
 
 interface MetricItemInfo {
@@ -359,35 +360,28 @@ export function MetricChartDetailPage() {
   })
 
   const base = `/servers/metrics/${itemId}/charts/${chartId}`
-  const groups: SideNavGroup[] = [
-    {
-      title: '图表',
-      items: [
-        { label: '详情', to: base, end: true },
-        { label: '修改', to: `${base}/update` },
-      ],
-    },
-    {
-      title: '其他',
-      items: [
-        { label: '图表列表', to: `/servers/metrics/${itemId}/charts` },
-        { label: '返回统计指标', to: `/servers/metrics/${itemId}/charts` },
-      ],
-    },
-  ]
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo={`/servers/metrics/${itemId}/charts`}
-          backLabel="返回图表列表"
-          title={chart?.name || `图表 #${chartId}`}
-          subtitle={chart ? chartTypeLabel(chart.type) : undefined}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/servers/metrics/${itemId}/charts`)}>
+            返回图表列表
+          </Button>
+        }
+        title={chart?.name || `图表 #${chartId}`}
+        description={chart ? chartTypeLabel(chart.type) : undefined}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section === 'update' ? 'update' : 'detail'}
+        onValueChange={(value) => navigate(value === 'update' ? `${base}/update` : base)}
+        tabs={[
+          { value: 'detail', label: '详情' },
+          { value: 'update', label: '修改' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
@@ -396,10 +390,7 @@ export function MetricChartDetailPage() {
         <EmptyState title="找不到图表" />
       ) : section === 'update' ? (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            修改图表
-          </Text>
-          <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+          <div className="flex max-w-xl flex-col gap-4">
             <div className="flex flex-col gap-1">
               <Input label="图表名称 *" value={name} onChange={(e) => setName(e.target.value)} />
               <Text variant="secondary" size="xs">也会作为有些图表的标题。</Text>
@@ -450,10 +441,7 @@ export function MetricChartDetailPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <Text variant="heading" size="lg" as="h2">
-              图表详情
-            </Text>
+          <div className="flex items-center justify-end">
             <div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/update`)}>
                 修改
@@ -517,6 +505,6 @@ export function MetricChartDetailPage() {
           </section>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }

@@ -1,13 +1,14 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
-import { ErrorBanner, LoadingState, SuccessBanner } from '@/components/common'
+import { ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
 
 type JsonObject = Record<string, unknown>
 
@@ -76,12 +77,9 @@ function SshSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        SSH设置
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+      <div className="flex max-w-xl flex-col gap-4">
         <div className="flex flex-col gap-1">
           <Input label="SSH主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
           <Text variant="secondary" size="xs">比如192.168.1.100。</Text>
@@ -149,12 +147,9 @@ function CacheSection({ clusterId, nodeId }: { clusterId: string; nodeId: string
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        缓存设置
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="max-w-xl border-t border-kumo-line pt-5">
+      <div className="max-w-xl">
         <ConfigForm
           value={config}
           onChange={setConfig}
@@ -317,12 +312,9 @@ function DnsSection({ clusterId, nodeId }: { clusterId: string; nodeId: string }
   const routesAll = (config.routesAll as { code?: string; name?: string }[]) ?? []
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        DNS设置
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="max-w-xl border-t border-kumo-line pt-5">
+      <div className="max-w-xl">
         <ConfigForm
           value={config}
           onChange={setConfig}
@@ -360,14 +352,12 @@ function GenericNodeSection({
   clusterId,
   nodeId,
   section,
-  title,
   fields,
   configKey = 'config',
 }: {
   clusterId: string
   nodeId: string
   section: string
-  title: string
   fields: import('@/components/ConfigForm').ConfigField[]
   configKey?: string
 }) {
@@ -411,12 +401,9 @@ function GenericNodeSection({
   if (loading) return <LoadingState />
   return (
     <div className="flex flex-col gap-5">
-      <Text variant="heading" size="lg" as="h2">
-        {title}
-      </Text>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
-      <div className="max-w-xl border-t border-kumo-line pt-5">
+      <div className="max-w-xl">
         <ConfigForm value={config} onChange={setConfig} fields={fields} jsonRows={10} />
       </div>
       <div>
@@ -442,38 +429,31 @@ export function NodeSettingsPage() {
   }, [clusterId, nodeId])
 
   const base = `/clusters/${clusterId}/nodes/${nodeId}/settings`
-  const groups: SideNavGroup[] = [
-    {
-      title: '节点设置',
-      items: [
-        { label: 'SSH设置', to: `${base}/ssh` },
-        { label: '缓存设置', to: `${base}/cache` },
-        { label: 'DNS设置', to: `${base}/dns` },
-        { label: 'DDoS防护', to: `${base}/ddosProtection` },
-        { label: '系统设置', to: `${base}/system` },
-      ],
-    },
-    {
-      title: '其他',
-      items: [
-        { label: '节点详情', to: `/clusters/${clusterId}/nodes/${nodeId}` },
-        { label: '节点列表', to: `/clusters/${clusterId}` },
-      ],
-    },
-  ]
 
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo={`/clusters/${clusterId}/nodes/${nodeId}`}
-          backLabel="返回节点"
-          title={nodeName}
-          subtitle="节点设置"
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate(`/clusters/${clusterId}/nodes/${nodeId}`)}>
+            返回节点
+          </Button>
+        }
+        title={nodeName}
+        description="节点设置"
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(`${base}/${value}`)}
+        tabs={[
+          { value: 'ssh', label: 'SSH设置' },
+          { value: 'cache', label: '缓存设置' },
+          { value: 'dns', label: 'DNS设置' },
+          { value: 'ddosProtection', label: 'DDoS防护' },
+          { value: 'system', label: '系统设置' },
+        ]}
+      />
       {section === 'ssh' && <SshSection clusterId={clusterId} nodeId={nodeId} />}
       {section === 'cache' && <CacheSection clusterId={clusterId} nodeId={nodeId} />}
       {section === 'dns' && <DnsSection clusterId={clusterId} nodeId={nodeId} />}
@@ -482,7 +462,6 @@ export function NodeSettingsPage() {
           clusterId={clusterId}
           nodeId={nodeId}
           section="ddosProtection"
-          title="DDoS防护"
           fields={[
             { path: 'tcp.isPrior', label: '打开独立配置', type: 'switch', description: '打开后可以覆盖父级或子级配置。' },
             { path: 'tcp.isOn', label: '启用DDoS防护', type: 'switch', description: '功能说明：此功能为试验性质，目前仅能防御简单的DDoS攻击，试验期间建议仅在被攻击时启用，仅支持已安装 nftables v0.9 以上的Linux系统。' },
@@ -499,7 +478,6 @@ export function NodeSettingsPage() {
           clusterId={clusterId}
           nodeId={nodeId}
           section="system"
-          title="系统设置"
           configKey="__root"
           fields={[
             { path: 'maxCPU', label: 'CPU线程数', type: 'number', description: '当前节点可以使用的最多的CPU线程数，如果为0则默认为总的CPU线程数。' },
@@ -530,6 +508,6 @@ export function NodeSettingsPage() {
           </Button>
         </div>
       )}
-    </DetailPageFrame>
+    </div>
   )
 }

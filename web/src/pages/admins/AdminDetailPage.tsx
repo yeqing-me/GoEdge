@@ -3,13 +3,13 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   EmptyState,
@@ -17,6 +17,7 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -48,6 +49,7 @@ interface AdminDetail {
 
 export function AdminDetailPage() {
   const { adminId = '', section = 'overview' } = useParams()
+  const navigate = useNavigate()
   const base = `/admins/${adminId}`
   const [admin, setAdmin] = useState<AdminDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -143,40 +145,35 @@ export function AdminDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: '系统用户',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: '修改资料', to: `${base}/update` },
-        { label: 'AccessKey', to: `${base}/accesskeys` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回系统用户', to: '/admins', end: true }] },
-  ]
-
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/admins"
-          backLabel="返回系统用户"
-          title={admin ? admin.fullname || admin.username : `管理员 #${adminId}`}
-          subtitle={admin?.username}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/admins')}>
+            返回系统用户
+          </Button>
+        }
+        title={admin ? admin.fullname || admin.username : `管理员 #${adminId}`}
+        description={admin?.username}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述' },
+          { value: 'update', label: '修改资料' },
+          { value: 'accesskeys', label: 'AccessKey' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading && !admin ? <LoadingState /> : null}
 
       {section === 'overview' && admin && (
         <div className="flex flex-col gap-6">
-          <Text variant="heading" size="lg" as="h2">
-            管理员概述
-          </Text>
-          <div className="grid grid-cols-2 gap-4 border-t border-kumo-line pt-5 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1">
               <Text variant="secondary" size="xs">
                 用户名
@@ -260,10 +257,7 @@ export function AdminDetailPage() {
 
       {section === 'update' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            修改系统用户
-          </Text>
-          <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+          <div className="flex max-w-xl flex-col gap-4">
             <div className="flex flex-col gap-1">
               <Input label="全名 *" value={fullname} onChange={(e) => setFullname(e.target.value)} />
               <Text variant="secondary" size="xs">可以输入姓名、公司名等容易识别的名称。</Text>
@@ -319,10 +313,7 @@ export function AdminDetailPage() {
 
       {section === 'accesskeys' && (
         <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <Text variant="heading" size="lg" as="h2">
-              AccessKey
-            </Text>
+          <div className="flex items-center justify-end">
             <Button variant="primary" size="sm" icon={PlusIcon} onClick={() => setKeyOpen(true)}>
               创建 AccessKey
             </Button>
@@ -389,6 +380,6 @@ export function AdminDetailPage() {
         loading={saving}
         onConfirm={removeKey}
       />
-    </DetailPageFrame>
+    </div>
   )
 }

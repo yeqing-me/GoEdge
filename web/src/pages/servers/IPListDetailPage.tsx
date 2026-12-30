@@ -3,6 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input, Textarea } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
 import { ArrowLeft as ArrowLeftIcon, History as ClockCounterClockwiseIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
@@ -10,7 +11,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { DateTimeInput } from '@/components/DateTimeInput'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import { FileDropTextarea } from '@/components/FileDropTextarea'
 import { FileUploadField } from '@/components/FileUploadField'
 import {
@@ -348,41 +348,36 @@ export function IPListDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: 'IP名单',
-      items: [
-        { label: 'IP条目', to: base, end: true },
-        { label: '修改名单', to: `${base}/update` },
-        { label: '名单测试', to: `${base}/test` },
-        { label: '导入 / 导出', to: `${base}/transfer` },
-        { label: '绑定 WAF策略', to: `${base}/firewall` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回 IP名单', to: '/servers/iplists', end: true }] },
-  ]
-
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/servers/iplists"
-          backLabel="返回 IP名单"
-          title={detail?.name || `IP名单 #${listId}`}
-          subtitle={detail?.type === 'white' ? '白名单' : detail?.type === 'grey' ? '灰名单' : '黑名单'}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/servers/iplists')}>
+            返回 IP名单
+          </Button>
+        }
+        title={detail?.name || `IP名单 #${listId}`}
+        description={detail?.type === 'white' ? '白名单' : detail?.type === 'grey' ? '灰名单' : '黑名单'}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'items' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'items', label: 'IP条目' },
+          { value: 'update', label: '修改名单' },
+          { value: 'test', label: '名单测试' },
+          { value: 'transfer', label: '导入 / 导出' },
+          { value: 'firewall', label: '绑定 WAF策略' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 
       {section === 'items' && (
         <>
-          <div className="flex items-center justify-between">
-            <Text variant="heading" size="lg" as="h2">
-              IP条目
-            </Text>
+          <div className="flex items-center justify-end">
             <div className="flex gap-2">
               {selectedIds.length > 0 && (
                 <Button variant="destructive" size="sm" onClick={() => setBatchDeleteOpen(true)}>
@@ -535,13 +530,10 @@ export function IPListDetailPage() {
 
       {section === 'update' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            修改名单
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
-            <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+            <div className="flex max-w-xl flex-col gap-4">
               <Input label="名单名称" value={name} onChange={(e) => setName(e.target.value)} />
               <div className="flex flex-col gap-1">
                 <Input label="代号" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -560,9 +552,6 @@ export function IPListDetailPage() {
 
       {section === 'test' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            名单测试
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
@@ -600,14 +589,11 @@ export function IPListDetailPage() {
 
       {section === 'transfer' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            导入 / 导出
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <section className="flex flex-col gap-3 border-t border-kumo-line pt-5">
+              <section className="flex flex-col gap-3">
                 <Text variant="heading" as="h3">
                   导出 IP 列表
                 </Text>
@@ -667,9 +653,6 @@ export function IPListDetailPage() {
 
       {section === 'firewall' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            绑定 WAF策略
-          </Text>
           {loading ? (
             <LoadingState />
           ) : firewallPolicies.length === 0 ? (
@@ -852,7 +835,7 @@ export function IPListDetailPage() {
         loading={saving}
         onConfirm={removeFilteredItems}
       />
-    </DetailPageFrame>
+    </div>
   )
 }
 

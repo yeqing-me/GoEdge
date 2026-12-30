@@ -3,13 +3,13 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Pencil as PencilSimpleIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   EmptyState,
@@ -17,6 +17,7 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
+  PageHeader,
   PaginationBar,
   SuccessBanner,
 } from '@/components/common'
@@ -220,43 +221,38 @@ export function MetricDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: '统计指标',
-      items: [
-        { label: '概述与修改', to: base, end: true },
-        { label: '图表', to: `${base}/charts` },
-        { label: '统计数据', to: `${base}/stats` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回统计指标', to: '/servers/metrics', end: true }] },
-  ]
-
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/servers/metrics"
-          backLabel="返回统计指标"
-          title={detail?.name || `指标 #${itemId}`}
-          subtitle={detail?.value || detail?.category}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/servers/metrics')}>
+            返回统计指标
+          </Button>
+        }
+        title={detail?.name || `指标 #${itemId}`}
+        description={detail?.value || detail?.category}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述与修改' },
+          { value: 'charts', label: '图表' },
+          { value: 'stats', label: '统计数据' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 
       {section === 'overview' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            统计指标配置
-          </Text>
           {loading ? (
             <LoadingState />
           ) : (
             <>
-              <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
+              <div className="flex max-w-xl flex-col gap-4">
                 <Input label="指标名称" value={name} onChange={(e) => setName(e.target.value)} />
                 <Select
                   label="统计数值"
@@ -350,10 +346,7 @@ export function MetricDetailPage() {
 
       {section === 'charts' && (
         <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <Text variant="heading" size="lg" as="h2">
-              图表
-            </Text>
+          <div className="flex items-center justify-end">
             <Button variant="primary" size="sm" icon={PlusIcon} onClick={openCreateChart}>
               添加图表
             </Button>
@@ -417,9 +410,6 @@ export function MetricDetailPage() {
 
       {section === 'stats' && (
         <div className="flex flex-col gap-5">
-          <Text variant="heading" size="lg" as="h2">
-            统计数据
-          </Text>
           {loading ? (
             <LoadingState />
           ) : !stats || stats.items.length === 0 ? (
@@ -527,6 +517,6 @@ export function MetricDetailPage() {
         loading={saving}
         onConfirm={removeChart}
       />
-    </DetailPageFrame>
+    </div>
   )
 }
