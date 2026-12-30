@@ -146,32 +146,6 @@ export function ServerOverviewPage() {
           )}
         </section>
       </div>
-
-      <section className="flex flex-col gap-3 border-t border-kumo-line pt-6">
-        <Text variant="heading" as="h3">
-          快捷入口
-        </Text>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/settings/http`)}>
-            HTTP 设置
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/settings/https`)}>
-            HTTPS 设置
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/settings/waf`)}>
-            WAF 防护
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/settings/cache`)}>
-            缓存配置
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/stats`)}>
-            统计监控
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => navigate(`${base}/logs`)}>
-            访问日志
-          </Button>
-        </div>
-      </section>
     </div>
   )
 }

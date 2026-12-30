@@ -22,7 +22,7 @@ import {
   UserGearIcon,
   UsersIcon,
 } from '@phosphor-icons/react'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
@@ -52,11 +52,19 @@ export function ConsoleLayout() {
   const [status, setStatus] = useState<SystemStatus | null>(null)
   const [detailSidebarActive, setDetailSidebarActive] = useState(false)
   const [detailSidebarScroll, setDetailSidebarScroll] = useState({ progress: 0, ratio: 1, scrollable: false })
+  const [sidebarSlide, setSidebarSlide] = useState<'left' | 'right' | null>(null)
+  const previousDetailSidebarActiveRef = useRef(detailSidebarActive)
   const detailSidebarSlotRef = useRef<HTMLDivElement | null>(null)
   const sidebarContextValue = useMemo(
     () => ({ slotRef: detailSidebarSlotRef, setDetailSidebarActive }),
     [],
   )
+  useLayoutEffect(() => {
+    if (previousDetailSidebarActiveRef.current === detailSidebarActive) return
+    previousDetailSidebarActiveRef.current = detailSidebarActive
+    setSidebarSlide(detailSidebarActive ? 'left' : 'right')
+  }, [detailSidebarActive])
+
   const updateDetailSidebarScroll = useCallback(() => {
     const el = detailSidebarSlotRef.current
     if (!el) return
@@ -320,8 +328,6 @@ export function ConsoleLayout() {
         className="h-svh overflow-hidden bg-kumo-canvas text-kumo-default"
       >
       <Sidebar>
-        {!detailSidebarActive && (
-        <>
         <Sidebar.Header className="px-[18px]">
           <button
             type="button"
@@ -340,7 +346,13 @@ export function ConsoleLayout() {
           </button>
         </Sidebar.Header>
 
-        <Sidebar.Content className="[&_[data-sidebar=menu-button]>div]:translate-x-[-3px]! [&_[data-sidebar=viewport]]:px-[11px]!">
+        {!detailSidebarActive && (
+        <>
+        <Sidebar.Content
+          className={`[&_[data-sidebar=menu-button]>div]:translate-x-[-3px]! [&_[data-sidebar=viewport]]:px-[11px]! ${
+            sidebarSlide === 'right' && !detailSidebarActive ? 'sidebar-slide-in-right' : ''
+          }`}
+        >
           <Sidebar.Group>
             <Sidebar.Menu>
               {visibleNavItems.map((item) => {
@@ -420,7 +432,13 @@ export function ConsoleLayout() {
         </Sidebar.Footer>
         </>
         )}
-        <div className={detailSidebarActive ? 'relative flex h-full min-h-0 flex-1 flex-col' : 'hidden'}>
+        <div
+          className={
+            detailSidebarActive
+              ? `relative flex min-h-0 flex-1 flex-col ${sidebarSlide === 'left' ? 'sidebar-slide-in-left' : ''}`
+              : 'hidden'
+          }
+        >
           <div
             ref={detailSidebarSlotRef}
             className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

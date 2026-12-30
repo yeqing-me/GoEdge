@@ -1,4 +1,13 @@
 import { Loader } from '@cloudflare/kumo/components/loader'
+import {
+  ChartBarIcon,
+  FolderOpenIcon,
+  GearIcon,
+  GlobeIcon,
+  LightningIcon,
+  ShieldCheckIcon,
+  SquaresFourIcon,
+} from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useOutletContext, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
@@ -40,51 +49,41 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
   const settings = (section: string) => `${base}/settings/${section}`
   const isHTTP = type === 'httpProxy' || type === 'httpWeb' || !type
   if (!isHTTP) {
-    if (type === 'tcpProxy') {
-      return [
-        {
-          title: '网站',
-          items: [
-            { label: '概述', to: base, end: true },
-            { label: 'DNS', to: settings('dns') },
-            { label: 'TCP', to: settings('tcp') },
-            { label: 'TLS', to: settings('tls') },
-            { label: '源站', to: settings('reverseProxy') },
-          ],
-        },
-        {
-          title: '分析',
-          items: [
-            { label: '访问日志', to: `${base}/logs` },
-            { label: '统计监控', to: `${base}/stats` },
-          ],
-        },
-        { title: '其他', items: [{ label: '删除网站', to: settings('delete') }] },
-      ]
-    }
     return [
       {
-        title: '网站',
+        title: '基本',
+        icon: SquaresFourIcon,
         items: [
           { label: '概述', to: base, end: true },
           { label: 'DNS', to: settings('dns') },
-          { label: 'UDP', to: settings('udp') },
-          { label: '源站', to: settings('reverseProxy') },
+          ...(type === 'tcpProxy'
+            ? [
+                { label: 'TCP', to: settings('tcp') },
+                { label: 'TLS', to: settings('tls') },
+              ]
+            : [{ label: 'UDP', to: settings('udp') }]),
         ],
       },
       {
+        title: '源站',
+        icon: FolderOpenIcon,
+        items: [{ label: '源站', to: settings('reverseProxy') }],
+      },
+      {
         title: '分析',
+        icon: ChartBarIcon,
         items: [
           { label: '访问日志', to: `${base}/logs` },
           { label: '统计监控', to: `${base}/stats` },
         ],
       },
-      { title: '其他', items: [{ label: '删除网站', to: settings('delete') }] },
+      { title: '其他', icon: GearIcon, items: [{ label: '删除网站', to: settings('delete') }] },
     ]
   }
   return [
     {
       title: '基本',
+      icon: SquaresFourIcon,
       items: [
         { label: '概述', to: base, end: true },
         { label: '基础设置', to: settings('basic') },
@@ -94,6 +93,7 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
     },
     {
       title: '流量与协议',
+      icon: GlobeIcon,
       items: [
         { label: 'HTTP', to: settings('http') },
         { label: 'HTTPS', to: settings('https') },
@@ -108,6 +108,7 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
     },
     {
       title: '安全与缓存',
+      icon: ShieldCheckIcon,
       items: [
         { label: 'WAF', to: settings('waf') },
         { label: '缓存', to: settings('cache') },
@@ -122,6 +123,7 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
     },
     {
       title: '内容与性能',
+      icon: LightningIcon,
       items: [
         { label: '压缩', to: settings('compression') },
         { label: '页面', to: settings('pages') },
@@ -136,6 +138,7 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
     },
     {
       title: '分析',
+      icon: ChartBarIcon,
       items: [
         { label: '流量统计', to: `${base}/stats/traffic` },
         { label: '地区统计', to: `${base}/stats/regions` },
@@ -147,6 +150,7 @@ function buildGroups(serverId: string, type: string): SideNavGroup[] {
     },
     {
       title: '其他',
+      icon: GearIcon,
       items: [{ label: '删除网站', to: settings('delete') }],
     },
   ]
@@ -198,9 +202,8 @@ export function ServerSiteLayout() {
         <DetailSidebar
           backTo="/servers"
           backLabel="返回网站列表"
-          title={server.name}
-          subtitle={server.typeName || server.type}
           groups={buildGroups(serverId, server.type)}
+          collapsible
         />
       }
     >

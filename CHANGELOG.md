@@ -19,6 +19,7 @@
 - 补齐网站重定向与重写规则专用弹窗(URL/域名/端口跳转与匹配条件), FastCGI 服务添加/修改弹窗与引用配置, WebSocket 允许来源域与请求来源配置弹窗.
 - 补齐节点分组重命名接口与弹窗, 节点 SSH 连接测试按钮, 登录票据 `/auth/ticket`, UI 下载 `/ui/download`, 以及 `/users/options`, `/admins/options`, `/servers/users/options`, `/clusters/grants/options`, `/servers/groups/options`, `/servers/ip-lists/options` 选项接口.
 - 前端测试接入 Vitest, jsdom 与 Testing Library, 添加提示组件, 认证策略与页面弹窗, 重写规则, FastCGI, WebSocket 与迁移确认交互测试; 后端补齐路由与提示/校验单元测试, `LEGACY_PARITY_CHECKLIST.md` 全部条目核对完成.
+- 网站管理侧边栏调整为参考 Cloudflare 的层级导航: 移除网站名称和网站类型副标题, 顶部保留全局产品标题, 返回网站列表与普通菜单项样式和 36px 行高一致且无间隔连续排列, 返回按钮上下间距均分且下方增加分隔线, 进入详情侧边栏时向左滑入, 返回时向右滑入, 并按 HTTP, TCP, UDP 等网站类型以带图标和展开/收起过渡动画的可折叠母菜单分组展示; 网站概述页移除快捷入口区域.
 
 ## v0.0.5
 

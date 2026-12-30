@@ -1,8 +1,8 @@
-import { Button } from '@cloudflare/kumo/components/button'
 import { Text } from '@cloudflare/kumo/components/text'
 import {
   ArrowBendUpRightIcon,
   ArrowLeftIcon,
+  CaretRightIcon,
   ArrowsClockwiseIcon,
   ArrowsLeftRightIcon,
   ChartBarIcon,
@@ -36,9 +36,9 @@ import {
   WrenchIcon,
   type Icon,
 } from '@phosphor-icons/react'
-import { useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useConsoleSidebar } from '@/layouts/ConsoleSidebarContext'
 
 export interface SideNavItem {
@@ -138,7 +138,13 @@ function resolveNavIcon(label: string, icon?: ComponentType<{ className?: string
 
 export interface SideNavGroup {
   title?: string
+  icon?: ComponentType<{ className?: string }>
   items: SideNavItem[]
+}
+
+function isNavItemActive(pathname: string, item: SideNavItem) {
+  if (item.end) return pathname === item.to
+  return pathname === item.to || pathname.startsWith(`${item.to}/`)
 }
 
 export function DetailSidebar({
@@ -147,67 +153,129 @@ export function DetailSidebar({
   title,
   subtitle,
   groups,
+  collapsible = false,
 }: {
   backTo: string
   backLabel: string
-  title: ReactNode
+  title?: ReactNode
   subtitle?: ReactNode
   groups: SideNavGroup[]
+  collapsible?: boolean
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  const activeGroupKey = groups.find((group) =>
+    group.items.some((item) => isNavItemActive(location.pathname, item)),
+  )?.title
+
+  useEffect(() => {
+    if (collapsible && activeGroupKey) {
+      setOpenGroups((prev) => (prev[activeGroupKey] === true ? prev : { ...prev, [activeGroupKey]: true }))
+    }
+  }, [activeGroupKey, collapsible])
+
+  function renderItems(items: SideNavItem[]) {
+    return items.map((item) => {
+      const ItemIcon = resolveNavIcon(item.label, item.icon)
+      return (
+        <NavLink
+          key={`${item.to}-${item.label}`}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) =>
+            `flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+              isActive ? 'bg-kumo-tint text-kumo-default' : 'text-kumo-default hover:bg-kumo-tint'
+            }`
+          }
+        >
+          <ItemIcon className="size-4 shrink-0 opacity-40" />
+          <span>{item.label}</span>
+        </NavLink>
+      )
+    })
+  }
+
   return (
-    <div className="flex w-full shrink-0 flex-col gap-4">
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={ArrowLeftIcon}
-        className="w-fit"
+    <div className={`flex w-full shrink-0 flex-col ${collapsible ? '-mt-2 gap-0' : 'gap-4'}`}>
+      <button
+        type="button"
         onClick={() => navigate(backTo)}
+        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium text-kumo-default transition-colors hover:bg-kumo-tint"
       >
-        {backLabel}
-      </Button>
-      <div className="flex flex-col gap-1 px-1">
-        <Text variant="heading" as="h1">
-          {title}
-        </Text>
-        {subtitle && (
-          <Text variant="secondary" size="xs">
-            {subtitle}
-          </Text>
-        )}
-      </div>
-      <nav className="flex flex-col gap-4">
-        {groups.map((group, index) => (
-          <div key={group.title ?? `group-${index}`} className="flex flex-col gap-0.5">
-            {group.title && (
-              <div className="px-2 pb-1">
-                <Text variant="secondary" size="xs">
-                  {group.title}
-                </Text>
-              </div>
-            )}
-            {group.items.map((item) => {
-              const ItemIcon = resolveNavIcon(item.label, item.icon)
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors ${
-                      isActive
-                        ? 'bg-kumo-tint font-medium text-kumo-default'
-                        : 'text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default'
-                    }`
-                  }
+        <ArrowLeftIcon className="size-4 shrink-0 opacity-40" />
+        <span>{backLabel}</span>
+      </button>
+      {collapsible && <div className="h-2" aria-hidden="true" />}
+      {collapsible && <div className="h-px w-full bg-kumo-line" />}
+      {(title || subtitle) && (
+        <div className="flex flex-col gap-1 px-1">
+          {title && (
+            <Text variant="heading" as="h1">
+              {title}
+            </Text>
+          )}
+          {subtitle && (
+            <Text variant="secondary" size="xs">
+              {subtitle}
+            </Text>
+          )}
+        </div>
+      )}
+      <nav className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-2'}`}>
+        {groups.map((group, index) => {
+          const groupKey = group.title ?? `group-${index}`
+          const GroupIcon = group.icon
+          const isOpen = openGroups[groupKey] ?? (collapsible ? activeGroupKey === groupKey : true)
+          if (collapsible && group.title) {
+            return (
+              <div key={groupKey} className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'}`}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenGroups((prev) => ({ ...prev, [groupKey]: !isOpen }))}
+                  className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium text-kumo-default transition-colors hover:bg-kumo-tint"
                 >
-                  <ItemIcon className="size-4 shrink-0" />
-                  <span>{item.label}</span>
-                </NavLink>
-              )
-            })}
-          </div>
-        ))}
+                  {GroupIcon ? (
+                    <GroupIcon className="size-4 shrink-0 opacity-40" />
+                  ) : (
+                    <SquaresFourIcon className="size-4 shrink-0 opacity-40" />
+                  )}
+                  <span className="flex-1">{group.title}</span>
+                  <CaretRightIcon
+                    className={`size-3.5 shrink-0 opacity-60 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                  />
+                </button>
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                  aria-hidden={!isOpen}
+                  inert={!isOpen}
+                >
+                  <div className="overflow-hidden">
+                    <div className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'} pl-4`}>
+                      {renderItems(group.items)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          }
+          return (
+            <div key={groupKey} className={`flex flex-col ${collapsible ? 'gap-0' : 'gap-0.5'}`}>
+              {group.title && (
+                <div className="flex items-center gap-2 px-2 pb-1">
+                  {GroupIcon && <GroupIcon className="size-3.5 shrink-0 text-kumo-subtle" />}
+                  <Text variant="secondary" size="xs">
+                    {group.title}
+                  </Text>
+                </div>
+              )}
+              {renderItems(group.items)}
+            </div>
+          )
+        })}
       </nav>
     </div>
   )
