@@ -7,7 +7,7 @@ replace github.com/TeaOSLab/EdgeCommon => ../Common
 require (
 	github.com/TeaOSLab/EdgeCommon v0.0.0-00010101000000-000000000000
 	github.com/aliyun/alibaba-cloud-sdk-go v1.62.712
-	github.com/andybalholm/brotli v1.0.5
+	github.com/andybalholm/brotli v1.2.7
 	github.com/cespare/xxhash v1.1.0
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/go-acme/lego/v4 v4.17.3
