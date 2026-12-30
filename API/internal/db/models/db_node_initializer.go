@@ -55,7 +55,7 @@ func AllAccessLogDBs() []*dbs.DB {
 	}
 
 	if len(result) == 0 {
-		db, _ := dbs.Default()
+		db, _ := dbutils.DefaultDB()
 		if db != nil {
 			result = append(result, db)
 		}

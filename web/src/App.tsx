@@ -213,6 +213,9 @@ const APINodeDetailPage = lazy(() =>
 const APIMethodStatsPage = lazy(() =>
   import('@/pages/settings/APINodeDetailPage').then((m) => ({ default: m.APIMethodStatsPage })),
 )
+const SettingsDatabaseLayout = lazy(() =>
+  import('@/pages/settings/SettingsResourcesPages').then((m) => ({ default: m.SettingsDatabaseLayout })),
+)
 const SettingsDatabasePage = lazy(() =>
   import('@/pages/settings/SettingsResourcesPages').then((m) => ({ default: m.SettingsDatabasePage })),
 )
@@ -482,10 +485,12 @@ export function App() {
               <Route path="/db" element={<DBNodesPage />} />
               <Route path="/db/:nodeId" element={<DBNodeDetailPage />} />
               <Route path="/db/:nodeId/:section" element={<DBNodeDetailPage />} />
-              <Route path="/settings/database" element={<SettingsDatabasePage />} />
-              <Route path="/settings/database/clean" element={<SettingsDatabaseCleanPage />} />
-              <Route path="/settings/database/clean-setting" element={<SettingsDatabaseCleanSettingPage />} />
-              <Route path="/settings/database/cleanSetting" element={<SettingsDatabaseCleanSettingPage />} />
+              <Route element={<SettingsDatabaseLayout />}>
+                <Route path="/settings/database" element={<SettingsDatabasePage />} />
+                <Route path="/settings/database/clean" element={<SettingsDatabaseCleanPage />} />
+                <Route path="/settings/database/clean-setting" element={<SettingsDatabaseCleanSettingPage />} />
+                <Route path="/settings/database/cleanSetting" element={<SettingsDatabaseCleanSettingPage />} />
+              </Route>
               <Route path="/settings/transfer" element={<SettingsTransferPage />} />
               <Route path="/settings/master" element={<APINodeDetailPage />} />
               <Route path="/settings/master/method-stats" element={<APIMethodStatsPage />} />

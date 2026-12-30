@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models"
+	dbutils "github.com/TeaOSLab/EdgeAPI/internal/db/utils"
 	"github.com/TeaOSLab/EdgeAPI/internal/errors"
 	"github.com/TeaOSLab/EdgeAPI/internal/goman"
 	"github.com/TeaOSLab/EdgeCommon/pkg/systemconfigs"
@@ -65,7 +66,7 @@ func (this *ServerAccessLogCleaner) Loop() error {
 	var endDay = timeutil.Format("Ymd", time.Now().AddDate(0, 0, -days+1))
 
 	// 当前连接的数据库
-	db, err := dbs.Default()
+	db, err := dbutils.DefaultDB()
 	if err != nil {
 		return err
 	}

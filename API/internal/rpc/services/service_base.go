@@ -8,6 +8,7 @@ import (
 	teaconst "github.com/TeaOSLab/EdgeAPI/internal/const"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models"
 	"github.com/TeaOSLab/EdgeAPI/internal/db/models/authority"
+	dbutils "github.com/TeaOSLab/EdgeAPI/internal/db/utils"
 	"github.com/TeaOSLab/EdgeAPI/internal/encrypt"
 	"github.com/TeaOSLab/EdgeAPI/internal/errors"
 	"github.com/TeaOSLab/EdgeAPI/internal/rpc"
@@ -234,7 +235,7 @@ func (this *BaseService) NullTx() *dbs.Tx {
 
 // RunTx 在当前数据中执行一个事务
 func (this *BaseService) RunTx(callback func(tx *dbs.Tx) error) error {
-	db, err := dbs.Default()
+	db, err := dbutils.DefaultDB()
 	if err != nil {
 		return err
 	}

@@ -106,7 +106,7 @@ func IsLocalAddr(addr string) bool {
 
 // MySQLVersion 读取当前MySQL版本
 func MySQLVersion() (version string, err error) {
-	db, err := dbs.Default()
+	db, err := DefaultDB()
 	if err != nil {
 		return "", err
 	}

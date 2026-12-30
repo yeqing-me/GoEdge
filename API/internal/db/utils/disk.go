@@ -31,7 +31,7 @@ func init() {
 
 // CheckHasFreeSpace 检查当前数据库是否有剩余空间
 func CheckHasFreeSpace() bool {
-	db, _ := dbs.Default()
+	db, _ := DefaultDB()
 	if db == nil {
 		return false
 	}

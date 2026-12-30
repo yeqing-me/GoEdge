@@ -7,7 +7,7 @@ import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
-import { ErrorBanner, PageHeader, SuccessBanner } from '@/components/common'
+import { ErrorBanner, SuccessBanner } from '@/components/common'
 
 type Step = 'prepare' | 'database' | 'api' | 'address' | 'admin' | 'upgrade' | 'finish'
 
@@ -190,11 +190,10 @@ export function SettingsTransferPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="迁移向导" description="将当前平台配置迁移到新的平台" />
       {error && <ErrorBanner message={error} />}
       {notice && <SuccessBanner message={notice} />}
 
-      <div className="flex flex-wrap gap-2 border-t border-kumo-line pt-5">
+      <div className="flex flex-wrap gap-2">
         {STEPS.map((item, index) => (
           <Badge key={item.value} variant={index === currentStepIndex ? 'primary' : index < currentStepIndex ? 'success' : 'secondary'}>
             {index + 1}. {item.label}

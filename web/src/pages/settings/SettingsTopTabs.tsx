@@ -119,7 +119,7 @@ export function SettingsTabsLayout({ section }: { section: SettingsSection }) {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <SettingsTopTabs section={section} />
       <div
-        key={`${location.pathname}${location.search}`}
+        key={activeKey}
         className={direction === 'forward' ? 'settings-tab-panel-forward' : 'settings-tab-panel-back'}
       >
         <Outlet />

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,10 +22,10 @@ import (
 	"github.com/TeaOSLab/EdgeAPI/internal/configloaders"
 	"github.com/TeaOSLab/EdgeAPI/internal/configs"
 	teaconst "github.com/TeaOSLab/EdgeAPI/internal/const"
+	dbutils "github.com/TeaOSLab/EdgeAPI/internal/db/utils"
 	"github.com/TeaOSLab/EdgeAPI/internal/oplogs"
 	"github.com/TeaOSLab/EdgeAPI/internal/utils/apinodeutils"
 	adminserverutils "github.com/TeaOSLab/EdgeAPI/internal/web/adminserverutils"
-	"github.com/TeaOSLab/EdgeCommon/pkg/configutils"
 	"github.com/TeaOSLab/EdgeCommon/pkg/nodeconfigs"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
 	"github.com/TeaOSLab/EdgeCommon/pkg/serverconfigs"
@@ -542,23 +543,59 @@ func handleSettingsLoginUpdate(c *gin.Context) {
 	respondOK(c, gin.H{"ok": true})
 }
 
-func loadDatabaseFileConfig() *configs.SimpleDBConfig {
-	data, err := os.ReadFile(Tea.ConfigFile("api_db.yaml"))
-	if err != nil {
-		return &configs.SimpleDBConfig{}
+func parseDatabaseConfigBytes(data []byte) (*configs.SimpleDBConfig, bool) {
+	if len(data) == 0 {
+		return nil, false
 	}
 	cfg := &configs.SimpleDBConfig{}
-	if yaml.Unmarshal(data, cfg) == nil && len(cfg.Host) > 0 {
-		return cfg
+	if yaml.Unmarshal(data, cfg) == nil && (len(cfg.Host) > 0 || len(cfg.Database) > 0 || len(cfg.User) > 0) {
+		return cfg, true
 	}
-	// 兼容旧式 dbs.Config / api_db.yaml DSN
+	// 兼容旧式 dbs.Config / .db.yaml DSN
 	oldConfig := &dbs.Config{}
 	if yaml.Unmarshal(data, oldConfig) == nil && oldConfig.DBs != nil {
+		if dbConfig := oldConfig.DBs[Tea.Env]; dbConfig != nil && dbConfig.Dsn != "" {
+			if dsn, parseErr := mysql.ParseDSN(dbConfig.Dsn); parseErr == nil {
+				return &configs.SimpleDBConfig{
+					User:       dsn.User,
+					Password:   dsn.Passwd,
+					Database:   dsn.DBName,
+					Host:       dsn.Addr,
+					BoolFields: oldConfig.Fields["bool"],
+				}, true
+			}
+		}
 		for _, dbConfig := range oldConfig.DBs {
 			if dbConfig == nil || dbConfig.Dsn == "" {
 				continue
 			}
 			if dsn, parseErr := mysql.ParseDSN(dbConfig.Dsn); parseErr == nil {
+				return &configs.SimpleDBConfig{
+					User:       dsn.User,
+					Password:   dsn.Passwd,
+					Database:   dsn.DBName,
+					Host:       dsn.Addr,
+					BoolFields: oldConfig.Fields["bool"],
+				}, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func loadDatabaseFileConfig() *configs.SimpleDBConfig {
+	for _, filename := range []string{"db.yaml", ".db.yaml", "api_db.yaml"} {
+		data, err := os.ReadFile(Tea.ConfigFile(filename))
+		if err != nil {
+			continue
+		}
+		if cfg, ok := parseDatabaseConfigBytes(data); ok {
+			return cfg
+		}
+	}
+	if db, err := dbutils.DefaultDB(); err == nil && db != nil {
+		if dbCfg, cfgErr := db.Config(); cfgErr == nil && dbCfg != nil && dbCfg.Dsn != "" {
+			if dsn, parseErr := mysql.ParseDSN(dbCfg.Dsn); parseErr == nil {
 				return &configs.SimpleDBConfig{
 					User:     dsn.User,
 					Password: dsn.Passwd,
@@ -579,8 +616,12 @@ func handleSettingsDatabaseGet(c *gin.Context) {
 		host, port = h, p
 	}
 	respondOK(c, gin.H{
-		"host": host, "port": port, "username": cfg.User, "password": "",
-		"database": cfg.Database, "hasPassword": cfg.Password != "",
+		"host":        host,
+		"port":        port,
+		"username":    cfg.User,
+		"password":    "",
+		"database":    cfg.Database,
+		"hasPassword": cfg.Password != "",
 	})
 }
 
@@ -608,21 +649,63 @@ func handleSettingsDatabaseUpdate(c *gin.Context) {
 		password = existing.Password
 	}
 	cfg := &configs.SimpleDBConfig{
-		User: strings.TrimSpace(req.Username), Password: password, Database: strings.TrimSpace(req.Database),
-		Host: net.JoinHostPort(strings.TrimSpace(req.Host), fmt.Sprintf("%d", req.Port)),
+		User:       strings.TrimSpace(req.Username),
+		Password:   password,
+		Database:   strings.TrimSpace(req.Database),
+		Host:       net.JoinHostPort(strings.TrimSpace(req.Host), fmt.Sprintf("%d", req.Port)),
+		BoolFields: existing.BoolFields,
 	}
-	if strings.Contains(cfg.Host, ":") && !strings.Contains(req.Host, ":") {
-		cfg.Host = configutils.QuoteIP(strings.TrimSpace(req.Host)) + ":" + fmt.Sprintf("%d", req.Port)
+
+	// 先测试数据库连接，无法连接时直接返回错误且不写入配置文件
+	dbConfig := &dbs.DBConfig{
+		Driver: "mysql",
+		Dsn:    url.QueryEscape(cfg.User) + ":" + cfg.Password + "@tcp(" + cfg.Host + ")/" + url.PathEscape(cfg.Database) + "?charset=utf8mb4&timeout=10s&multiStatements=true",
+		Prefix: "edge",
 	}
+	dbConfig.Models.Package = "internal/db/models"
+
+	newDB, err := dbs.NewInstanceFromConfig(dbConfig)
+	if err != nil {
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "连接数据库失败："+err.Error())
+		return
+	}
+	pingCtx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
+	defer cancel()
+	if err := newDB.Raw().PingContext(pingCtx); err != nil {
+		_ = newDB.Close()
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "连接数据库失败："+err.Error())
+		return
+	}
+	if _, err := newDB.Raw().ExecContext(pingCtx, "SELECT 1"); err != nil {
+		_ = newDB.Close()
+		respondError(c, http.StatusBadRequest, errorCodeBadRequest, "连接数据库失败："+err.Error())
+		return
+	}
+
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
+		_ = newDB.Close()
 		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
 		return
 	}
-	if err := os.WriteFile(Tea.ConfigFile("api_db.yaml"), data, 0600); err != nil {
+	if err := os.MkdirAll(Tea.ConfigDir(), 0755); err != nil {
+		_ = newDB.Close()
 		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
 		return
 	}
+	if err := os.WriteFile(Tea.ConfigFile("db.yaml"), data, 0600); err != nil {
+		_ = newDB.Close()
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
+		return
+	}
+	if err := cfg.GenerateOldConfig(); err != nil {
+		_ = newDB.Close()
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
+		return
+	}
+
+	// 热重载默认数据库连接池与所有 DAO
+	dbutils.ReloadDefaultDB(newDB, dbConfig)
 	respondOK(c, gin.H{"ok": true})
 }
 

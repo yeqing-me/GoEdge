@@ -15,7 +15,6 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
-  PageHeader,
   PaginationBar,
   StatusBadge,
 } from '@/components/common'
@@ -114,15 +113,11 @@ export function DBNodesPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader
-        title="数据库节点"
-        description="管理用于存储访问日志的 MySQL 数据库节点"
-        actions={
-          <Button variant="primary" icon={PlusIcon} onClick={() => setOpen(true)}>
-            添加数据库节点
-          </Button>
-        }
-      />
+      <div className="flex items-center justify-end">
+        <Button variant="primary" icon={PlusIcon} onClick={() => setOpen(true)}>
+          添加数据库节点
+        </Button>
+      </div>
 
       {error && <ErrorBanner message={error} onRetry={() => load(page)} />}
 

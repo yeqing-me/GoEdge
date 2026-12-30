@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
+	dbutils "github.com/TeaOSLab/EdgeAPI/internal/db/utils"
 	"github.com/TeaOSLab/EdgeAPI/internal/errors"
 	"github.com/TeaOSLab/EdgeCommon/pkg/rpc/pb"
-	"github.com/iwind/TeaGo/dbs"
 	"github.com/iwind/TeaGo/lists"
 )
 
@@ -22,7 +22,7 @@ func (this *DBService) FindAllDBTables(ctx context.Context, req *pb.FindAllDBTab
 		return nil, err
 	}
 
-	db, err := dbs.Default()
+	db, err := dbutils.DefaultDB()
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (this *DBService) DeleteDBTable(ctx context.Context, req *pb.DeleteDBTableR
 		return nil, err
 	}
 
-	db, err := dbs.Default()
+	db, err := dbutils.DefaultDB()
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (this *DBService) TruncateDBTable(ctx context.Context, req *pb.TruncateDBTa
 		return nil, err
 	}
 
-	db, err := dbs.Default()
+	db, err := dbutils.DefaultDB()
 	if err != nil {
 		return nil, err
 	}

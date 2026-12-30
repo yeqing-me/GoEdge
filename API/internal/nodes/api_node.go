@@ -961,7 +961,7 @@ func (this *APINode) listenSock() error {
 					Params: map[string]any{"isOn": dbs.ShowPreparedStatements},
 				})
 			case "db.stmt.count": // 查询prepared语句数量
-				db, _ := dbs.Default()
+				db, _ := dbutils.DefaultDB()
 				if db != nil {
 					_ = cmd.Reply(&gosock.Command{
 						Params: map[string]any{"count": db.StmtManager().Len()},

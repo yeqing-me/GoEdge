@@ -2,11 +2,12 @@ import { Button } from '@cloudflare/kumo/components/button'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { TagInput } from '@cloudflare/kumo/components/tag-input'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import { ConfigForm, parseObject } from '@/components/ConfigForm'
 import {
@@ -167,6 +168,51 @@ export function SettingsServerPage() {
   )
 }
 
+type DatabaseSubTab = 'config' | 'clean' | 'clean-setting'
+
+function DatabaseSubTabs({ active }: { active: DatabaseSubTab }) {
+  const navigate = useNavigate()
+  return (
+    <Tabs
+      className="w-fit max-w-full"
+      variant="segmented"
+      value={active}
+      onValueChange={(value) => {
+        if (value === 'clean') {
+          navigate('/settings/database/clean')
+        } else if (value === 'clean-setting') {
+          navigate('/settings/database/clean-setting')
+        } else {
+          navigate('/settings/database')
+        }
+      }}
+      tabs={[
+        { value: 'config', label: '数据库配置' },
+        { value: 'clean', label: '清理数据表' },
+        { value: 'clean-setting', label: '自动清理策略' },
+      ]}
+    />
+  )
+}
+
+export function SettingsDatabaseLayout() {
+  const location = useLocation()
+  const active: DatabaseSubTab =
+    location.pathname.startsWith('/settings/database/clean-setting') ||
+    location.pathname.startsWith('/settings/database/cleanSetting')
+      ? 'clean-setting'
+      : location.pathname.startsWith('/settings/database/clean')
+        ? 'clean'
+        : 'config'
+
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <DatabaseSubTabs active={active} />
+      <Outlet />
+    </div>
+  )
+}
+
 export function SettingsDatabasePage() {
   const [host, setHost] = useState('')
   const [port, setPort] = useState('3306')
@@ -178,7 +224,6 @@ export function SettingsDatabasePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -207,7 +252,7 @@ export function SettingsDatabasePage() {
     try {
       await api.put('/settings/database', { host, port: Number(port) || 3306, database, username, password })
       setPassword('')
-      setNotice('保存成功')
+      setNotice('保存成功，数据库连接已重载')
       void load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '保存失败')
@@ -217,50 +262,40 @@ export function SettingsDatabasePage() {
   }
 
   return (
-    <SettingsShell title="数据库配置" subtitle="主控数据库连接">
+    <div className="flex w-full flex-col gap-6">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
         <LoadingState />
       ) : (
-        <>
-          <div className="flex max-w-xl flex-col gap-4 border-t border-kumo-line pt-5">
-            <Text variant="secondary" size="xs">这里只能修改配置模板文件里的配置信息，并不能直接修改数据库自身的用户名、密码等信息。</Text>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Input label="主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
-              <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
-            </div>
-            <Input label="数据库名" value={database} onChange={(e) => setDatabase(e.target.value)} />
-            <div className="flex flex-col gap-1">
-              <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
-              <Text variant="secondary" size="xs">用来连接数据库的用户名。</Text>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Input
-                label={hasPassword ? '密码（留空保持不变）' : '密码'}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <Text variant="secondary" size="xs">用来连接数据库的密码。</Text>
-            </div>
-            <div>
-              <Button variant="primary" loading={saving} onClick={save}>
-                保存数据库配置
-              </Button>
-            </div>
+        <div className="flex max-w-xl flex-col gap-4">
+          <Text variant="secondary" size="xs">修改主控数据库连接配置，保存前会先检测连通性并自动重载，不会直接修改数据库自身的账号或密码。</Text>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="主机地址" value={host} onChange={(e) => setHost(e.target.value)} />
+            <Input label="端口" type="number" value={port} onChange={(e) => setPort(e.target.value)} />
           </div>
-          <div className="flex gap-2 border-t border-kumo-line pt-5">
-            <Button variant="secondary" size="sm" onClick={() => navigate('/settings/database/clean')}>
-              清理数据表
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => navigate('/settings/database/clean-setting')}>
-              自动清理策略
+          <Input label="数据库名" value={database} onChange={(e) => setDatabase(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <Input label="用户名" value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Text variant="secondary" size="xs">用来连接数据库的用户名。</Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input
+              label={hasPassword ? '密码（留空保持不变）' : '密码'}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Text variant="secondary" size="xs">用来连接数据库的密码。</Text>
+          </div>
+          <div>
+            <Button variant="primary" loading={saving} onClick={save}>
+              保存数据库配置
             </Button>
           </div>
-        </>
+        </div>
       )}
-    </SettingsShell>
+    </div>
   )
 }
 
@@ -330,7 +365,7 @@ export function SettingsDatabaseCleanPage() {
   }
 
   return (
-    <SettingsShell title="数据库清理" subtitle="管理平台数据库数据表">
+    <div className="flex w-full flex-col gap-6">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       <Input
@@ -430,7 +465,7 @@ export function SettingsDatabaseCleanPage() {
         loading={saving}
         onConfirm={run}
       />
-    </SettingsShell>
+    </div>
   )
 }
 
@@ -472,13 +507,13 @@ export function SettingsDatabaseCleanSettingPage() {
   }
 
   return (
-    <SettingsShell title="自动清理策略" subtitle="数据库统计与日志保存天数">
+    <div className="flex w-full flex-col gap-6">
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading ? (
         <LoadingState />
       ) : (
-        <div className="max-w-xl border-t border-kumo-line pt-5">
+        <div className="max-w-xl">
           <ConfigForm
             value={config}
             onChange={setConfig}
@@ -505,7 +540,7 @@ export function SettingsDatabaseCleanSettingPage() {
           保存
         </Button>
       </div>
-    </SettingsShell>
+    </div>
   )
 }
 
