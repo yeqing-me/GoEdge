@@ -1,6 +1,6 @@
 import { Button } from '@cloudflare/kumo/components/button'
 import { Popover } from '@cloudflare/kumo/components/popover'
-import { ArrowCounterClockwiseIcon, PaletteIcon } from '@phosphor-icons/react'
+import { RotateCcw as ArrowCounterClockwiseIcon, Palette as PaletteIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyThemePreviewHue } from '@/lib/theme'
 
@@ -81,7 +81,7 @@ export function ThemeColorPicker({
             icon={PaletteIcon}
             aria-label="主题色"
             title="主题色"
-            className="h-8 px-2.5"
+            className="size-8 justify-center p-0"
           />
         }
       />

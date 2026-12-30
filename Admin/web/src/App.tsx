@@ -190,6 +190,7 @@ const DBNodesPage = lazy(() => import('@/pages/db/DBNodesPage').then((m) => ({ d
 const DBNodeDetailPage = lazy(() =>
   import('@/pages/db/DBNodeDetailPage').then((m) => ({ default: m.DBNodeDetailPage })),
 )
+const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const APINodesPage = lazy(() => import('@/pages/settings/APINodesPage').then((m) => ({ default: m.APINodesPage })))
 const APINodeDetailPage = lazy(() =>
@@ -378,17 +379,18 @@ export function App() {
             <Route path="/log" element={<AuditLogsPage />} />
             <Route path="/log/settings" element={<LogSettingsPage />} />
             <Route path="/log/clean" element={<LogCleanPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
 
             {/* DB & Settings */}
             <Route element={<SettingsTabsLayout section="basic" />}>
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/ui" element={<SettingsPage />} />
               <Route path="/settings/security" element={<SettingsPage />} />
-              <Route path="/settings/profile" element={<SettingsPage />} />
               <Route path="/settings/updates" element={<SettingsPage />} />
               <Route path="/settings/server" element={<SettingsServerPage />} />
               <Route path="/settings/login" element={<SettingsLoginPage />} />
             </Route>
+            <Route path="/settings/profile" element={<Navigate to="/profile" replace />} />
             <Route element={<SettingsTabsLayout section="advanced" />}>
               <Route path="/db" element={<DBNodesPage />} />
               <Route path="/db/:nodeId" element={<DBNodeDetailPage />} />

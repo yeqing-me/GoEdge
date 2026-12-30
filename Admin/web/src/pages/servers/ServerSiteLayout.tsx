@@ -1,13 +1,13 @@
 import { Loader } from '@cloudflare/kumo/components/loader'
 import {
-  ChartBarIcon,
-  FolderOpenIcon,
-  GearIcon,
-  GlobeIcon,
-  LightningIcon,
-  ShieldCheckIcon,
-  SquaresFourIcon,
-} from '@phosphor-icons/react'
+  ChartColumn as ChartBarIcon,
+  FolderOpen as FolderOpenIcon,
+  Settings as GearIcon,
+  Globe as GlobeIcon,
+  Zap as LightningIcon,
+  ShieldCheck as ShieldCheckIcon,
+  LayoutGrid as SquaresFourIcon,
+} from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useOutletContext, useParams } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'

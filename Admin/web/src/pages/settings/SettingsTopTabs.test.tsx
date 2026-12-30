@@ -29,6 +29,7 @@ describe('SettingsTopTabs', () => {
     )
     expect(screen.getByText('Web服务')).toBeTruthy()
     expect(screen.getByText('检查更新')).toBeTruthy()
+    expect(screen.queryByText('个人资料')).toBeNull()
     await userEvent.click(screen.getByText('安全设置'))
     expect(await screen.findByText('安全设置页')).toBeTruthy()
   })

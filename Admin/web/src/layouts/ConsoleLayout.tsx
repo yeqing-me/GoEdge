@@ -5,22 +5,21 @@ import { Sidebar } from '@cloudflare/kumo/components/sidebar'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Tooltip, TooltipProvider } from '@cloudflare/kumo/components/tooltip'
 import {
-  BellIcon,
-  ClockCounterClockwiseIcon,
-  CloudIcon,
-  GaugeIcon,
-  GearIcon,
-  GlobeIcon,
-  GlobeSimpleIcon,
-  InfoIcon,
-  ListChecksIcon,
-  ShieldCheckIcon,
-  SignOutIcon,
-  TranslateIcon,
-  UserCircleIcon,
-  UserGearIcon,
-  UsersIcon,
-} from '@phosphor-icons/react'
+  Bell as BellIcon,
+  History as ClockCounterClockwiseIcon,
+  Cloud as CloudIcon,
+  Gauge as GaugeIcon,
+  Settings as GearIcon,
+  Globe as GlobeIcon,
+  Earth as GlobeSimpleIcon,
+  Info as InfoIcon,
+  ListChecks as ListChecksIcon,
+  ShieldCheck as ShieldCheckIcon,
+  LogOut as SignOutIcon,
+  UserCog as UserGearIcon,
+  User as UserIcon,
+  Users as UsersIcon,
+} from 'lucide-react'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
@@ -273,13 +272,6 @@ export function ConsoleLayout() {
     navigate('/login', { replace: true })
   }
 
-  async function handleSwitchLang() {
-    try {
-      await api.post('/settings/lang/switch')
-      window.location.reload()
-    } catch {}
-  }
-
   function selectTheme(nextTheme: string) {
     applyTheme(nextTheme)
     setTheme(nextTheme)
@@ -322,7 +314,7 @@ export function ConsoleLayout() {
             onClick={() => navigate('/dashboard')}
             className="flex items-center gap-2.5 text-left"
           >
-            <ShieldCheckIcon weight="fill" className="size-5 shrink-0 text-kumo-brand" />
+            <ShieldCheckIcon className="size-5 shrink-0 text-kumo-brand" />
             <div className="flex min-w-0 items-center gap-2 group-data-[state=collapsed]/sidebar:hidden">
               <Text variant="heading" as="span">
                 {status?.productName || 'GoEdge'}
@@ -461,37 +453,32 @@ export function ConsoleLayout() {
               <Button
                 variant="ghost"
                 icon={ListChecksIcon}
-                className={`h-8 px-2.5 text-sm ${isPathActive('/clusters/tasks') ? 'bg-kumo-tint' : ''}`}
+                aria-label="节点任务"
+                title={badges.hasErrorNodeTasks ? '节点任务 (异常)' : '节点任务'}
+                className={`size-8 justify-center p-0 ${isPathActive('/clusters/tasks') ? 'bg-kumo-tint' : ''}`}
                 onClick={() => navigate('/clusters/tasks')}
-              >
-                节点任务
-                {badges.hasErrorNodeTasks && <Badge variant="error">异常</Badge>}
-              </Button>
+              />
             )}
 
             {canAccess('dns') && (badges?.hasDNSTasks || badges?.hasErrorDNSTasks) && (
               <Button
                 variant="ghost"
                 icon={GlobeSimpleIcon}
-                className={`h-8 px-2.5 text-sm ${isPathActive('/dns/tasks') ? 'bg-kumo-tint' : ''}`}
+                aria-label="DNS 任务"
+                title={badges.hasErrorDNSTasks ? 'DNS 任务 (异常)' : 'DNS 任务'}
+                className={`size-8 justify-center p-0 ${isPathActive('/dns/tasks') ? 'bg-kumo-tint' : ''}`}
                 onClick={() => navigate('/dns/tasks')}
-              >
-                DNS 任务
-                {badges.hasErrorDNSTasks && <Badge variant="error">异常</Badge>}
-              </Button>
+              />
             )}
 
             <Button
               variant="ghost"
               icon={BellIcon}
-              className={`h-8 px-2.5 text-sm ${isPathActive('/messages') ? 'bg-kumo-tint' : ''}`}
+              aria-label="消息"
+              title={badges && badges.unreadMessages > 0 ? `消息 (${badges.unreadMessages > 99 ? '99+' : badges.unreadMessages})` : '消息'}
+              className={`size-8 justify-center p-0 ${isPathActive('/messages') ? 'bg-kumo-tint' : ''}`}
               onClick={() => navigate('/messages')}
-            >
-              消息
-              {badges && badges.unreadMessages > 0 && (
-                <Badge variant="error">{badges.unreadMessages > 99 ? '99+' : badges.unreadMessages}</Badge>
-              )}
-            </Button>
+            />
 
             <ThemeColorPicker
               hue={themeHue(theme)}
@@ -502,25 +489,21 @@ export function ConsoleLayout() {
 
             <Button
               variant="ghost"
-              icon={TranslateIcon}
-              aria-label="切换语言"
-              title="切换语言"
-              className="h-8 px-2.5"
-              onClick={() => void handleSwitchLang()}
+              icon={UserIcon}
+              aria-label={admin?.fullname || admin?.username || '个人资料'}
+              title={admin?.fullname || admin?.username || '个人资料'}
+              className={`size-8 justify-center p-0 ${isPathActive('/profile') ? 'bg-kumo-tint' : ''}`}
+              onClick={() => navigate('/profile')}
             />
 
             <Button
               variant="ghost"
-              icon={UserCircleIcon}
-              className={`h-8 px-2.5 text-sm ${isPathActive('/settings/profile') ? 'bg-kumo-tint' : ''}`}
-              onClick={() => navigate('/settings/profile')}
-            >
-              {admin?.fullname || admin?.username}
-            </Button>
-
-            <Button variant="ghost" icon={SignOutIcon} className="h-8 px-2.5 text-sm" onClick={handleLogout}>
-              退出
-            </Button>
+              icon={SignOutIcon}
+              aria-label="退出"
+              title="退出"
+              className="size-8 justify-center p-0"
+              onClick={handleLogout}
+            />
           </div>
         </header>
 

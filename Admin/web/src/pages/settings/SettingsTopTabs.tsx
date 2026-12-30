@@ -40,13 +40,6 @@ export const BASIC_SETTINGS_TABS: SettingsTabDef[] = [
       pathname === '/settings/updates' || (pathname === '/settings' && queryTab === 'updates'),
   },
   {
-    key: 'profile',
-    label: '个人资料',
-    to: '/settings/profile',
-    isActive: (pathname, queryTab) =>
-      pathname === '/settings/profile' || (pathname === '/settings' && queryTab === 'profile'),
-  },
-  {
     key: 'login',
     label: '登录设置',
     to: '/settings/login',

@@ -1,7 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge'
 import { Banner } from '@cloudflare/kumo/components/banner'
 import { Loader } from '@cloudflare/kumo/components/loader'
-import { WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert as WarningCircleIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
@@ -123,7 +123,7 @@ export function LoginPage() {
                   <Banner
                     variant="error"
                     size="sm"
-                    icon={<WarningCircleIcon weight="fill" />}
+                    icon={<WarningCircleIcon />}
                     description={error}
                   />
                 )}
@@ -187,7 +187,7 @@ export function LoginPage() {
                   <Banner
                     variant="error"
                     size="sm"
-                    icon={<WarningCircleIcon weight="fill" />}
+                    icon={<WarningCircleIcon />}
                     description={error}
                   />
                 )}

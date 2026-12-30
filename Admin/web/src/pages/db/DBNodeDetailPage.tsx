@@ -6,7 +6,7 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeftIcon } from '@phosphor-icons/react'
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
 import {

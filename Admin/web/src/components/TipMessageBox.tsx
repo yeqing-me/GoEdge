@@ -1,6 +1,6 @@
 import { Banner } from '@cloudflare/kumo/components/banner'
 import { Button } from '@cloudflare/kumo/components/button'
-import { InfoIcon } from '@phosphor-icons/react'
+import { Info as InfoIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '@/api/client'
 
@@ -32,7 +32,7 @@ export function TipMessageBox({ code, children }: { code: string; children: Reac
   return (
     <Banner
       variant="default"
-      icon={<InfoIcon weight="fill" />}
+      icon={<InfoIcon />}
       description={children}
       action={
         <Button variant="ghost" size="sm" onClick={() => void close()}>

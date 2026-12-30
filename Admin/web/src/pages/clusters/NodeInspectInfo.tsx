@@ -5,7 +5,7 @@ import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Loader } from '@cloudflare/kumo/components/loader'
 import { Table } from '@cloudflare/kumo/components/table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { ArrowClockwiseIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { RotateCw as ArrowClockwiseIcon, CircleAlert as WarningCircleIcon } from 'lucide-react'
 
 export interface InspectNodeInfo {
   cpu: string
@@ -52,7 +52,7 @@ export function NodeInspectInfo({
           </Text>
         </div>
       ) : error ? (
-        <Banner variant="error" icon={<WarningCircleIcon weight="fill" />} description={error} />
+        <Banner variant="error" icon={<WarningCircleIcon />} description={error} />
       ) : info ? (
         <div className="flex flex-col gap-3">
           <div className="overflow-x-auto">

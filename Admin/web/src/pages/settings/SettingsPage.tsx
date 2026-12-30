@@ -52,23 +52,15 @@ interface UpdateCheckResult {
   docURL?: string
 }
 
-interface ProfileConfig {
-  id: number
-  username: string
-  fullname: string
-}
-
 export function SettingsPage() {
   const location = useLocation()
   const queryTab = new URLSearchParams(location.search).get('tab')
   const tab =
-    location.pathname.endsWith('/profile') || queryTab === 'profile'
-      ? 'profile'
-      : location.pathname.endsWith('/updates') || queryTab === 'updates'
-        ? 'updates'
-        : location.pathname.endsWith('/security') || queryTab === 'security'
-          ? 'security'
-          : 'ui'
+    location.pathname.endsWith('/updates') || queryTab === 'updates'
+      ? 'updates'
+      : location.pathname.endsWith('/security') || queryTab === 'security'
+        ? 'security'
+        : 'ui'
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -103,8 +95,6 @@ export function SettingsPage() {
     newVersion: '',
     newVersionDownloadURL: '',
   })
-  const [profile, setProfile] = useState<ProfileConfig>({ id: 0, username: '', fullname: '' })
-  const [newPassword, setNewPassword] = useState('')
   const [checking, setChecking] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [upgrading, setUpgrading] = useState(false)
@@ -115,13 +105,11 @@ export function SettingsPage() {
     setLoading(true)
     setError('')
     try {
-      const [pRes, uiRes, secRes, updRes] = await Promise.allSettled([
-        api.get<ProfileConfig>('/settings/profile'),
+      const [uiRes, secRes, updRes] = await Promise.allSettled([
         api.get<UIConfig>('/settings/ui'),
         api.get<SecurityConfig>('/settings/security'),
         api.get<UpdatesConfig>('/settings/updates'),
       ])
-      if (pRes.status === 'fulfilled') setProfile(pRes.value)
       if (uiRes.status === 'fulfilled') setUi(uiRes.value)
       if (secRes.status === 'fulfilled') {
         setSec({
@@ -271,30 +259,11 @@ export function SettingsPage() {
     }
   }
 
-  async function saveProfile() {
-    setSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      await api.put('/settings/profile', {
-        fullname: profile.fullname,
-        username: profile.username,
-        password: newPassword,
-      })
-      setNewPassword('')
-      setNotice('个人资料与登录信息已更新')
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '保存失败')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   if (loading) return <LoadingState />
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="系统设置" description="管理界面品牌、安全策略、版本更新与个人资料" />
+      <PageHeader title="系统设置" description="管理界面品牌、安全策略与版本更新" />
 
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
@@ -540,33 +509,6 @@ export function SettingsPage() {
         </LayerCard>
       )}
 
-      {tab === 'profile' && (
-        <LayerCard className="p-6">
-          <div className="flex max-w-xl flex-col gap-4">
-            <Input
-              label="用户名"
-              value={profile.username}
-              onChange={(e) => setProfile({ ...profile, username: e.target.value })}
-            />
-            <Input
-              label="全名 / 显示名称"
-              value={profile.fullname}
-              onChange={(e) => setProfile({ ...profile, fullname: e.target.value })}
-            />
-            <Input
-              label="新密码（留空表示不修改）"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-            <div>
-              <Button variant="primary" loading={saving} onClick={saveProfile}>
-                保存个人资料
-              </Button>
-            </div>
-          </div>
-        </LayerCard>
-      )}
     </div>
   )
 }

@@ -168,6 +168,14 @@ html[data-theme="custom"] {
   --color-kumo-tint: oklch(0.945 0.032 var(--theme-hue, 260));
 }
 
+[data-kumo-component="Button"] svg,
+[data-kumo-component="LinkButton"] svg,
+[data-kumo-component="Popover"][data-kumo-part="trigger"] svg,
+[data-sidebar="menu-button"] > div > svg {
+  width: 16px;
+  height: 16px;
+}
+
 .theme-hue-slider {
   -webkit-appearance: none;
   appearance: none;

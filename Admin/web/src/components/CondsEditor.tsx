@@ -3,7 +3,7 @@ import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
 import { Text } from '@cloudflare/kumo/components/text'
-import { PlusIcon, TrashIcon } from '@phosphor-icons/react'
+import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { IconActionButton } from '@/components/common'
 
 export type JsonObject = Record<string, unknown>

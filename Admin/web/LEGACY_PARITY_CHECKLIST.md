@@ -89,7 +89,7 @@
 
 | 旧 views/actions | 新路由/页面 | 新 API | 状态 |
 | --- | --- | --- | --- |
-| `settings/index.html`, `ui`, `profile`, `security`, `lang/switch` | `/settings`, `/settings/ui`, `/settings/security`, `/settings/profile`, `/settings/updates`, `/settings?tab=security` `SettingsPage.tsx`, 顶部 Tab `SettingsTopTabs.tsx` | `/settings/ui`, `/settings/security`, `/settings/security/dismiss-xff-prompt`, `/settings/profile`, `/settings/lang/switch` | 已覆盖 |
+| `settings/index.html`, `ui`, `profile`, `security`, `lang/switch` | `/settings`, `/settings/ui`, `/settings/security`, `/settings/updates`, `/settings?tab=security` `SettingsPage.tsx`, 顶部 Tab `SettingsTopTabs.tsx`; `/profile` `ProfilePage.tsx` | `/settings/ui`, `/settings/security`, `/settings/security/dismiss-xff-prompt`, `/settings/profile`, `/settings/lang/switch` | 已覆盖 |
 | `settings/updates`, `update`, `ignoreVersion`, `resetIgnoredVersion`, `upgrade` | `/settings/updates` `SettingsPage.tsx` | `/settings/updates`, `/updates/check`, `/updates/ignore`, `/updates/reset-ignored`, `/updates/upgrade` | 已覆盖 |
 | `settings/server/*` | `/settings/server` `SettingsResourcesPages.tsx` | `/settings/server`, `/settings/server/http`, `/settings/server/https` | 已覆盖 |
 | `settings/login/*` | `/settings/login` `SettingsResourcesPages.tsx` | `/settings/login` | 已覆盖 |
@@ -105,7 +105,7 @@
 - 旧 `server/settings/conds` 作为通用条件弹窗并入 `CondsEditor`, 用于重定向, 重写规则与路由规则.
 - 旧 `servers/components/log` 与 `settings/backup` 原本为未启用占位页, 新前端保留对应说明.
 - 所有分组 WAF 页面保持在 `/servers/groups/:groupId/waf/*` 分组路由下, 使用分组上下文侧边栏并复用 WAF 策略数据.
-- 系统设置左侧栏仅保留 `基础设置` 和 `高级设置` 两个入口, 基础设置使用顶部 Tab 切换 Web服务/管理界面设置/安全设置/检查更新/个人资料/登录设置, 高级设置使用顶部 Tab 切换数据库/API节点/日志数据库/迁移; API 节点详情和数据库节点详情同样使用顶部 Tab, 设置区不显示二级侧边栏.
+- 系统设置左侧栏仅保留 `基础设置` 和 `高级设置` 两个入口, 基础设置使用顶部 Tab 切换 Web服务/管理界面设置/安全设置/检查更新/登录设置, 高级设置使用顶部 Tab 切换数据库/API节点/日志数据库/迁移; API 节点详情和数据库节点详情同样使用顶部 Tab, 设置区不显示二级侧边栏; 个人资料独立为 `/profile` 页面, 旧 `/settings/profile` 重定向至 `/profile`.
 - 第 8 节按旧 actions `.go` 文件逐项给出映射, 共 747 条; 旧弹窗和二级流程以新弹窗, 配置区块或对应接口覆盖. 迁移确认, MySQL 自动安装日志, 主题切换, 认证策略与页面编辑, 网站级 WAF 入口均已提供实际页面或接口.
 
 ## 8. 旧 actions 文件逐项对照
@@ -781,10 +781,10 @@
 | `settings/index.go` | `/settings` SettingsPage.tsx, `/api/v1/settings/ui|security|updates` | 已覆盖 |
 | `settings/init.go` | 内部初始化/工具 | 内部支撑 |
 | `settings/lang/init.go` | 内部初始化/工具 | 内部支撑 |
-| `settings/lang/switch.go` | `POST /api/v1/settings/lang/switch` + 顶栏语言切换 | 已覆盖 |
+| `settings/lang/switch.go` | `POST /api/v1/settings/lang/switch` | 已覆盖 |
 | `settings/login/index.go` | `/settings/login` SettingsResourcesPages.tsx + `/api/v1/settings/login` | 已覆盖 |
 | `settings/login/init.go` | 内部初始化/工具 | 内部支撑 |
-| `settings/profile/index.go` | `/settings/profile` SettingsPage 个人资料 + `/api/v1/settings/profile` | 已覆盖 |
+| `settings/profile/index.go` | `/profile` ProfilePage 个人资料 + `/api/v1/settings/profile` | 已覆盖 |
 | `settings/profile/init.go` | 内部初始化/工具 | 内部支撑 |
 | `settings/security/dismissXFFPrompt.go` | `POST /api/v1/settings/security/dismiss-xff-prompt` + 仪表盘提示 | 已覆盖 |
 | `settings/security/index.go` | `/settings?tab=security` SettingsPage 安全设置 + `/api/v1/settings/security` | 已覆盖 |

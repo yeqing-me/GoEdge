@@ -6,7 +6,7 @@ import { Loader } from '@cloudflare/kumo/components/loader'
 import { Pagination } from '@cloudflare/kumo/components/pagination'
 import { Text } from '@cloudflare/kumo/components/text'
 import { Tooltip } from '@cloudflare/kumo/components/tooltip'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 export function PageHeader({
@@ -46,25 +46,39 @@ export function LoadingState({ label = '加载中...' }: { label?: string }) {
   )
 }
 
-export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+function useBannerToast(message: string, notify: () => void) {
+  const notifiedRef = useRef('')
   useEffect(() => {
-    if (!message) return
-    toast.error(message, onRetry ? { action: { label: '重试', onClick: onRetry } } : undefined)
+    if (!message) {
+      notifiedRef.current = ''
+      return
+    }
+    if (notifiedRef.current === message) {
+      return
+    }
+    notifiedRef.current = message
+    notify()
   }, [message])
+}
+
+export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  useBannerToast(message, () => {
+    toast.error(message, onRetry ? { action: { label: '重试', onClick: onRetry } } : undefined)
+  })
   return null
 }
 
 export function SuccessBanner({ message }: { message: string }) {
-  useEffect(() => {
-    if (message) toast.success(message)
-  }, [message])
+  useBannerToast(message, () => {
+    toast.success(message)
+  })
   return null
 }
 
 export function InfoBanner({ message }: { message: string }) {
-  useEffect(() => {
-    if (message) toast.info(message)
-  }, [message])
+  useBannerToast(message, () => {
+    toast.info(message)
+  })
   return null
 }
 
@@ -262,6 +276,7 @@ export function IconActionButton({
           aria-label={label}
           disabled={disabled}
           loading={loading}
+          className="size-8 justify-center p-0"
           onClick={onClick}
         />
       }

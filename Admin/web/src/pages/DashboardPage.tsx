@@ -8,16 +8,16 @@ import { Table } from '@cloudflare/kumo/components/table'
 import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Text } from '@cloudflare/kumo/components/text'
 import {
-  ActivityIcon,
-  ArrowUpRightIcon,
-  DatabaseIcon,
-  GaugeIcon,
-  GlobeIcon,
-  HardDrivesIcon,
-  StackIcon,
-  UsersIcon,
-  WarningCircleIcon,
-} from '@phosphor-icons/react'
+  Activity as ActivityIcon,
+  ArrowUpRight as ArrowUpRightIcon,
+  Database as DatabaseIcon,
+  Gauge as GaugeIcon,
+  Globe as GlobeIcon,
+  HardDrive as HardDrivesIcon,
+  Layers as StackIcon,
+  Users as UsersIcon,
+  CircleAlert as WarningCircleIcon,
+} from 'lucide-react'
 import { useEffect, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
@@ -202,13 +202,13 @@ export function DashboardPage() {
       ) : data ? (
         <>
           {data.diskUsageWarning && (
-            <Banner variant="error" icon={<WarningCircleIcon weight="fill" />} description={data.diskUsageWarning} />
+            <Banner variant="error" icon={<WarningCircleIcon />} description={data.diskUsageWarning} />
           )}
 
           {data.xffPrompt && (
             <Banner
               variant="default"
-              icon={<WarningCircleIcon weight="fill" />}
+              icon={<WarningCircleIcon />}
               description="检测到你正在使用反向代理访问当前系统，如果你的系统确定在一个反向代理服务的上游，为了系统的正常运行，请在安全设置中设置自定义客户端 IP 报头。"
               action={
                 <div className="flex items-center gap-2">
@@ -226,7 +226,7 @@ export function DashboardPage() {
           {data.countWeakAdmins > 0 && (
             <Banner
               variant="default"
-              icon={<WarningCircleIcon weight="fill" />}
+              icon={<WarningCircleIcon />}
               description={`检测到 ${data.countWeakAdmins} 个管理员账号存在弱密码风险，请及时修改密码。`}
               action={
                 <Button variant="secondary" size="sm" onClick={() => navigate('/admins')}>
@@ -250,13 +250,13 @@ export function DashboardPage() {
           )}
 
           {restartError && (
-            <Banner variant="error" icon={<WarningCircleIcon weight="fill" />} description={restartError} />
+            <Banner variant="error" icon={<WarningCircleIcon />} description={restartError} />
           )}
 
           {data.localLowerVersionAPINode && (
             <Banner
               variant="error"
-              icon={<WarningCircleIcon weight="fill" />}
+              icon={<WarningCircleIcon />}
               description={
                 restartingLocalAPI
                   ? '正在尝试重启本地 API 节点...'

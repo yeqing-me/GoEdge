@@ -5,7 +5,7 @@ import { Input } from '@cloudflare/kumo/components/input'
 import { LayerCard } from '@cloudflare/kumo/components/layer-card'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Text } from '@cloudflare/kumo/components/text'
-import { ArrowLeftIcon, CheckCircleIcon } from '@phosphor-icons/react'
+import { ArrowLeft as ArrowLeftIcon, CircleCheck as CheckCircleIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
@@ -273,7 +273,7 @@ export function NodeCreateWizardPage() {
       {step === 3 && (
         <LayerCard className="p-8">
           <div className="flex flex-col items-center gap-4 text-center">
-            <CheckCircleIcon weight="fill" className="size-12 text-kumo-brand" />
+            <CheckCircleIcon className="size-12 text-kumo-brand" />
             <Text variant="heading" size="lg">
               节点创建完成
             </Text>
