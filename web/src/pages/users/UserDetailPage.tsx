@@ -4,13 +4,13 @@ import { Checkbox } from '@cloudflare/kumo/components/checkbox'
 import { Input } from '@cloudflare/kumo/components/input'
 import { Select } from '@cloudflare/kumo/components/select'
 import { Switch } from '@cloudflare/kumo/components/switch'
+import { Tabs } from '@cloudflare/kumo/components/tabs'
 import { Table } from '@/components/common/Table'
 import { Text } from '@cloudflare/kumo/components/text'
-import { Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
+import { ArrowLeft as ArrowLeftIcon, Plus as PlusIcon, Trash2 as TrashIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, type PagedResult } from '@/api/client'
-import { DetailPageFrame, DetailSidebar, type SideNavGroup } from '@/components/DetailSidebar'
 import {
   ConfirmDialog,
   EmptyState,
@@ -18,6 +18,7 @@ import {
   FormDialog,
   IconActionButton,
   LoadingState,
+  PageHeader,
   SuccessBanner,
 } from '@/components/common'
 
@@ -221,32 +222,30 @@ export function UserDetailPage() {
     }
   }
 
-  const groups: SideNavGroup[] = [
-    {
-      title: '用户',
-      items: [
-        { label: '概述', to: base, end: true },
-        { label: '修改资料', to: `${base}/update` },
-        { label: '功能权限', to: `${base}/features` },
-        { label: 'AccessKey', to: `${base}/accesskeys` },
-        { label: '网站列表', to: `${base}/servers` },
-      ],
-    },
-    { title: '其他', items: [{ label: '返回用户列表', to: '/users', end: true }] },
-  ]
-
   return (
-    <DetailPageFrame
-      sidebar={
-        <DetailSidebar
-          backTo="/users"
-          backLabel="返回用户列表"
-          title={user ? user.fullname || user.username : `用户 #${userId}`}
-          subtitle={user?.username}
-          groups={groups}
-        />
-      }
-    >
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader
+        back={
+          <Button variant="ghost" size="sm" icon={ArrowLeftIcon} onClick={() => navigate('/users')}>
+            返回用户列表
+          </Button>
+        }
+        title={user ? user.fullname || user.username : `用户 #${userId}`}
+        description={user?.username}
+      />
+      <Tabs
+        className="w-fit max-w-full"
+        variant="underline"
+        value={section}
+        onValueChange={(value) => navigate(value === 'overview' ? base : `${base}/${value}`)}
+        tabs={[
+          { value: 'overview', label: '概述' },
+          { value: 'update', label: '修改资料' },
+          { value: 'features', label: '功能权限' },
+          { value: 'accesskeys', label: 'AccessKey' },
+          { value: 'servers', label: '网站列表' },
+        ]}
+      />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
       {loading && !user && section !== 'features' && section !== 'servers' ? (
@@ -627,6 +626,6 @@ export function UserDetailPage() {
           <Input label="拒绝原因" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
         )}
       </FormDialog>
-    </DetailPageFrame>
+    </div>
   )
 }
