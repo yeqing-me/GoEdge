@@ -4,9 +4,9 @@
 
 - 旧前端: `Admin/web/views/@default` 共 979 个文件, 其中 `html/js` 759 个.
 - 旧 actions: `Admin/internal/web/actions/default` 共 752 个 `.go` 文件, 其中 747 个非测试文件.
-- 新前端: `Admin/web/src` 110 个源文件, 79 个页面组件, `Admin/web/src/App.tsx` 110 条路由.
+- 新前端: `web/src` 110 个源文件, 79 个页面组件, `web/src/App.tsx` 110 条路由.
 - 新 API: `Admin/internal/web/apiv1/router.go` 429 个 `method + path`.
-- 结论: 新前端存在大量未迁移, 部分迁移和实现错误, 不能按 `Admin/web/LEGACY_PARITY_CHECKLIST.md` 的"已覆盖"状态结项.
+- 结论: 新前端存在大量未迁移, 部分迁移和实现错误, 不能按 `web/LEGACY_PARITY_CHECKLIST.md` 的"已覆盖"状态结项.
 
 状态说明:
 
@@ -29,7 +29,7 @@
   - 新: `Admin/internal/web/apiv1/setup_extra.go:536-651` 未认证可 `GET` 读取 `nodeId/secret`, `POST` 直接改写 `api.yaml` 并重载 RPC; `router.go:69-70` 放在未认证组.
 - [x] 补齐独立实例首次初始化管理员密码流程 `/initPassword`
   - 旧: `Admin/internal/web/actions/default/index/index.go:127-137`, `index/initPassword.go:22-104`, `Admin/web/views/@default/index/initPassword.html`.
-  - 新: `App.tsx`, `Admin/web/src`, `Admin/internal/web/apiv1` 均无该流程; `/setup` 不能替代已有实例初始化密码.
+  - 新: `App.tsx`, `web/src`, `Admin/internal/web/apiv1` 均无该流程; `/setup` 不能替代已有实例初始化密码.
 - [x] 恢复根路径自动路由守卫
   - 旧: `index/index.go:79-87` 未配置跳 `/setup`, `IsNewInstalled()` 跳 `/setup/confirm`, 恢复模式跳 `/recover`.
   - 新: `App.tsx:253-255` 未登录统一 `/login`; `LoginPage.tsx:29-46` 忽略 `/system/status` 的 `configured/newInstalled/recoverMode`.
@@ -639,4 +639,4 @@
 1. 先修 P0: 消息已读, `/setup/confirm` 保护, `/initPassword`, 自动路由守卫, 审计日志权限, FastCGI/位置 rewrite/WAF 策略保存, 集群字段清零, 节点缓存解析, DNS 问题 GET, 节点删除 RPC, 两个死链, TCP/UDP 创建, 监听 Host 清空, IP 条目/用户/域名数据覆盖.
 2. 再补 P1 核心功能块: 全局登录/设置/消息/仪表盘, 网站创建/列表/基础设置/通用字段/Headers/日志/IP 名单/证书/缓存/指标/WAF/分组/位置/源站, 集群节点批量安装升级/节点字段/DNS 详情与服务商, 用户/管理员 OTP 与字段, API/DB 节点监控与筛选.
 3. 最后处理 P2 字段级/JSON 兜底项和删除前引用校验/校验回归.
-4. 修复后重新核对 `Admin/web/LEGACY_PARITY_CHECKLIST.md`, 将其状态拆分为"接口存在", "前端结构化页面存在", "仅 JSON 兜底", "未实现/死入口".
+4. 修复后重新核对 `web/LEGACY_PARITY_CHECKLIST.md`, 将其状态拆分为"接口存在", "前端结构化页面存在", "仅 JSON 兜底", "未实现/死入口".

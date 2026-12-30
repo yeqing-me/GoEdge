@@ -1,6 +1,6 @@
 # 旧前端功能对照清单
 
-本清单对比 `Admin/web/views` 与 `Admin/internal/web/actions/default` 中的旧页面和动作, 记录新前端 `Admin/web/src` 中的路由, 页面组件与 `/api/v1` 接口覆盖情况. 旧版弹窗和二级弹出页统一合并为新前端的表单弹窗, 详情侧边栏或配置区块.
+本清单对比 `Admin/web/views` 与 `Admin/internal/web/actions/default` 中的旧页面和动作, 记录新前端 `web/src` 中的路由, 页面组件与 `/api/v1` 接口覆盖情况. 旧版弹窗和二级弹出页统一合并为新前端的表单弹窗, 详情侧边栏或配置区块.
 
 ## 1. 基础与全局
 
