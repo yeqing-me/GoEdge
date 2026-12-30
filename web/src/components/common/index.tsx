@@ -61,9 +61,9 @@ function useBannerToast(message: string, notify: () => void) {
   }, [message])
 }
 
-export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorBanner({ message }: { message: string; onRetry?: () => void }) {
   useBannerToast(message, () => {
-    toast.error(message, onRetry ? { action: { label: '重试', onClick: onRetry } } : undefined)
+    toast.error(message)
   })
   return null
 }

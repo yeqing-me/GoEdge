@@ -10,7 +10,7 @@ import { useLocation } from 'react-router-dom'
 import { ApiError, api } from '@/api/client'
 import { FileUploadField } from '@/components/FileUploadField'
 import { OptionSelector } from '@/components/OptionSelector'
-import { ErrorBanner, LoadingState, PageHeader, SuccessBanner } from '@/components/common'
+import { ErrorBanner, LoadingState, SuccessBanner } from '@/components/common'
 
 interface TimeZoneLocation {
   name: string
@@ -298,8 +298,6 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <PageHeader title="系统设置" description="管理界面品牌、安全策略与版本更新" />
-
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <SuccessBanner message={notice} />}
 

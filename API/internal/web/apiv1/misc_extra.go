@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TeaOSLab/EdgeAPI/internal/configloaders"
@@ -33,8 +34,10 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/iwind/TeaGo/Tea"
 	"github.com/iwind/TeaGo/dbs"
-	timeutil "github.com/iwind/TeaGo/utils/time"
 	stringutil "github.com/iwind/TeaGo/utils/string"
+	timeutil "github.com/iwind/TeaGo/utils/time"
+	"github.com/shirou/gopsutil/v3/cpu"
+	"github.com/shirou/gopsutil/v3/mem"
 	"gopkg.in/yaml.v3"
 )
 
@@ -304,6 +307,29 @@ func handleLogsCleanAll(c *gin.Context) {
 
 // ==================== Settings: Server / Login / Database ====================
 
+var (
+	webServerReloadMu sync.RWMutex
+	onWebServerReload func()
+)
+
+// SetOnWebServerReload 注册 Web 服务配置变更后的热重载回调
+func SetOnWebServerReload(fn func()) {
+	webServerReloadMu.Lock()
+	onWebServerReload = fn
+	webServerReloadMu.Unlock()
+}
+
+func triggerWebServerReload() bool {
+	webServerReloadMu.RLock()
+	fn := onWebServerReload
+	webServerReloadMu.RUnlock()
+	if fn == nil {
+		return false
+	}
+	fn()
+	return true
+}
+
 func readWebServerCertSummary(certPath string, keyPath string) (hasCert bool, domains []string, expiresAt string) {
 	certPath = strings.TrimSpace(certPath)
 	keyPath = strings.TrimSpace(keyPath)
@@ -445,7 +471,10 @@ func handleSettingsServerUpdate(kind string) gin.HandlerFunc {
 			respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存配置失败："+err.Error())
 			return
 		}
-		respondOK(c, gin.H{"ok": true})
+		if triggerWebServerReload() {
+			adminserverutils.ServerConfigIsChanged = false
+		}
+		respondOK(c, gin.H{"ok": true, "reloaded": true})
 	}
 }
 
@@ -829,8 +858,17 @@ func handleAPINodeDetail(c *gin.Context) {
 			}
 		}
 	}
+	grpcHasCert, grpcCertDomains, grpcCertExpiresAt := readWebServerCertSummary("configs/grpc.cert.pem", "configs/grpc.key.pem")
+	hasMethodStats := false
+	if msResp, err := rpcClient.APIMethodStatRPC().CountAPIMethodStatsWithDay(adminRPCContext(c, rpcClient), &pb.CountAPIMethodStatsWithDayRequest{Day: timeutil.Format("Ymd")}); err == nil && msResp != nil {
+		hasMethodStats = msResp.Count > 0
+	}
 	item["sslPolicyId"] = sslPolicyId
 	item["certIds"] = certIds
+	item["grpcHasCert"] = grpcHasCert
+	item["grpcCertDomains"] = grpcCertDomains
+	item["grpcCertExpiresAt"] = grpcCertExpiresAt
+	item["hasMethodStats"] = hasMethodStats
 	respondOK(c, item)
 }
 
@@ -956,41 +994,38 @@ func handleAPINodeUpdate(c *gin.Context) {
 		return fallback
 	}
 	httpsMap := parseJSONMap(jsonBytes(val("https", parseJSONMap(n.HttpsJSON)), nil))
-	if rawCertIds, hasCertIds := body["certIds"]; hasCertIds {
-		certIds := []int64{}
-		if list, ok := rawCertIds.([]any); ok {
-			for _, raw := range list {
-				if id := int64Number(raw); id > 0 {
-					certIds = append(certIds, id)
-				}
-			}
+	grpcCertData := strings.TrimSpace(stringValue(body["grpcCertData"]))
+	grpcKeyData := strings.TrimSpace(stringValue(body["grpcKeyData"]))
+	if grpcCertData != "" || grpcKeyData != "" {
+		if grpcCertData == "" || grpcKeyData == "" {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "请同时上传证书（PEM）和私钥（KEY）")
+			return
 		}
-		sslPolicyId := int64Number(body["sslPolicyId"])
-		if sslPolicyId <= 0 {
-			if ref, ok := httpsMap["sslPolicyRef"].(map[string]any); ok {
-				sslPolicyId = int64Number(ref["sslPolicyId"])
-			}
+		if _, err := tls.X509KeyPair([]byte(grpcCertData), []byte(grpcKeyData)); err != nil {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "证书与私钥不匹配或格式无效："+err.Error())
+			return
 		}
-		refs := []gin.H{}
-		for _, id := range certIds {
-			refs = append(refs, gin.H{"isOn": true, "certId": id})
+		if err := os.MkdirAll(Tea.ConfigDir(), 0755); err != nil {
+			respondError(c, http.StatusInternalServerError, errorCodeInternal, "创建配置目录失败："+err.Error())
+			return
 		}
-		refsJSON, _ := json.Marshal(refs)
-		if sslPolicyId > 0 {
-			if _, err := rpcClient.SSLPolicyRPC().UpdateSSLPolicy(ctx, &pb.UpdateSSLPolicyRequest{SslPolicyId: sslPolicyId, SslCertsJSON: refsJSON}); err != nil {
-				respondRPCError(c, err)
-				return
-			}
-		} else if len(certIds) > 0 {
-			createResp, err := rpcClient.SSLPolicyRPC().CreateSSLPolicy(ctx, &pb.CreateSSLPolicyRequest{SslCertsJSON: refsJSON})
-			if err != nil {
-				respondRPCError(c, err)
-				return
-			}
-			sslPolicyId = createResp.SslPolicyId
+		if err := os.WriteFile(Tea.ConfigFile("grpc.key.pem"), []byte(grpcKeyData+"\n"), 0600); err != nil {
+			respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存私钥失败："+err.Error())
+			return
 		}
-		if sslPolicyId > 0 {
-			httpsMap["sslPolicyRef"] = map[string]any{"isOn": true, "sslPolicyId": sslPolicyId}
+		if err := os.WriteFile(Tea.ConfigFile("grpc.cert.pem"), []byte(grpcCertData+"\n"), 0644); err != nil {
+			respondError(c, http.StatusInternalServerError, errorCodeInternal, "保存证书失败："+err.Error())
+			return
+		}
+	} else if boolValue(httpsMap["isOn"]) {
+		hasLocalCert, _, _ := readWebServerCertSummary("configs/grpc.cert.pem", "configs/grpc.key.pem")
+		hasLegacyPolicy := false
+		if ref, ok := httpsMap["sslPolicyRef"].(map[string]any); ok && int64Number(ref["sslPolicyId"]) > 0 {
+			hasLegacyPolicy = true
+		}
+		if !hasLocalCert && !hasLegacyPolicy {
+			respondError(c, http.StatusBadRequest, errorCodeBadRequest, "启用 HTTPS gRPC 监听时请上传证书和私钥")
+			return
 		}
 	}
 	_, err = rpcClient.APINodeRPC().UpdateAPINode(ctx, &pb.UpdateAPINodeRequest{
@@ -1013,22 +1048,104 @@ func handleAPINodeUpdate(c *gin.Context) {
 	respondOK(c, gin.H{"ok": true})
 }
 
-func handleAPINodeLogs(c *gin.Context) {
-	nodeId, ok := parseInt64Param(c, "nodeId")
+func writeSSEHeaders(c *gin.Context) (http.Flusher, bool) {
+	flusher, ok := c.Writer.(http.Flusher)
+	if !ok {
+		respondError(c, http.StatusInternalServerError, errorCodeInternal, "当前连接不支持流式推送")
+		return nil, false
+	}
+	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+	c.Status(http.StatusOK)
+	return flusher, true
+}
+
+func writeSSEJSON(w http.ResponseWriter, flusher http.Flusher, payload any) bool {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return false
+	}
+	if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
+		return false
+	}
+	flusher.Flush()
+	return true
+}
+
+func collectMasterLiveStatus(ctx context.Context) gin.H {
+	var cpuUsage float64
+	if percents, err := cpu.PercentWithContext(ctx, 200*time.Millisecond, false); err == nil && len(percents) > 0 {
+		cpuUsage = percents[0] / 100
+	}
+	var memUsage float64
+	if stat, err := mem.VirtualMemoryWithContext(ctx); err == nil && stat != nil && stat.Total > 0 {
+		if stat.Total >= stat.Free+stat.Buffers+stat.Cached {
+			used := stat.Total - stat.Free - stat.Buffers - stat.Cached
+			memUsage = float64(used) / float64(stat.Total)
+		} else {
+			memUsage = stat.UsedPercent / 100
+		}
+	}
+	shouldUpgrade := len(teaconst.Version) > 0 && stringutil.VersionCompare(teaconst.APINodeVersion, teaconst.Version) > 0
+	return gin.H{
+		"isActive":      true,
+		"buildVersion":  teaconst.Version,
+		"latestVersion": teaconst.APINodeVersion,
+		"shouldUpgrade": shouldUpgrade,
+		"cpuUsage":      cpuUsage,
+		"cpuUsageText":  fmt.Sprintf("%.2f%%", cpuUsage*100),
+		"memUsage":      memUsage,
+		"memUsageText":  fmt.Sprintf("%.2f%%", memUsage*100),
+		"updatedAt":     time.Now().Unix(),
+	}
+}
+
+func handleAPINodeStatusStream(c *gin.Context) {
+	if _, ok := parseInt64Param(c, "nodeId"); !ok {
+		return
+	}
+	flusher, ok := writeSSEHeaders(c)
 	if !ok {
 		return
 	}
+	reqCtx := c.Request.Context()
+	if !writeSSEJSON(c.Writer, flusher, collectMasterLiveStatus(reqCtx)) {
+		return
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-reqCtx.Done():
+			return
+		case <-ticker.C:
+			if !writeSSEJSON(c.Writer, flusher, collectMasterLiveStatus(reqCtx)) {
+				return
+			}
+		}
+	}
+}
+
+func fetchAPINodeLogsPage(c *gin.Context, nodeId int64) (gin.H, error) {
 	rpcClient, ok := getRPC(c)
 	if !ok {
-		return
+		return nil, fmt.Errorf("rpc unavailable")
 	}
 	ctx := adminRPCContext(c, rpcClient)
 	page, size, offset := parsePagination(c, 20)
-	req := &pb.CountNodeLogsRequest{Role: nodeconfigs.NodeRoleAPI, NodeId: nodeId, Level: strings.TrimSpace(c.Query("level")), Keyword: strings.TrimSpace(c.Query("keyword")), DayFrom: c.Query("dayFrom"), DayTo: c.Query("dayTo")}
+	req := &pb.CountNodeLogsRequest{
+		Role:    nodeconfigs.NodeRoleAPI,
+		NodeId:  nodeId,
+		Level:   strings.TrimSpace(c.Query("level")),
+		Keyword: strings.TrimSpace(c.Query("keyword")),
+		DayFrom: c.Query("dayFrom"),
+		DayTo:   c.Query("dayTo"),
+	}
 	countResp, err := rpcClient.NodeLogRPC().CountNodeLogs(ctx, req)
 	if err != nil {
-		respondRPCError(c, err)
-		return
+		return nil, err
 	}
 	items := []gin.H{}
 	if countResp.Count > 0 {
@@ -1037,8 +1154,7 @@ func handleAPINodeLogs(c *gin.Context) {
 			DayFrom: req.DayFrom, DayTo: req.DayTo, Offset: offset, Size: size,
 		})
 		if err != nil {
-			respondRPCError(c, err)
-			return
+			return nil, err
 		}
 		for _, l := range resp.NodeLogs {
 			items = append(items, gin.H{
@@ -1047,7 +1163,60 @@ func handleAPINodeLogs(c *gin.Context) {
 			})
 		}
 	}
-	respondOK(c, pagedResponse(items, countResp.Count, page, size))
+	return pagedResponse(items, countResp.Count, page, size), nil
+}
+
+func handleAPINodeLogs(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	if _, ok := getRPC(c); !ok {
+		return
+	}
+	result, err := fetchAPINodeLogsPage(c, nodeId)
+	if err != nil {
+		respondRPCError(c, err)
+		return
+	}
+	respondOK(c, result)
+}
+
+func handleAPINodeLogsStream(c *gin.Context) {
+	nodeId, ok := parseInt64Param(c, "nodeId")
+	if !ok {
+		return
+	}
+	if _, ok := getRPC(c); !ok {
+		return
+	}
+	flusher, ok := writeSSEHeaders(c)
+	if !ok {
+		return
+	}
+	send := func() bool {
+		result, err := fetchAPINodeLogsPage(c, nodeId)
+		if err != nil {
+			return false
+		}
+		return writeSSEJSON(c.Writer, flusher, result)
+	}
+	if !send() {
+		return
+	}
+	reqCtx := c.Request.Context()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-reqCtx.Done():
+			return
+		case <-ticker.C:
+			if !send() {
+				return
+			}
+		}
+	}
 }
 
 func handleAPINodeInstall(c *gin.Context) {

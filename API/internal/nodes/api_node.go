@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -59,6 +60,9 @@ type APINode struct {
 	sock *gosock.Sock
 
 	httpHandler      http.Handler
+	httpServersMu    sync.Mutex
+	httpServers      map[string]*http.Server
+	webTLSCert       atomic.Pointer[tls.Certificate]
 	runtimeMu        sync.Mutex
 	runtimeStarted   bool
 	localRPCListener *rpc.MemListener
@@ -154,95 +158,144 @@ func (this *APINode) startHTTPServer() {
 	if this.httpHandler == nil {
 		return
 	}
-	var ports = []int{}
-	var started = false
+	this.ReloadHTTPServers()
+}
 
-	listenHTTP := func(addr string) {
-		listener, err := net.Listen("tcp", addr)
-		if err != nil {
-			remotelogs.Error("API_NODE", "listening HTTP '"+addr+"' failed: "+err.Error())
-			this.addStartIssue("http", "listening HTTP '"+addr+"' failed: "+err.Error(), "")
-			return
+// ReloadHTTPServers 热重载 Web HTTP/HTTPS 监听端口与 TLS 证书（无需重启进程）
+func (this *APINode) ReloadHTTPServers() {
+	if this.httpHandler == nil {
+		return
+	}
+	this.httpServersMu.Lock()
+	defer this.httpServersMu.Unlock()
+
+	if this.httpServers == nil {
+		this.httpServers = map[string]*http.Server{}
+	}
+
+	desiredHTTP := map[string]struct{}{}
+	desiredHTTPS := map[string]struct{}{}
+	var ports = []int{}
+
+	if envAddr := strings.TrimSpace(os.Getenv("EDGE_HTTP_LISTEN")); envAddr != "" {
+		desiredHTTP[envAddr] = struct{}{}
+	} else {
+		serverCfg, cfgErr := adminserverutils.LoadServerConfig()
+		if cfgErr == nil && serverCfg != nil {
+			if serverCfg.Http.On {
+				for _, addr := range serverCfg.Http.Listen {
+					addr = strings.TrimSpace(addr)
+					if addr != "" {
+						desiredHTTP[addr] = struct{}{}
+					}
+				}
+			}
+			if serverCfg.Https.On && len(serverCfg.Https.Listen) > 0 && strings.TrimSpace(serverCfg.Https.Cert) != "" && strings.TrimSpace(serverCfg.Https.Key) != "" {
+				certPath := strings.TrimSpace(serverCfg.Https.Cert)
+				keyPath := strings.TrimSpace(serverCfg.Https.Key)
+				if !filepath.IsAbs(certPath) {
+					certPath = filepath.Join(Tea.Root, certPath)
+				}
+				if !filepath.IsAbs(keyPath) {
+					keyPath = filepath.Join(Tea.Root, keyPath)
+				}
+				cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+				if err != nil {
+					remotelogs.Error("API_NODE", "load web HTTPS certificate failed: "+err.Error())
+				} else {
+					this.webTLSCert.Store(&cert)
+					for _, addr := range serverCfg.Https.Listen {
+						addr = strings.TrimSpace(addr)
+						if addr != "" {
+							desiredHTTPS[addr] = struct{}{}
+						}
+					}
+				}
+			}
 		}
-		started = true
-		logs.Println("[API_NODE]listening HTTP " + addr + " (/api/v1 + frontend) ...")
+	}
+
+	if len(desiredHTTP) == 0 && len(desiredHTTPS) == 0 {
+		desiredHTTP[":"+strconv.Itoa(teaconst.DefaultHTTPPort)] = struct{}{}
+	}
+
+	desiredKeys := map[string]struct{}{}
+
+	startOne := func(scheme string, addr string) {
+		key := scheme + "|" + addr
+		desiredKeys[key] = struct{}{}
 		if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
 			if port := types.Int(portStr); port > 0 && !lists.ContainsInt(ports, port) {
 				ports = append(ports, port)
 			}
 		}
+		if _, exists := this.httpServers[key]; exists {
+			return
+		}
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			remotelogs.Error("API_NODE", "listening "+strings.ToUpper(scheme)+" '"+addr+"' failed: "+err.Error())
+			this.addStartIssue(scheme, "listening "+strings.ToUpper(scheme)+" '"+addr+"' failed: "+err.Error(), "")
+			return
+		}
+		server := &http.Server{Handler: this.httpHandler}
+		if scheme == "https" {
+			server.TLSConfig = &tls.Config{
+				GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+					c := this.webTLSCert.Load()
+					if c == nil {
+						return nil, errors.New("no TLS certificate loaded")
+					}
+					return c, nil
+				},
+			}
+		}
+		this.httpServers[key] = server
+		logs.Println("[API_NODE]listening " + strings.ToUpper(scheme) + " " + addr + " (/api/v1 + frontend) ...")
 		goman.New(func() {
-			server := &http.Server{Handler: this.httpHandler}
-			if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-				remotelogs.Error("API_NODE", "HTTP server '"+addr+"' stopped: "+serveErr.Error())
+			var serveErr error
+			if scheme == "https" {
+				serveErr = server.ServeTLS(listener, "", "")
+			} else {
+				serveErr = server.Serve(listener)
+			}
+			if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				remotelogs.Error("API_NODE", strings.ToUpper(scheme)+" server '"+addr+"' stopped: "+serveErr.Error())
 			}
 		})
 	}
 
-	if envAddr := strings.TrimSpace(os.Getenv("EDGE_HTTP_LISTEN")); envAddr != "" {
-		listenHTTP(envAddr)
-		if len(ports) > 0 {
-			go utils.AddPortsToFirewall(ports)
-		}
-		return
+	for addr := range desiredHTTP {
+		startOne("http", addr)
+	}
+	for addr := range desiredHTTPS {
+		startOne("https", addr)
 	}
 
-	serverCfg, cfgErr := adminserverutils.LoadServerConfig()
-	if cfgErr == nil && serverCfg != nil {
-		if serverCfg.Http.On {
-			for _, addr := range serverCfg.Http.Listen {
-				addr = strings.TrimSpace(addr)
-				if addr != "" {
-					listenHTTP(addr)
-				}
-			}
-		}
-		if serverCfg.Https.On && len(serverCfg.Https.Listen) > 0 && strings.TrimSpace(serverCfg.Https.Cert) != "" && strings.TrimSpace(serverCfg.Https.Key) != "" {
-			certPath := strings.TrimSpace(serverCfg.Https.Cert)
-			keyPath := strings.TrimSpace(serverCfg.Https.Key)
-			if !filepath.IsAbs(certPath) {
-				certPath = filepath.Join(Tea.Root, certPath)
-			}
-			if !filepath.IsAbs(keyPath) {
-				keyPath = filepath.Join(Tea.Root, keyPath)
-			}
-			cert, err := tls.LoadX509KeyPair(certPath, keyPath)
-			if err != nil {
-				remotelogs.Error("API_NODE", "load web HTTPS certificate failed: "+err.Error())
-			} else {
-				tlsConfig := &tls.Config{Certificates: []tls.Certificate{cert}}
-				for _, addr := range serverCfg.Https.Listen {
-					addr = strings.TrimSpace(addr)
-					if addr == "" {
-						continue
-					}
-					listener, err := net.Listen("tcp", addr)
-					if err != nil {
-						remotelogs.Error("API_NODE", "listening HTTPS '"+addr+"' failed: "+err.Error())
-						this.addStartIssue("https", "listening HTTPS '"+addr+"' failed: "+err.Error(), "")
-						continue
-					}
-					started = true
-					logs.Println("[API_NODE]listening HTTPS " + addr + " (/api/v1 + frontend) ...")
-					if _, portStr, splitErr := net.SplitHostPort(addr); splitErr == nil {
-						if port := types.Int(portStr); port > 0 && !lists.ContainsInt(ports, port) {
-							ports = append(ports, port)
-						}
-					}
-					goman.New(func() {
-						server := &http.Server{Handler: this.httpHandler, TLSConfig: tlsConfig}
-						if serveErr := server.ServeTLS(listener, "", ""); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-							remotelogs.Error("API_NODE", "HTTPS server '"+addr+"' stopped: "+serveErr.Error())
-						}
-					})
-				}
-			}
-		}
+	// 若新监听均启动失败且当前没有任何监听，兜底启动默认 :8001
+	if len(this.httpServers) == 0 {
+		startOne("http", ":"+strconv.Itoa(teaconst.DefaultHTTPPort))
 	}
 
-	if !started {
-		listenHTTP(":" + strconv.Itoa(teaconst.DefaultHTTPPort))
+	// 优雅关闭已移除的监听（延迟短暂时间确保当前保存响应完成发送）
+	for key, oldServer := range this.httpServers {
+		if _, keep := desiredKeys[key]; keep {
+			continue
+		}
+		delete(this.httpServers, key)
+		srv := oldServer
+		srvKey := key
+		goman.New(func() {
+			time.Sleep(200 * time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := srv.Shutdown(ctx); err != nil {
+				_ = srv.Close()
+			}
+			logs.Println("[API_NODE]stopped removed web listener " + srvKey)
+		})
 	}
+
 	if len(ports) > 0 {
 		go utils.AddPortsToFirewall(ports)
 	}
@@ -736,50 +789,53 @@ func (this *APINode) listenPorts(apiNode *models.APINode) (isListening bool) {
 	}
 	if httpsConfig != nil &&
 		httpsConfig.IsOn &&
-		len(httpsConfig.Listen) > 0 &&
-		httpsConfig.SSLPolicy != nil &&
-		httpsConfig.SSLPolicy.IsOn &&
-		len(httpsConfig.SSLPolicy.Certs) > 0 {
+		len(httpsConfig.Listen) > 0 {
 		certs := []tls.Certificate{}
-		for _, cert := range httpsConfig.SSLPolicy.Certs {
-			certs = append(certs, *cert.CertObject())
+		if localCert, err := tls.LoadX509KeyPair(Tea.ConfigFile("grpc.cert.pem"), Tea.ConfigFile("grpc.key.pem")); err == nil {
+			certs = append(certs, localCert)
+		} else if httpsConfig.SSLPolicy != nil && httpsConfig.SSLPolicy.IsOn && len(httpsConfig.SSLPolicy.Certs) > 0 {
+			for _, cert := range httpsConfig.SSLPolicy.Certs {
+				certs = append(certs, *cert.CertObject())
+			}
 		}
 
-		for _, listen := range httpsConfig.Listen {
-			for _, addr := range listen.Addresses() {
-				// 收集Port
-				_, portString, _ := net.SplitHostPort(addr)
-				var port = types.Int(portString)
-				if port > 0 && !lists.ContainsInt(ports, port) {
-					ports = append(ports, port)
-				}
+		if len(certs) > 0 {
+			for _, listen := range httpsConfig.Listen {
+				for _, addr := range listen.Addresses() {
+					// 收集Port
+					_, portString, _ := net.SplitHostPort(addr)
+					var port = types.Int(portString)
+					if port > 0 && !lists.ContainsInt(ports, port) {
+						ports = append(ports, port)
+					}
 
-				listener, err := net.Listen("tcp", addr)
-				if err != nil {
-					remotelogs.Error("API_NODE", "listening '"+addr+"' failed: "+err.Error()+", we will try to listen port only")
-					// 试着只监听端口
-					_, port, err := net.SplitHostPort(addr)
+					listener, err := net.Listen("tcp", addr)
 					if err != nil {
-						continue
+						remotelogs.Error("API_NODE", "listening '"+addr+"' failed: "+err.Error()+", we will try to listen port only")
+						// 试着只监听端口
+						_, port, err := net.SplitHostPort(addr)
+						if err != nil {
+							continue
+						}
+						remotelogs.Println("API_NODE", "retry listening port ':"+port+"' only ...")
+						listener, err = net.Listen("tcp", ":"+port)
+						if err != nil {
+							remotelogs.Error("API_NODE", "listening ':"+port+"' failed: "+err.Error())
+							continue
+						}
+						remotelogs.Println("API_NODE", "retry listening port ':"+port+"' only ok")
 					}
-					remotelogs.Println("API_NODE", "retry listening port ':"+port+"' only ...")
-					listener, err = net.Listen("tcp", ":"+port)
-					if err != nil {
-						remotelogs.Error("API_NODE", "listening ':"+port+"' failed: "+err.Error())
-						continue
-					}
-					remotelogs.Println("API_NODE", "retry listening port ':"+port+"' only ok")
-				}
-				goman.New(func() {
-					err := this.listenRPC(listener, &tls.Config{
-						Certificates: certs,
+					goman.New(func() {
+						err := this.listenRPC(listener, &tls.Config{
+							Certificates: certs,
+						})
+						if err != nil {
+							remotelogs.Error("API_NODE", "listening '"+addr+"' rpc: "+err.Error())
+							return
+						}
 					})
-					if err != nil {
-						remotelogs.Error("API_NODE", "listening '"+addr+"' rpc: "+err.Error())
-						return
-					}
-				})
-				isListening = true
+					isListening = true
+				}
 			}
 		}
 	}

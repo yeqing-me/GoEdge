@@ -228,6 +228,7 @@ func main() {
 		apiNode := nodes.NewAPINode()
 		apiNode.SetHTTPHandler(apiv1.Engine())
 		apiv1.SetOnSetupCompleted(apiNode.BootstrapRuntime)
+		apiv1.SetOnWebServerReload(apiNode.ReloadHTTPServers)
 		apiNode.Start()
 	})
 }
