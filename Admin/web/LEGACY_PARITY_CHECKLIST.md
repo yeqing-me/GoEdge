@@ -12,7 +12,7 @@
 | `dashboard/`, `settings/security/dismissXFFPrompt` | `/dashboard` `DashboardPage.tsx` | `/dashboard`, `/dashboard/restart-local-api`, `/settings/security/dismiss-xff-prompt` | 已覆盖, 反向代理提示可关闭 |
 | `messages/` | `/messages` `MessagesPage.tsx` | `/messages`, `/messages/badge`, `/messages/read`, `/messages/read-all` | 已覆盖 |
 | `about/` | `/about` `AboutPage.tsx` | `/system/status` | 已覆盖 |
-| `ui/theme.go` | 顶栏主题切换 | `/ui/theme`, `/ui/theme/switch` | 已覆盖 |
+| `ui/theme.go` | 顶栏主题色调色盘 | `/ui/theme`, `/ui/theme/switch` | 已覆盖 |
 
 ## 2. 网站服务
 
@@ -846,7 +846,7 @@
 | `ui/selectCountriesPopup.go` | `GET /api/v1/ui/options/countries` | 已覆盖 |
 | `ui/selectProvincesPopup.go` | `GET /api/v1/ui/options/provinces` | 已覆盖 |
 | `ui/showTip.go` | TipMessageBox.tsx + `GET /api/v1/ui/tips/:code` (兼容 `/ui/showTip`) | 已覆盖 |
-| `ui/theme.go` | `GET /api/v1/ui/theme`, `POST /api/v1/ui/theme/switch` + 顶栏主题切换 | 已覆盖 |
+| `ui/theme.go` | `GET /api/v1/ui/theme`, `POST /api/v1/ui/theme/switch` + 顶栏主题色调色盘 | 已覆盖 |
 | `ui/validateIPs.go` | `POST /api/v1/servers/conds/validate` | 已覆盖 |
 | `users/accesskeys/createPopup.go` | `POST /api/v1/users/:userId/access-keys` | 已覆盖 |
 | `users/accesskeys/delete.go` | `DELETE /api/v1/users/:userId/access-keys/:keyId` | 已覆盖 |

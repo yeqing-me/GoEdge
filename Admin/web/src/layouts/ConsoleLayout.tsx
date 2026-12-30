@@ -14,7 +14,6 @@ import {
   GlobeSimpleIcon,
   InfoIcon,
   ListChecksIcon,
-  PaletteIcon,
   ShieldCheckIcon,
   SignOutIcon,
   TranslateIcon,
@@ -27,6 +26,14 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import type { BadgeSummary, SystemStatus } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
+import { ThemeColorPicker } from '@/components/ThemeColorPicker'
+import {
+  applyTheme,
+  createHueTheme,
+  DEFAULT_THEME,
+  readCachedTheme,
+  themeHue,
+} from '@/lib/theme'
 import { isAdvancedSettingsPath, isBasicSettingsPath } from '@/pages/settings/SettingsTopTabs'
 import { ConsoleSidebarContext } from './ConsoleSidebarContext'
 
@@ -51,6 +58,7 @@ export function ConsoleLayout() {
   const navigate = useNavigate()
   const [badges, setBadges] = useState<BadgeSummary | null>(null)
   const [status, setStatus] = useState<SystemStatus | null>(null)
+  const [theme, setTheme] = useState<string>(() => readCachedTheme() || DEFAULT_THEME)
   const [detailSidebarActive, setDetailSidebarActive] = useState(false)
   const [detailSidebarScroll, setDetailSidebarScroll] = useState({ progress: 0, ratio: 1, scrollable: false })
   const [sidebarSlide, setSidebarSlide] = useState<'left' | 'right' | null>(null)
@@ -131,20 +139,8 @@ export function ConsoleLayout() {
 
   useEffect(() => {
     let cancelled = false
-    const cachedTheme = (() => {
-      try {
-        return window.localStorage.getItem('goedge_theme') || ''
-      } catch {
-        return ''
-      }
-    })()
+    const cachedTheme = readCachedTheme()
     if (cachedTheme) applyTheme(cachedTheme)
-    api
-      .get<{ theme?: string }>('/ui/theme')
-      .then((res) => {
-        if (!cancelled && res.theme) applyTheme(res.theme)
-      })
-      .catch(() => {})
     api
       .get<SystemStatus>('/system/status')
       .then((res) => {
@@ -284,18 +280,17 @@ export function ConsoleLayout() {
     } catch {}
   }
 
-  function applyTheme(theme: string) {
-    document.documentElement.dataset.theme = theme || 'theme1'
-    try {
-      window.localStorage.setItem('goedge_theme', theme || 'theme1')
-    } catch {}
+  function selectTheme(nextTheme: string) {
+    applyTheme(nextTheme)
+    setTheme(nextTheme)
   }
 
-  async function handleSwitchTheme() {
-    try {
-      const res = await api.post<{ theme: string }>('/ui/theme/switch')
-      applyTheme(res.theme)
-    } catch {}
+  function handleThemeHueCommit(hue: number) {
+    selectTheme(createHueTheme(hue))
+  }
+
+  function handleThemeReset() {
+    selectTheme(DEFAULT_THEME)
   }
 
   function isPathActive(path: string, exact = false) {
@@ -498,13 +493,11 @@ export function ConsoleLayout() {
               )}
             </Button>
 
-            <Button
-              variant="ghost"
-              icon={PaletteIcon}
-              aria-label="切换主题"
-              title="切换主题"
-              className="h-8 px-2.5"
-              onClick={() => void handleSwitchTheme()}
+            <ThemeColorPicker
+              hue={themeHue(theme)}
+              isDefault={theme === DEFAULT_THEME}
+              onHueCommit={handleThemeHueCommit}
+              onReset={handleThemeReset}
             />
 
             <Button
