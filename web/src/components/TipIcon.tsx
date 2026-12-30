@@ -1,4 +1,3 @@
-import { Button } from '@cloudflare/kumo/components/button'
 import { LayerDialog } from '@cloudflare/kumo/components/layer-dialog'
 import { CircleQuestionMark as QuestionIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -23,9 +22,9 @@ export function TipIcon({ content, title = '帮助' }: { content: ReactNode; tit
             <div className="text-sm leading-relaxed text-kumo-default">{content}</div>
           </LayerDialog.Body>
           <LayerDialog.Actions>
-            <Button variant="primary" onClick={() => setOpen(false)}>
+            <LayerDialog.Actions.Primary variant="primary" onClick={() => setOpen(false)}>
               知道了
-            </Button>
+            </LayerDialog.Actions.Primary>
           </LayerDialog.Actions>
         </LayerDialog.Content>
       </LayerDialog.Root>
