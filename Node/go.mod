@@ -6,7 +6,7 @@ replace github.com/TeaOSLab/EdgeCommon => ../Common
 
 require (
 	github.com/TeaOSLab/EdgeCommon v0.0.0-00010101000000-000000000000
-	github.com/andybalholm/brotli v1.0.5
+	github.com/andybalholm/brotli v1.2.7
 	github.com/biessek/golang-ico v0.0.0-20180326222316-d348d9ea4670
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/cockroachdb/pebble v1.1.0
